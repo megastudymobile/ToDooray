@@ -13,23 +13,49 @@ public struct BriefingSettings: Hashable, Sendable {
     public var fullIntervalHours: Int
     public var realtime: RealtimeSettings
     public var retention: Retention
+    public var slack: SlackSettings
 
     public init(
         workHours: WorkHours = .standard,
         fullIntervalHours: Int = 2,
         realtime: RealtimeSettings = RealtimeSettings(),
-        retention: Retention = .standard
+        retention: Retention = .standard,
+        slack: SlackSettings = SlackSettings()
     ) {
         self.workHours = workHours
         self.fullIntervalHours = fullIntervalHours
         self.realtime = realtime
         self.retention = retention
+        self.slack = slack
+    }
+}
+
+/// 브리핑이 Slack을 읽을지와 업무용 워크스페이스 이름. Slack은 앱이 직접 읽지 않고, 브리핑을
+/// 실행하는 AI가 자기 계정의 Slack 연결로 읽는다.
+public struct SlackSettings: Hashable, Sendable, Codable {
+    public var enabled: Bool
+    /// AI에게 알려 줄 워크스페이스 이름. 비어 있으면 AI가 연결된 워크스페이스를 그대로 쓴다.
+    public var workspace: String
+
+    public init(enabled: Bool = true, workspace: String = "") {
+        self.enabled = enabled
+        self.workspace = workspace
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled, workspace
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        workspace = try container.decodeIfPresent(String.self, forKey: .workspace) ?? ""
     }
 }
 
 extension BriefingSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case workHours, fullIntervalHours, realtime, retention
+        case workHours, fullIntervalHours, realtime, retention, slack
     }
 
     public init(from decoder: any Decoder) throws {
@@ -42,6 +68,7 @@ extension BriefingSettings: Codable {
         }
         realtime = try container.decodeIfPresent(RealtimeSettings.self, forKey: .realtime) ?? defaults.realtime
         retention = try container.decodeIfPresent(Retention.self, forKey: .retention) ?? defaults.retention
+        slack = try container.decodeIfPresent(SlackSettings.self, forKey: .slack) ?? defaults.slack
     }
 }
 

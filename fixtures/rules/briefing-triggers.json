@@ -1,0 +1,33 @@
+{
+  "rule": "실시간 브리핑을 부르는 새 요청. Sources/Briefing/Watch/Triggers.swift, 기존 watch_dooray.py의 chat_rule·task_rule",
+  "myName": "김담당",
+  "input": "chat: roomKind(direct | group), sender(member | bot), mine, text. task: 바뀐 업무 자체. roles(assignee | cc | author), isNew. comment: 그 업무에 달린 댓글. roles는 업무의 역할, mine, text. myName이 있는 사례는 그 이름을 쓴다",
+  "expect": "true면 대기 목록에 넣는다",
+  "cases": [
+    { "name": "1:1 방에서 동료가 보낸 메시지", "chat": { "roomKind": "direct", "sender": "member", "mine": false, "text": "내일 회의 자료 부탁해요" }, "expect": true },
+    { "name": "그룹 방의 평범한 메시지", "chat": { "roomKind": "group", "sender": "member", "mine": false, "text": "점심 뭐 먹을까요" }, "expect": false },
+    { "name": "그룹 방에서 내 이름을 부름", "chat": { "roomKind": "group", "sender": "member", "mine": false, "text": "김담당님 확인 부탁드립니다" }, "expect": true },
+    { "name": "내 이름을 모르면 언급 규칙은 쓰지 않는다", "myName": "", "chat": { "roomKind": "group", "sender": "member", "mine": false, "text": "김담당님 확인 부탁드립니다" }, "expect": false },
+    { "name": "그룹 방의 긴급 낱말", "chat": { "roomKind": "group", "sender": "member", "mine": false, "text": "결제 서버 장애 발생했습니다" }, "expect": true },
+    { "name": "영어 긴급 낱말은 대소문자를 구분한다", "chat": { "roomKind": "group", "sender": "member", "mine": false, "text": "CRITICAL alert on staging" }, "expect": false },
+    { "name": "내 메시지는 1:1 방이어도 아님", "chat": { "roomKind": "direct", "sender": "member", "mine": true, "text": "자료 보내 드렸어요" }, "expect": false },
+    { "name": "내 메시지는 긴급 낱말이 있어도 아님", "chat": { "roomKind": "group", "sender": "member", "mine": true, "text": "장애 상황 공유드립니다" }, "expect": false },
+    { "name": "봇 메시지", "chat": { "roomKind": "group", "sender": "bot", "mine": false, "text": "배포 완료" }, "expect": false },
+    { "name": "1:1 방의 봇 메시지", "chat": { "roomKind": "direct", "sender": "bot", "mine": false, "text": "결재가 도착했습니다" }, "expect": false },
+    { "name": "봇이 내 이름을 불러도 긴급 낱말이 없으면 아님", "chat": { "roomKind": "group", "sender": "bot", "mine": false, "text": "김담당님 빌드 완료" }, "expect": false },
+    { "name": "봇의 긴급 메시지", "chat": { "roomKind": "group", "sender": "bot", "mine": false, "text": "[incident] API 응답 지연" }, "expect": true },
+
+    { "name": "남이 나에게 새로 배정한 업무", "task": { "roles": ["assignee"], "isNew": true }, "expect": true },
+    { "name": "담당이면서 참조인 새 업무", "task": { "roles": ["assignee", "cc"], "isNew": true }, "expect": true },
+    { "name": "내가 등록하고 나에게 배정한 업무", "task": { "roles": ["assignee", "author"], "isNew": true }, "expect": false },
+    { "name": "예전에 배정된 업무가 바뀜", "task": { "roles": ["assignee"], "isNew": false }, "expect": false },
+    { "name": "참조만 된 새 업무", "task": { "roles": ["cc"], "isNew": true }, "expect": false },
+
+    { "name": "내 담당 업무에 남이 단 댓글", "comment": { "roles": ["assignee"], "mine": false, "text": "확인 부탁드립니다" }, "expect": true },
+    { "name": "내가 등록한 업무에 남이 단 댓글", "comment": { "roles": ["author"], "mine": false, "text": "반영했습니다" }, "expect": true },
+    { "name": "내 담당 업무에 내가 단 댓글", "comment": { "roles": ["assignee"], "mine": true, "text": "진행 중입니다" }, "expect": false },
+    { "name": "참조 업무의 댓글이 내 이름을 부름", "comment": { "roles": ["cc"], "mine": false, "text": "김담당님 의견 주세요" }, "expect": true },
+    { "name": "참조 업무의 평범한 댓글", "comment": { "roles": ["cc"], "mine": false, "text": "배포했습니다" }, "expect": false },
+    { "name": "참조 업무에서 내가 내 이름을 쓴 댓글", "comment": { "roles": ["cc"], "mine": true, "text": "김담당 확인했습니다" }, "expect": false }
+  ]
+}

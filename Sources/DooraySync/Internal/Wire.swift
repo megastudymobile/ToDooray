@@ -34,6 +34,7 @@ struct Envelope<Payload: Decodable>: Decodable {
 
 struct MemberDTO: Decodable, Sendable {
     let id: MemberID
+    let name: String?
 }
 
 struct ProjectDTO: Decodable, Sendable {

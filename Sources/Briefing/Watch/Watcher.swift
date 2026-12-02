@@ -1,0 +1,532 @@
+// Author: JunyoungJung · 2026-12-02
+import DooraySync
+import Foundation
+import os
+
+// 실시간 브리핑. 기존 감시(`watch_dooray.py`)의 한 틱을 앱의 분 단위 heartbeat로 옮겼다.
+//
+// 틱마다: 꺼졌거나 업무 시간 밖이면 아무것도 읽지 않는다. 켜져 있으면 메신저는 매번, 업무는
+// `taskPollMinutes`마다 확인하고, 규칙(`Triggers`)에 걸린 새 요청을 대기 목록에 넣는다. 대기 목록이
+// 있고 마지막 실행에서 `cooldownMinutes`가 지났으면 사용자의 AI CLI로 실행해 브리핑을 저장한다.
+// 실행은 한 번에 하나이고, 실행 중에 들어온 요청은 다음 실행을 기다린다.
+
+/// 감시기가 두레이를 읽는 길. `DoorayClient`가 따른다. 앱은 작업 목록 동기화와 같은 클라이언트를
+/// 넘겨, 429 대기를 함께 지킨다.
+public protocol WatchSources: AnyObject, Sendable {
+    func scanMessenger(since: [String: Date], defaultSince: Date, now: Date) async throws(DoorayError) -> MessengerScan
+    func scanTaskChanges(since: Date, now: Date) async throws(DoorayError) -> TaskScan
+    func myName() async throws(DoorayError) -> String
+}
+
+extension DoorayClient: WatchSources {}
+
+/// 감시기가 AI를 실행하는 길. `Runner`가 따른다.
+public protocol BriefingRunning: Sendable {
+    func run(kind: RunnerKind, input: BriefingInput, settings: ModelChoice) async -> Result<RunReport, RunFailure>
+}
+
+extension Runner: BriefingRunning {}
+
+/// 틱마다 앱이 넘기는 설정.
+public struct WatchConfig: Equatable, Sendable {
+    /// 브리핑 사용, 처음 켜기 마침, 실시간 감시가 모두 켜져 있다.
+    public var isOn: Bool
+    public var settings: BriefingSettings
+
+    public init(isOn: Bool, settings: BriefingSettings) {
+        self.isOn = isOn
+        self.settings = settings
+    }
+}
+
+/// 감시기가 앱에 알리는 일. 앱이 메뉴바·패널 상태와 알림으로 바꾼다.
+public enum WatchEvent: Equatable, Sendable {
+    case turnedOff
+    case outsideHours(nextStart: Date?)
+    /// 확인했고 대기 중인 요청이 없다.
+    case checked(at: Date)
+    /// 대기 중인 요청 수가 바뀌었다. `runAt`에 실행한다.
+    case detected(count: Int, runAt: Date)
+    case runStarted(count: Int, at: Date)
+    /// 실행이 브리핑을 냈고 저장했다. 할 일이 없을 수도 있다.
+    case delivered(Briefing)
+    /// 고른 모델·추론 강도로 시작하지 못해 실행기 기본값으로 실행했다. `delivered` 바로 뒤에 온다.
+    case modelFellBack(ModelChoice)
+    /// 실행이 브리핑을 내지 못했다. 대기 중인 요청은 남아 있고 대기 시간 뒤에 다시 실행한다.
+    case runFailed(RunFailure, runner: RunnerName, pending: Int)
+    /// Dooray가 토큰을 받지 않는다. 다음 틱에 다시 확인한다.
+    case doorayUnauthorized(pending: Int)
+}
+
+// MARK: - 상태 기계
+
+/// 감시의 상태. 입출력 없이 시각과 결과만 받는다.
+///
+///     idle ──요청 감지──▶ detected(runAt) ──runAt 지남──▶ running ──성공──▶ idle (대기가 남았으면 detected)
+///                                                          └──실패──▶ failed(retryAt) ──retryAt 지남──▶ running
+///
+/// `runAt`은 마지막 실행이 끝난 시각 + 대기 시간이고, 실행한 적이 없으면 지금이다. 실행 중이나 실패
+/// 상태에서 들어온 요청은 `pending`에 쌓여 다음 실행이 함께 가져간다.
+public struct WatchMachine: Equatable, Sendable {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case detected(runAt: Date)
+        case running(startedAt: Date)
+        case failed(RunFailure, retryAt: Date)
+
+        public var name: String {
+            switch self {
+            case .idle: "idle"
+            case .detected: "detected"
+            case .running: "running"
+            case .failed: "failed"
+            }
+        }
+    }
+
+    public private(set) var phase: Phase = .idle
+    /// 다음 실행을 기다리는 요청.
+    public private(set) var pending: Set<ItemRef> = []
+    /// 지금 실행 중인 요청.
+    public private(set) var inFlight: Set<ItemRef> = []
+    /// 마지막 실행이 끝난 시각. 성공과 실패 모두.
+    public private(set) var lastRunEnd: Date?
+
+    public init() {}
+
+    public var isRunning: Bool {
+        if case .running = phase { true } else { false }
+    }
+
+    /// 대기 중인 요청을 실행할 시각.
+    public var runAt: Date? {
+        switch phase {
+        case .detected(let runAt): runAt
+        case .failed(_, let retryAt): retryAt
+        case .idle, .running: nil
+        }
+    }
+
+    /// 새로 걸린 요청을 대기 목록에 넣고, 실제로 늘어난 수를 돌려준다.
+    mutating func detect(_ refs: [ItemRef], now: Date, cooldown: TimeInterval) -> Int {
+        let added = Set(refs).subtracting(pending).subtracting(inFlight)
+        guard !added.isEmpty else { return 0 }
+        pending.formUnion(added)
+        if case .idle = phase {
+            phase = .detected(runAt: nextRun(now: now, cooldown: cooldown))
+        }
+        return added.count
+    }
+
+    func isDue(now: Date) -> Bool {
+        guard !pending.isEmpty, let runAt else { return false }
+        return now >= runAt
+    }
+
+    /// 대기 시간을 건너뛴다. "지금 확인"이 쓴다.
+    mutating func skipCooldown(now: Date) {
+        switch phase {
+        case .detected: phase = .detected(runAt: now)
+        case .failed(let failure, _): phase = .failed(failure, retryAt: now)
+        case .idle, .running: break
+        }
+    }
+
+    /// 대기 중인 요청을 모두 실행으로 옮긴다.
+    mutating func start(now: Date) -> Set<ItemRef> {
+        inFlight = pending
+        pending = []
+        phase = .running(startedAt: now)
+        return inFlight
+    }
+
+    mutating func succeed(now: Date, cooldown: TimeInterval) {
+        inFlight = []
+        lastRunEnd = now
+        phase = pending.isEmpty ? .idle : .detected(runAt: now + cooldown)
+    }
+
+    /// 실행한 요청을 대기 목록으로 되돌리고 대기 시간 뒤에 다시 실행한다.
+    mutating func fail(_ failure: RunFailure, now: Date, cooldown: TimeInterval) {
+        pending.formUnion(inFlight)
+        inFlight = []
+        lastRunEnd = now
+        phase = .failed(failure, retryAt: now + cooldown)
+    }
+
+    /// 실행이 취소됐다(앱 종료). 요청을 되돌리지만 실패로 세지 않는다.
+    mutating func cancel(now: Date, cooldown: TimeInterval) {
+        pending.formUnion(inFlight)
+        inFlight = []
+        phase = pending.isEmpty ? .idle : .detected(runAt: nextRun(now: now, cooldown: cooldown))
+    }
+
+    /// 꺼졌다. 대기 중인 요청을 버린다. 실행 중인 요청은 끝까지 간다.
+    mutating func clearPending() {
+        pending = []
+        if !isRunning { phase = .idle }
+    }
+
+    private func nextRun(now: Date, cooldown: TimeInterval) -> Date {
+        max(now, (lastRunEnd ?? .distantPast) + cooldown)
+    }
+}
+
+// MARK: - 감시기
+
+/// 상태 기계에 두레이 확인, AI 실행, 기록 저장, 커서 저장을 붙인 것. 앱의 heartbeat가 `tick`을
+/// 부른다.
+///
+/// 커서는 두 벌이다. `live`는 어디까지 읽었는지(메모리), `saved`는 어디까지 처리했는지(파일)다.
+/// 대기 중인 요청이 없으면 둘이 같다. 요청이 걸린 동안 `saved`는 그 앞에 머물러, 앱이 실행 전에
+/// 꺼져도 다시 켜면 같은 범위를 다시 읽는다. 실행이 성공하면 실행이 읽은 범위까지 `saved`를 옮긴다.
+@MainActor
+public final class Watcher {
+    public private(set) var machine = WatchMachine()
+    /// 파일에 있는 커서. 처리한 범위.
+    public private(set) var saved: BriefingCursor
+    /// 읽은 범위.
+    public private(set) var live: BriefingCursor
+    /// 지금 실행 중인 브리핑이 읽는 버퍼의 크기. 콘솔이 보여 준다.
+    public var bufferCounts: (messages: Int, tasks: Int) { (buffer.messageCount, buffer.taskCount) }
+    /// 마지막 업무 확인 시각. 실패한 확인도 센다. 커서의 `taskCheckedAt`과 달리 다음 확인 시각만 정한다.
+    public private(set) var taskPolledAt: Date?
+
+    /// 감시기가 보내는 일. 앱이 상태와 알림으로 바꾼다.
+    public var onEvent: (WatchEvent) -> Void = { _ in }
+
+    private var buffer = WatchBuffer()
+    /// 오늘 실행이 성공한 요청. 알리지 않은 요청도 들어 있어, 업무 커서를 옮기지 못해 다시 읽어도
+    /// 같은 요청으로 다시 실행하지 않는다.
+    private var handled: (day: LocalDay?, refs: Set<ItemRef>) = (nil, [])
+    private var myName: String?
+    private var sourcesID: ObjectIdentifier?
+    private var gate: Gate = .off
+    private var config: WatchConfig?
+    private var isStepping = false
+    private var runTask: Task<Void, Never>?
+
+    private let runner: any BriefingRunning
+    private let store: BriefingStore
+    private let cursorFile: BriefingCursorFile
+    private let timeZone: TimeZone
+    private let clock: () -> Date
+    private let log = Logger(subsystem: "ToDooray", category: "watch")
+
+    private enum Gate: Equatable {
+        case off, outsideHours, on
+    }
+
+    public init(runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, timeZone: TimeZone = .current, clock: @escaping () -> Date) {
+        self.runner = runner
+        self.store = store
+        self.cursorFile = cursorFile
+        self.timeZone = timeZone
+        self.clock = clock
+        let cursor = cursorFile.load()
+        saved = cursor
+        live = cursor
+    }
+
+    public var isRunning: Bool { runTask != nil }
+
+    /// heartbeat 한 번. 앞선 틱이 아직 확인 중이면 건너뛴다.
+    public func tick(config: WatchConfig, sources: any WatchSources) async {
+        guard !isStepping else { return }
+        isStepping = true
+        defer { isStepping = false }
+        await step(config: config, sources: sources, now: false)
+    }
+
+    /// "지금 확인": 업무 확인 주기와 대기 시간을 건너뛰고 지금 확인해서, 대기 중인 요청이 있으면
+    /// 바로 실행한다. 실행 중이면 그 실행이 끝난 뒤 대기 시간을 기다린다. 받아들였으면 true.
+    @discardableResult
+    public func runNow(config: WatchConfig, sources: any WatchSources) async -> Bool {
+        guard !isStepping, runTask == nil, canRunNow(config: config) else { return false }
+        isStepping = true
+        defer { isStepping = false }
+        await step(config: config, sources: sources, now: true)
+        return true
+    }
+
+    /// "지금 확인"을 누를 수 있는지.
+    public func canRunNow(config: WatchConfig) -> Bool {
+        config.isOn && config.settings.workHours.isWorkTime(clock(), in: timeZone) && runTask == nil
+    }
+
+    /// 실행 중인 브리핑이 끝날 때까지 기다린다. 콘솔과 테스트가 쓴다.
+    public func waitForRun() async {
+        await runTask?.value
+    }
+
+    // MARK: 틱
+
+    private func step(config: WatchConfig, sources: any WatchSources, now force: Bool) async {
+        self.config = config
+        let now = clock()
+        adopt(sources)
+
+        guard config.isOn else {
+            if gate != .off {
+                pause()
+                gate = .off
+                onEvent(.turnedOff)
+            }
+            return
+        }
+        let hours = config.settings.workHours
+        guard hours.isWorkTime(now, in: timeZone) else {
+            if gate != .outsideHours {
+                gate = .outsideHours
+                onEvent(.outsideHours(nextStart: hours.nextStart(after: now, in: timeZone)))
+            }
+            return
+        }
+        gate = .on
+
+        let realtime = config.settings.realtime
+        let cooldown = TimeInterval(realtime.cooldownMinutes * 60)
+        var found: [ItemRef] = []
+        var polled = false
+        do throws(DoorayError) {
+            if myName == nil { myName = try await sources.myName() }
+            if realtime.sources.contains(.chat) {
+                found += try await pollChat(sources, now: now)
+                polled = true
+            }
+            if realtime.sources.contains(.task), force || isTaskPollDue(now: now, every: realtime.taskPollMinutes) {
+                found += try await pollTasks(sources, now: now)
+                polled = true
+            }
+        } catch .unauthorized {
+            onEvent(.doorayUnauthorized(pending: machine.pending.count))
+            return
+        } catch .cancelled {
+            return
+        } catch {
+            // 네트워크, 429, 서버 오류. 상태를 바꾸지 않고 다음 틱에 다시 읽는다. 읽은 만큼은 아래에서 판단한다.
+            log.error("watch poll failed: \(String(describing: error), privacy: .public)")
+        }
+
+        let added = await addPending(found, now: now, cooldown: cooldown)
+        settleIfQuiet(now: now)
+        if machine.pending.isEmpty, !machine.isRunning {
+            if polled { onEvent(.checked(at: now)) }
+        } else if added > 0, let runAt = machine.runAt {
+            onEvent(.detected(count: machine.pending.count, runAt: runAt))
+        }
+
+        if force { machine.skipCooldown(now: now) }
+        if runTask == nil, machine.isDue(now: now) {
+            await startRun(config: config, now: now)
+        }
+    }
+
+    /// 다른 Dooray 계정으로 바뀌었으면 메모리의 진행을 버리고 저장된 커서부터 다시 읽는다.
+    private func adopt(_ sources: any WatchSources) {
+        let id = ObjectIdentifier(sources)
+        guard id != sourcesID else { return }
+        if sourcesID != nil { pause() }
+        sourcesID = id
+        myName = nil
+    }
+
+    /// 대기 중인 요청과 읽은 범위를 버린다. 다시 켜면 저장된 커서부터 다시 읽어 같은 요청을 찾는다.
+    private func pause() {
+        machine.clearPending()
+        buffer = WatchBuffer()
+        live = saved
+        taskPolledAt = nil
+    }
+
+    // MARK: 확인
+
+    /// 방 목록을 읽고 지난 확인 뒤에 바뀐 방만 읽는다. 처음이면 모든 방의 기준 시각만 잡는다.
+    private func pollChat(_ sources: any WatchSources, now: Date) async throws(DoorayError) -> [ItemRef] {
+        let defaultSince = live.chatCheckedAt ?? now
+        let scan = try await sources.scanMessenger(since: live.rooms, defaultSince: defaultSince, now: now)
+        for (room, checkedAt) in scan.checked {
+            live.rooms[room] = checkedAt
+        }
+        // 최신 50개를 넘게 받은 방은 앞부분을 놓쳤지만 다시 읽어도 같다. 놓친 수는 입력의 `gaps`가
+        // 알리고, 커서는 옮긴다.
+        for message in scan.messages where scan.checked[message.roomID] == nil {
+            live.rooms[message.roomID] = now
+        }
+        // 실패한 방이 있으면 처음 보는 방의 하한을 그대로 두어, 그 방을 다음 확인에서 같은 하한부터 읽는다.
+        if scan.faults == 0 { live.chatCheckedAt = now }
+        buffer.add(scan)
+        return Triggers.refs(in: scan, myName: myName ?? "")
+    }
+
+    private func isTaskPollDue(now: Date, every minutes: Int) -> Bool {
+        guard let taskPolledAt else { return true }
+        return now.timeIntervalSince(taskPolledAt) >= TimeInterval(minutes * 60)
+    }
+
+    /// 지난 확인 뒤에 바뀐 업무를 읽는다. 처음이면 기준 시각만 잡는다. 다시 읽을 수 있는 실패가
+    /// 있으면 커서를 그대로 두어 다음 확인이 같은 하한부터 읽는다.
+    private func pollTasks(_ sources: any WatchSources, now: Date) async throws(DoorayError) -> [ItemRef] {
+        taskPolledAt = now
+        guard let since = live.taskCheckedAt else {
+            live.taskCheckedAt = now
+            return []
+        }
+        let scan = try await sources.scanTaskChanges(since: since, now: now)
+        if !scan.issues.contains(where: \.isRetried) { live.taskCheckedAt = now }
+        buffer.add(scan)
+        return Triggers.refs(in: scan, myName: myName ?? "")
+    }
+
+    /// 이미 알렸거나 오늘 실행한 요청을 빼고 대기 목록에 넣는다.
+    private func addPending(_ found: [ItemRef], now: Date, cooldown: TimeInterval) async -> Int {
+        guard !found.isEmpty else { return 0 }
+        let today = LocalDay(containing: now, in: timeZone)
+        if handled.day != today { handled = (today, []) }
+        let reported = await reportedRefs(on: today)
+        let fresh = found.filter { !reported.contains($0) && !handled.refs.contains($0) }
+        return machine.detect(fresh, now: now, cooldown: cooldown)
+    }
+
+    /// 대기 중인 요청도 실행도 없으면 읽은 범위를 처리한 것으로 친다.
+    private func settleIfQuiet(now: Date) {
+        guard machine.pending.isEmpty, !machine.isRunning else { return }
+        buffer = WatchBuffer()
+        save(live, now: now)
+    }
+
+    // MARK: 실행
+
+    private func startRun(config: WatchConfig, now: Date) async {
+        let settings = config.settings
+        let runnerName = settings.realtime.runner
+        let today = LocalDay(containing: now, in: timeZone)
+        let readsSlack = settings.slack.enabled && runnerName == .claude
+        let slack: SlackCheckpoint? = if readsSlack {
+            SlackCheckpoint(
+                checkedAt: saved.slackCheckedAt.flatMap { LocalDay(containing: $0, in: timeZone) == today ? $0 : nil },
+                reported: Array(await reportedRefs(on: today))
+            )
+        } else {
+            nil
+        }
+
+        let refs = machine.start(now: now)
+        let batch = buffer
+        buffer = WatchBuffer()
+        let readUpTo = live
+        let name = myName ?? ""
+        let input = BriefingInput(
+            kind: .realtime,
+            now: now,
+            timeZone: timeZone,
+            context: WorkContext(me: name.isEmpty ? nil : WorkContext.Person(name: name), slackWorkspace: settings.slack.workspace),
+            messenger: batch.messengerScan(),
+            tasks: batch.taskScan(),
+            slack: slack
+        )
+        let choice = ModelChoice(model: settings.realtime.model[runnerName], effort: settings.realtime.effort[runnerName])
+        onEvent(.runStarted(count: refs.count, at: now))
+
+        let runner = self.runner
+        runTask = Task { [weak self] in
+            let result = await runner.run(kind: .named(runnerName), input: input, settings: choice)
+            await self?.finish(result, batch: batch, readUpTo: readUpTo, input: input, runner: runnerName, choice: choice)
+        }
+    }
+
+    private func finish(
+        _ result: Result<RunReport, RunFailure>, batch: WatchBuffer, readUpTo: BriefingCursor,
+        input: BriefingInput, runner: RunnerName, choice: ModelChoice
+    ) async {
+        let now = clock()
+        let cooldown = TimeInterval((config?.settings.realtime.cooldownMinutes ?? 5) * 60)
+        // 실행 중에 꺼졌으면 결과는 저장하지만 알리지 않는다.
+        let isOn = config?.isOn ?? false
+        defer { runTask = nil }
+
+        switch result {
+        case .success(let report):
+            // 기록 시각은 앱 시계를 따른다. 디버그 콘솔이 멈춘 시계도 같은 날짜 파일에 들어간다.
+            let briefing = report.briefing.recorded(at: now)
+            do throws(BriefingStoreError) {
+                try await store.append(briefing)
+            } catch {
+                log.error("cannot store a realtime briefing: \(String(describing: error), privacy: .public)")
+            }
+            let today = LocalDay(containing: now, in: timeZone)
+            if handled.day != today { handled = (today, []) }
+            handled.refs.formUnion(machine.inFlight)
+            handled.refs.formUnion(briefing.todos.flatMap(\.refs))
+
+            machine.succeed(now: now, cooldown: cooldown)
+            if input.slack != nil, briefing.coverage.unavailable[.slack] == nil {
+                live.slackCheckedAt = input.now
+            }
+            if machine.pending.isEmpty {
+                buffer = WatchBuffer()
+                save(live, now: now)
+            } else {
+                var cursor = readUpTo
+                cursor.slackCheckedAt = live.slackCheckedAt
+                save(cursor, now: now)
+            }
+            guard isOn else { return }
+            onEvent(.delivered(briefing))
+            if report.usedRunnerDefault { onEvent(.modelFellBack(choice)) }
+            if let runAt = machine.runAt { onEvent(.detected(count: machine.pending.count, runAt: runAt)) }
+
+        case .failure(.cancelled):
+            buffer = batch.merged(with: buffer)
+            machine.cancel(now: now, cooldown: cooldown)
+
+        case .failure(let failure):
+            buffer = batch.merged(with: buffer)
+            machine.fail(failure, now: now, cooldown: cooldown)
+            guard isOn else { return }
+            onEvent(.runFailed(failure, runner: runner, pending: machine.pending.count))
+        }
+    }
+
+    // MARK: 저장
+
+    private func reportedRefs(on day: LocalDay) async -> Set<ItemRef> {
+        do throws(BriefingStoreError) {
+            return try await store.reportedRefs(on: day)
+        } catch {
+            log.error("cannot read reported items: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    private func save(_ cursor: BriefingCursor, now: Date) {
+        let trimmed = cursor.forgettingOldRooms(now: now)
+        guard trimmed != saved else { return }
+        saved = trimmed
+        do {
+            try cursorFile.save(trimmed)
+        } catch {
+            log.error("cannot save the watch cursor: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
+
+extension Briefing {
+    /// 같은 브리핑을 `date`에 만든 것으로.
+    func recorded(at date: Date) -> Briefing {
+        Briefing(id: id, kind: kind, createdAt: date, runner: runner, todos: todos, handled: handled, digests: digests, coverage: coverage)
+    }
+}
+
+extension WorkHours {
+    /// `date` 뒤의 가장 가까운 업무 시작 시각.
+    public func nextStart(after date: Date, in timeZone: TimeZone) -> Date? {
+        let today = LocalDay(containing: date, in: timeZone)
+        for ahead in 0...7 {
+            if let window = window(on: today.adding(days: ahead), in: timeZone), window.lowerBound > date {
+                return window.lowerBound
+            }
+        }
+        return nil
+    }
+}

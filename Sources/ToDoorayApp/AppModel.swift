@@ -61,6 +61,15 @@ final class AppModel {
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
+    /// 실시간 브리핑 감시기. `attachWatcher` 전에는 없다.
+    @ObservationIgnored private(set) var watcher: Watcher?
+    #if DEBUG
+    /// 디버그 콘솔이 감시기의 일을 한 줄씩 출력한다.
+    @ObservationIgnored var onWatchEvent: ((WatchEvent) -> Void)?
+    /// 시계가 멈춰 있으면 분 단위 heartbeat는 감시기를 돌리지 않는다. 같은 시각을 되풀이해 읽을
+    /// 뿐이기 때문이다. 콘솔의 `briefing tick`이 시계를 옮기며 돌린다.
+    @ObservationIgnored private var clockFrozen = false
+    #endif
 
     init(store: SettingsStore, feed: ReleaseFeed?, notifier: Notifier? = nil, clock: @escaping () -> Date = Date.init) {
         self.store = store
@@ -152,6 +161,38 @@ final class AppModel {
     func setBriefing(_ briefing: BriefingPreferences) {
         self.briefing = briefing
         store.saveBriefing(briefing)
+        // 끄기와 켜기가 다음 heartbeat를 기다리지 않고 메뉴바에 보이게 한다.
+        scheduledBriefingTick()
+    }
+
+    /// 실시간 브리핑을 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
+    /// 감시 커서를 그 안에 둔다.
+    func attachWatcher(runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL) {
+        let watcher = Watcher(
+            runner: runner,
+            store: briefingStore,
+            cursorFile: BriefingCursorFile(directory: directory),
+            clock: { [weak self] in self?.clock() ?? Date() }
+        )
+        watcher.onEvent = { [weak self] event in self?.receive(event) }
+        self.watcher = watcher
+    }
+
+    /// 감시기가 지금 따르는 설정.
+    var watchConfig: WatchConfig {
+        WatchConfig(
+            isOn: briefing.enabled && briefing.onboarded && briefing.settings.realtime.enabled,
+            settings: briefing.settings
+        )
+    }
+
+    /// "지금 확인"과 "지금 브리핑". 대기 시간을 건너뛰고 지금 확인해서 새 요청이 있으면 바로 실행한다.
+    /// 실행 중이면 아무것도 하지 않는다.
+    @discardableResult
+    func briefNow() -> Task<Bool, Never> {
+        guard !suspended, let watcher, let client else { return Task { false } }
+        let config = watchConfig
+        return Task { await watcher.runNow(config: config, sources: client) }
     }
 
     var filterChoices: [ProjectChoice] {
@@ -241,8 +282,45 @@ final class AppModel {
     func freezeClock(at date: Date) {
         clock = { date }
         now = date
+        clockFrozen = true
+    }
+
+    /// 콘솔의 `briefing tick`. 시계를 `date`로 옮겨 heartbeat를 한 번 돌리고, 그 동기화와 감시 확인,
+    /// 그 틱이 시작한 실행이 끝날 때까지 기다린다.
+    func debugHeartbeat(at date: Date) async {
+        freezeClock(at: date)
+        refresh(.timer)
+        let sync = syncTask
+        await tickBriefing()?.value
+        await sync?.value
+        await watcher?.waitForRun()
     }
     #endif
+
+    /// 감시기의 일을 메뉴바·패널 상태와 알림으로 바꾼다.
+    private func receive(_ event: WatchEvent) {
+        #if DEBUG
+        onWatchEvent?(event)
+        #endif
+        guard let mapped = BriefingEvent(event) else { return }
+        handleBriefing(mapped, notify: briefing.settings.realtime.notify)
+    }
+
+    /// heartbeat, 깨어남, 설정 변경이 부른다.
+    private func scheduledBriefingTick() {
+        #if DEBUG
+        if clockFrozen { return }
+        #endif
+        tickBriefing()
+    }
+
+    /// 감시기 틱 하나를 시작한다. 잠자는 중이거나 Dooray 연결이 없으면 하지 않는다.
+    @discardableResult
+    private func tickBriefing() -> Task<Void, Never>? {
+        guard !suspended, let watcher, let client else { return nil }
+        let config = watchConfig
+        return Task { await watcher.tick(config: config, sources: client) }
+    }
 
     private func adoptIdentity(reason: RefreshReason) {
         generation += 1
@@ -266,6 +344,7 @@ final class AppModel {
         now = clock()
         refresh(.timer)
         checkForUpdate()
+        scheduledBriefingTick()
     }
 
     /// Timed with the real clock, not `clock`, which a Debug run may have frozen.
@@ -313,6 +392,7 @@ final class AppModel {
             guard let self, !Task.isCancelled else { return }
             self.suspended = false
             self.refresh(.wake)
+            self.scheduledBriefingTick()
         }
     }
 }

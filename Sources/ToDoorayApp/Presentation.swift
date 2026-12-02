@@ -301,7 +301,7 @@ struct BriefingRow: Equatable {
                 style: .plain,
                 title: Copy.briefingDetected(count),
                 detail: Copy.briefingRunsIn(minutes: Int((runAt.timeIntervalSince(now) / 60).rounded(.up))),
-                button: Button(title: Copy.briefingCheckNow, action: .briefNow, isEnabled: false),
+                button: Button(title: Copy.briefingCheckNow, action: .briefNow, isEnabled: true),
                 action: .openBriefing
             )
 
@@ -394,6 +394,7 @@ enum Copy {
         case .loginRequired(let runner): "\(runnerName(runner)) 로그인 필요"
         case .timedOut: "10분 안에 끝나지 않음"
         case .doorayAuth: "Dooray 토큰 확인 필요"
+        case .runFailed: "AI 실행 실패"
         }
     }
 

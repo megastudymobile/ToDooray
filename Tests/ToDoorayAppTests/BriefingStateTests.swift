@@ -106,7 +106,7 @@ private let unreadTwo = UnreadBriefing(
 
     @Test func buttonsOpenSettingsOrWaitForTheWatcher() {
         #expect(row(.problem(.timedOut, pending: 1))?.button == BriefingRow.Button(title: "설정 열기", action: .openSettings, isEnabled: true))
-        #expect(row(.detected(count: 1, runAt: afternoon))?.button == BriefingRow.Button(title: "지금 확인", action: .briefNow, isEnabled: false))
+        #expect(row(.detected(count: 1, runAt: afternoon))?.button == BriefingRow.Button(title: "지금 확인", action: .briefNow, isEnabled: true))
         #expect(row(.off)?.action == .openSettings)
         #expect(row(.unread(unreadTwo))?.action == .openBriefing)
     }
@@ -482,5 +482,53 @@ private struct NotAllowed: LocalizedError {
         #expect(try await notifier.requestAuthorization())
         #expect(center.requests == 1)
         #expect(await notifier.authorization() == .authorized)
+    }
+}
+
+/// 감시기의 일(`WatchEvent`)을 상태의 일로 바꾸는 표.
+@Suite struct WatchEventMappingTests {
+    @Test(arguments: [
+        (RunFailure.notInstalled, BriefingProblem.runnerMissing(.codex)),
+        (.notLoggedIn, .loginRequired(.codex)),
+        (.timedOut, .timedOut),
+        (.failed(exitCode: 3), .runFailed),
+        (.emptyAnswer, .runFailed),
+        (.invalidAnswer("todos"), .runFailed),
+        (.missingInstructions, .runFailed),
+    ])
+    func runFailuresBecomeProblems(_ failure: RunFailure, _ problem: BriefingProblem) {
+        #expect(BriefingEvent(.runFailed(failure, runner: .codex, pending: 2)) == .failed(problem, pending: 2))
+    }
+
+    @Test func aCancelledRunIsNotAProblem() {
+        #expect(BriefingEvent(.runFailed(.cancelled, runner: .claude, pending: 1)) == nil)
+    }
+
+    @Test func theRestPassThrough() {
+        #expect(BriefingEvent(.doorayUnauthorized(pending: 3)) == .failed(.doorayAuth, pending: 3))
+        #expect(BriefingEvent(.checked(at: afternoon)) == .checked(at: afternoon, nextFull: nil))
+        #expect(BriefingEvent(.modelFellBack(ModelChoice(model: "opus", effort: .medium))) == .modelFellBack(model: "opus · medium"))
+        #expect(BriefingEvent(.modelFellBack(ModelChoice(model: "", effort: .high))) == .modelFellBack(model: "high"))
+    }
+
+    @Test func repeatedRunFailuresAlertOnce() {
+        var monitor = BriefingMonitor()
+        let watched: [WatchEvent] = [
+            .detected(count: 1, runAt: afternoon),
+            .runStarted(count: 1, at: afternoon),
+            .runFailed(.failed(exitCode: 3), runner: .claude, pending: 1),
+            .detected(count: 2, runAt: afternoon.addingTimeInterval(300)),
+            .runStarted(count: 2, at: afternoon.addingTimeInterval(300)),
+            .runFailed(.emptyAnswer, runner: .claude, pending: 2),
+        ]
+        let alerts = watched.compactMap(BriefingEvent.init).flatMap { monitor.handle($0, now: afternoon, timeZone: seoulZone) }
+        #expect(alerts == [.problem(.runFailed, pending: 1)])
+        #expect(monitor.state == .problem(.runFailed, pending: 2))
+    }
+
+    @Test func theRunFailedProblemHasCopy() {
+        #expect(BriefingRow.make(.problem(.runFailed, pending: 2), promoDismissed: false, now: afternoon, calendar: .current)?.detail == "AI 실행 실패 · 대기 2건")
+        let notification = BriefingNotification.make(.problem(.runFailed, pending: 2), style: .summary, timeZone: seoulZone)
+        #expect(notification.title == "브리핑을 실행하지 못했습니다")
     }
 }

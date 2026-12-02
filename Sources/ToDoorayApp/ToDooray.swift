@@ -33,8 +33,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = Self.makeMainMenu()
 
         let notifier = Notifier.system()
-        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), notifier: notifier, clock: Self.clock())
-        let briefingStore = BriefingStore(directory: Self.briefingDirectory())
+        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), notifier: notifier)
+        #if DEBUG
+        if let frozen = Self.frozenNow() { model.freezeClock(at: frozen) }
+        #endif
+        let briefingDirectory = Self.briefingDirectory()
+        let briefingStore = BriefingStore(directory: briefingDirectory)
+        model.attachWatcher(runner: Runner(directory: Self.runnerDirectory()), store: briefingStore, directory: briefingDirectory)
         let accounts = RunnerAccounts()
         let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts) {
             (try? await notifier.requestAuthorization()) ?? false
@@ -49,7 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ))
         let briefingWindow = BriefingWindowController(
             feed: briefingFeed,
-            openSettings: { [weak settingsWindow] in settingsWindow?.show() }
+            openSettings: { [weak settingsWindow] in settingsWindow?.show() },
+            briefNow: { [weak model] in model?.briefNow() }
         )
         // 브리핑 창의 켜짐·꺼짐 표시는 설정을 따라간다.
         rerunOnChange { [weak model, weak briefingFeed] in
@@ -130,8 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { await briefingWindow?.show() }
             }
         case .briefNow:
-            // 감시기(P7)가 대기 중인 요청을 바로 실행한다. 그 전까지 패널은 이 버튼을 꺼 둔다.
-            break
+            model?.briefNow()
         case .dismissBriefingPromo:
             model?.dismissBriefingPromo()
         case .update:
@@ -162,15 +167,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return BriefingStore.standardDirectory
     }
 
-    private static func clock() -> () -> Date {
+    /// 실행기의 작업 폴더. Debug 실행에서 `TODOORAY_BRIEFINGS`를 쓰면 그 옆의 `runner` 폴더다.
+    private static func runnerDirectory() -> URL {
         #if DEBUG
-        if let text = ProcessInfo.processInfo.environment["TODOORAY_NOW"],
-           let frozen = try? Date.ISO8601FormatStyle().parse(text) {
-            return { frozen }
+        if let path = ProcessInfo.processInfo.environment["TODOORAY_BRIEFINGS"], !path.isEmpty {
+            return URL(filePath: path, directoryHint: .isDirectory).deletingLastPathComponent().appending(path: "runner")
         }
         #endif
-        return Date.init
+        return (try? Runner.applicationSupportDirectory())
+            ?? URL.applicationSupportDirectory.appending(path: "ToDooray/runner", directoryHint: .isDirectory)
     }
+
+    #if DEBUG
+    /// `TODOORAY_NOW`가 있으면 시계를 그 시각에 멈춘다.
+    private static func frozenNow() -> Date? {
+        ProcessInfo.processInfo.environment["TODOORAY_NOW"].flatMap { try? Date.ISO8601FormatStyle().parse($0) }
+    }
+    #endif
 
     /// An accessory app never shows this menu, but without it ⌘V, ⌘C and ⌘W do nothing in
     /// the settings window.

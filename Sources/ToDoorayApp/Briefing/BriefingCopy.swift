@@ -90,7 +90,7 @@ enum BriefingCopy {
         "다음 전체 브리핑은 \(nextFull)입니다. 실시간 감시는 지금부터 들어오는 요청만 알리고, 켜기 전의 대화로는 알리지 않습니다."
     }
     static let showSettings = "설정 보기"
-    static let briefNowNote = "\"지금 브리핑\"은 오늘 전체 브리핑을 한 번 실행합니다. 몇 분 걸립니다."
+    static let briefNowNote = "\"지금 브리핑\"은 새 요청을 바로 확인하고, 있으면 실시간 브리핑을 실행합니다. 몇 분 걸립니다."
 
     static let restingTitle = "오늘은 브리핑을 쉽니다"
     static func restingMessage(nextStart: String) -> String {

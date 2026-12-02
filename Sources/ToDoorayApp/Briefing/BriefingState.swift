@@ -59,6 +59,8 @@ enum BriefingProblem: Equatable, Sendable {
     case timedOut
     /// Dooray 토큰이 틀렸거나 만료됐다.
     case doorayAuth
+    /// 실행기가 오류로 끝났거나 답이 비었거나 스키마에 맞지 않았다.
+    case runFailed
 
     var name: String {
         switch self {
@@ -66,6 +68,19 @@ enum BriefingProblem: Equatable, Sendable {
         case .loginRequired: "loginRequired"
         case .timedOut: "timedOut"
         case .doorayAuth: "doorayAuth"
+        case .runFailed: "runFailed"
+        }
+    }
+
+    /// 실행 실패를 상태로 바꾸는 표. 실패를 상태로 바꾸는 곳은 여기 하나다. 취소는 앱이 끝날 때만
+    /// 생기므로 문제가 아니다.
+    init?(_ failure: RunFailure, runner: RunnerName) {
+        switch failure {
+        case .notInstalled: self = .runnerMissing(runner)
+        case .notLoggedIn: self = .loginRequired(runner)
+        case .timedOut: self = .timedOut
+        case .failed, .emptyAnswer, .invalidAnswer, .missingInstructions: self = .runFailed
+        case .cancelled: return nil
         }
     }
 }
@@ -86,6 +101,31 @@ enum BriefingEvent: Equatable, Sendable {
     case modelFellBack(model: String)
     /// 브리핑 창을 열었거나 알림을 눌렀다.
     case unreadSeen
+}
+
+extension BriefingEvent {
+    /// 감시기의 일을 상태의 일로. 바꿀 것이 없으면 nil.
+    init?(_ event: WatchEvent) {
+        switch event {
+        case .turnedOff: self = .turnedOff
+        case .outsideHours(let nextStart): self = .outsideHours(nextStart: nextStart)
+        // 전체 브리핑 일정은 P9에서 들어온다.
+        case .checked(let at): self = .checked(at: at, nextFull: nil)
+        case .detected(let count, let runAt): self = .detected(count: count, runAt: runAt)
+        case .runStarted(let count, let at): self = .runStarted(count: count, at: at)
+        case .delivered(let briefing): self = .delivered(briefing, nextFull: nil)
+        case .modelFellBack(let choice): self = .modelFellBack(model: Self.describe(choice))
+        case .runFailed(let failure, let runner, let pending):
+            guard let problem = BriefingProblem(failure, runner: runner) else { return nil }
+            self = .failed(problem, pending: pending)
+        case .doorayUnauthorized(let pending): self = .failed(.doorayAuth, pending: pending)
+        }
+    }
+
+    /// `opus · medium`. 비어 있는 쪽은 뺀다.
+    static func describe(_ choice: ModelChoice) -> String {
+        [choice.model, choice.effort.rawValue].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 /// 상태를 바꾼 결과로 보내야 하는 macOS 알림.

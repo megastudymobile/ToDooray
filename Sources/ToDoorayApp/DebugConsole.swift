@@ -67,7 +67,7 @@ import DooraySync
 ///                                      runAt), running(count, startedAt), unread(count, title, at,
 ///                                      briefingId), problem(problem, runner, pending) 중 하나.
 ///                                      problem은 runnerMissing, loginRequired, timedOut,
-///                                      doorayAuth. 예: `briefing state {"state":"problem",
+///                                      doorayAuth, runFailed. 예: `briefing state {"state":"problem",
 ///                                      "problem":"loginRequired","runner":"claude","pending":2}`
 ///     briefing notify <file.json> [summary|count]
 ///                                      {"type":"notified","state":…,"posts":[{"id","title","body",
@@ -89,6 +89,24 @@ import DooraySync
 ///                                      설정 창(없으면 처음 켜기 창)에 붙은 시트나 확인 창이다.
 ///                                      `screencapture -l`과 달리 화면 기록 권한이 필요 없다.
 ///                                      Liquid Glass 같은 효과 레이어는 그려지지 않는다
+///
+/// 실시간 브리핑 감시기. 시계를 옮기며 heartbeat를 돌리므로 한 시간치 확인을 몇 초에 돌린다:
+///
+///     briefing tick <ISO 8601>         {"type":"tick","at":…,"watch":{…}}. 시계를 그 시각에 멈추고
+///                                      분 단위 heartbeat를 한 번 돌린다(작업 목록 동기화, 감시 확인).
+///                                      동기화, 확인, 그 틱이 시작한 AI 실행이 모두 끝난 뒤에 응답한다.
+///                                      시계가 멈춰 있는 동안(`TODOORAY_NOW`, `now`, 이 명령) 실제
+///                                      heartbeat는 감시기를 돌리지 않는다
+///     briefing watch                   {"type":"watch",…}: 상태(`phase`), 대기·실행 중 요청 수,
+///                                      실행 시각, 모아 둔 메시지·업무 수, 두 커서(`live`: 읽은 범위,
+///                                      `saved`: 파일에 있는 처리한 범위)의 요약
+///     briefing now                     {"type":"ok","accepted":true|false}: "지금 확인"과 같다.
+///                                      확인과 그 실행이 끝난 뒤에 응답한다
+///
+/// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"delivered"|
+/// "failed"|"modelFellBack"|"checked"|"outsideHours"|"turnedOff",…} 한 줄을 출력한다. `delivered`에는
+/// 브리핑 ID와 할 일의 ref가 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
+/// (`tools/fake-runner/fake-runner.sh`). 실행기의 작업 폴더는 `TODOORAY_BRIEFINGS` 옆의 `runner`다.
 ///
 /// briefing 응답에는 보고 있는 `day`, 날짜 화살표, 줄 종류 `kinds`(순서대로), 카드마다 줄 위치·ref·
 /// 상태, 명령을 받은 때부터 응답까지의 `elapsedMs`가 들어 있다.
@@ -150,6 +168,7 @@ final class DebugConsole {
         }
         rerunOnChange { [weak self] in self?.emitState() }
         statusItem.onChange = { [weak self] in self?.emitState() }
+        model.onWatchEvent = { [weak self] event in self?.emit(WatchEventLine(event)) }
     }
 
     private func handle(_ line: String) async {
@@ -265,6 +284,22 @@ final class DebugConsole {
         case ("notify", 2), ("notify", 3):
             await notify(fixture: words[1], style: words.count == 3 ? words[2] : "summary")
             return
+        case ("tick", 2):
+            guard let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
+                emit(Reply(type: "error", message: "usage: briefing tick <ISO 8601>"))
+                return
+            }
+            await model.debugHeartbeat(at: date)
+            emit(TickEvent(at: date, watch: WatchSummary(model: model)))
+            return
+        case ("watch", 1):
+            emit(WatchSummary(model: model))
+            return
+        case ("now", 1):
+            let accepted = await model.briefNow().value
+            await model.watcher?.waitForRun()
+            emit(BriefNowReply(accepted: accepted))
+            return
         case ("open", 1):
             await briefingWindow.show()
         case ("open", 2), ("open", 3):
@@ -313,7 +348,7 @@ final class DebugConsole {
             }
             feed.options.seenUntil = date
         default:
-            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize|settings|retention|state|notify …"))
+            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize|settings|retention|state|notify|tick|watch|now …"))
             return
         }
         // 응답 전에 그려서, 걸린 시간에 창 갱신까지 들어가게 한다.
@@ -651,6 +686,7 @@ private struct BriefingStateInput: Decodable {
             case "loginRequired": runner.map(BriefingProblem.loginRequired)
             case "timedOut": .timedOut
             case "doorayAuth": .doorayAuth
+            case "runFailed": .runFailed
             default: nil
             }
             guard let kind else { return nil }
@@ -726,6 +762,125 @@ private func targetName(_ target: NotificationTarget) -> String? {
 private struct Reply: Encodable {
     let type: String
     var message: String?
+}
+
+private struct BriefNowReply: Encodable {
+    let type = "ok"
+    let accepted: Bool
+}
+
+/// 감시기가 보낸 일 하나.
+private struct WatchEventLine: Encodable {
+    let type = "watchEvent"
+    let event: String
+    var at: Date?
+    var count: Int?
+    var runAt: Date?
+    var nextStart: Date?
+    var briefingId: UUID?
+    var refs: [String]?
+    var todos: Int?
+    var failure: String?
+    var model: String?
+
+    init(_ watchEvent: WatchEvent) {
+        switch watchEvent {
+        case .turnedOff:
+            event = "turnedOff"
+        case .outsideHours(let nextStart):
+            event = "outsideHours"
+            self.nextStart = nextStart
+        case .checked(let at):
+            event = "checked"
+            self.at = at
+        case .detected(let count, let runAt):
+            event = "detected"
+            self.count = count
+            self.runAt = runAt
+        case .runStarted(let count, let at):
+            event = "runStarted"
+            self.count = count
+            self.at = at
+        case .delivered(let briefing):
+            event = "delivered"
+            at = briefing.createdAt
+            briefingId = briefing.id
+            todos = briefing.todos.count
+            refs = briefing.todos.flatMap(\.refs).map(\.description)
+        case .modelFellBack(let choice):
+            event = "modelFellBack"
+            model = BriefingEvent.describe(choice)
+        case .runFailed(let failure, _, let pending):
+            event = "failed"
+            self.failure = String(describing: failure)
+            count = pending
+        case .doorayUnauthorized(let pending):
+            event = "failed"
+            failure = "doorayUnauthorized"
+            count = pending
+        }
+    }
+}
+
+private struct TickEvent: Encodable {
+    let type = "tick"
+    let at: Date
+    let watch: WatchSummary
+}
+
+/// `briefing watch`. 감시기의 상태와 커서 요약.
+private struct WatchSummary: Encodable {
+    struct Cursor: Encodable {
+        let rooms: Int
+        let chatCheckedAt: Date?
+        let taskCheckedAt: Date?
+        let slackCheckedAt: Date?
+
+        init(_ cursor: BriefingCursor) {
+            rooms = cursor.rooms.count
+            chatCheckedAt = cursor.chatCheckedAt
+            taskCheckedAt = cursor.taskCheckedAt
+            slackCheckedAt = cursor.slackCheckedAt
+        }
+    }
+
+    var type = "watch"
+    /// idle, detected, running, failed. 감시기가 없으면 nil.
+    let phase: String?
+    let pending: Int
+    let inFlight: Int
+    let runAt: Date?
+    let lastRunEnd: Date?
+    let failure: String?
+    let bufferedMessages: Int
+    let bufferedTasks: Int
+    let taskPolledAt: Date?
+    let live: Cursor?
+    let saved: Cursor?
+    /// 메뉴바·패널의 브리핑 상태 이름.
+    let state: String
+
+    @MainActor
+    init(model: AppModel) {
+        let watcher = model.watcher
+        let machine = watcher?.machine
+        phase = machine?.phase.name
+        pending = machine?.pending.count ?? 0
+        inFlight = machine?.inFlight.count ?? 0
+        runAt = machine?.runAt
+        lastRunEnd = machine?.lastRunEnd
+        if case .failed(let failure, _) = machine?.phase {
+            self.failure = String(describing: failure)
+        } else {
+            failure = nil
+        }
+        bufferedMessages = watcher?.bufferCounts.messages ?? 0
+        bufferedTasks = watcher?.bufferCounts.tasks ?? 0
+        taskPolledAt = watcher?.taskPolledAt
+        live = watcher.map { Cursor($0.live) }
+        saved = watcher.map { Cursor($0.saved) }
+        state = model.briefingState.name
+    }
 }
 
 private struct LoadedEvent: Encodable {

@@ -651,7 +651,7 @@ enum TranscriptModel {
                 title: BriefingCopy.waitingTitle,
                 message: BriefingCopy.waitingMessage(nextFull: BriefingFormat.time(nextFull, in: timeZone)),
                 buttons: [
-                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: false),
+                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: settings.realtime.enabled),
                     EmptyState.Button(title: BriefingCopy.showSettings, action: .openSettings, isEnabled: true),
                 ],
                 note: BriefingCopy.briefNowNote
@@ -678,7 +678,7 @@ enum TranscriptModel {
 
 // MARK: - 아래 줄
 
-/// 대화 화면 아래 줄. 실행 기능이 들어오기 전까지 "지금 브리핑"은 꺼 둔다.
+/// 대화 화면 아래 줄. "지금 브리핑"은 실시간 감시가 켜져 있고 업무 시간일 때만 누를 수 있다.
 struct TranscriptFooter: Equatable {
     var title: String
     var detail: String?
@@ -694,12 +694,18 @@ struct TranscriptFooter: Equatable {
             model: settings.realtime.model[settings.realtime.runner],
             enabled: settings.realtime.enabled
         )
+        let canBriefNow = settings.realtime.enabled && settings.workHours.isWorkTime(now, in: timeZone)
         if settings.workHours.isWorkTime(now, in: timeZone), let nextFull = schedule.nextFullRunToday {
-            return TranscriptFooter(title: BriefingCopy.nextFull(BriefingFormat.time(nextFull, in: timeZone)), detail: watcher)
+            return TranscriptFooter(
+                title: BriefingCopy.nextFull(BriefingFormat.time(nextFull, in: timeZone)),
+                detail: watcher,
+                canBriefNow: canBriefNow
+            )
         }
         return TranscriptFooter(
             title: schedule.nextStartText.map(BriefingCopy.nextBriefing) ?? BriefingCopy.offTitle,
-            detail: settings.workHours.isWorkTime(now, in: timeZone) ? watcher : BriefingCopy.outsideWorkHours
+            detail: settings.workHours.isWorkTime(now, in: timeZone) ? watcher : BriefingCopy.outsideWorkHours,
+            canBriefNow: canBriefNow
         )
     }
 }

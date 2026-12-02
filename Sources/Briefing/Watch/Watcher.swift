@@ -401,7 +401,8 @@ public final class Watcher {
         let settings = config.settings
         let runnerName = settings.realtime.runner
         let today = LocalDay(containing: now, in: timeZone)
-        let readsSlack = settings.slack.enabled && runnerName == .claude
+        // Codex는 사용자가 연결 탭에서 허용했을 때만 Slack을 읽는다.
+        let readsSlack = settings.slack.reads(with: runnerName)
         let slack: SlackCheckpoint? = if readsSlack {
             SlackCheckpoint(
                 checkedAt: saved.slackCheckedAt.flatMap { LocalDay(containing: $0, in: timeZone) == today ? $0 : nil },

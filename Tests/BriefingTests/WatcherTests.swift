@@ -431,7 +431,7 @@ private func names(_ events: [WatchEvent]) -> [String] {
         #expect(names(Array(harness.events.suffix(1))) == ["turnedOff"])
     }
 
-    @Test func slackIsReadOnlyByClaudeWhenTurnedOn() async throws {
+    @Test func slackIsReadOnlyWhenTheSettingsAllowTheRunner() async throws {
         let harness = try WatchHarness()
         harness.settings.slack = SlackSettings(enabled: true, workspace: "example")
         try await harness.store.append(briefing([todo(.slack(channelID: "C0123", ts: "1764636000.000100"))], at: "2026-12-02T09:50:00+09:00"))
@@ -445,10 +445,16 @@ private func names(_ events: [WatchEvent]) -> [String] {
         // 가짜 실행기의 답에는 Slack 실패가 없으므로 확인 시각이 이 실행의 시각으로 간다.
         #expect(harness.watcher.saved.slackCheckedAt == at("2026-12-02T10:01:00+09:00"))
 
+        // Codex는 사용자가 허용했을 때만 읽는다.
         harness.settings.realtime.runner = .codex
         await harness.dooray.send("7002", in: room, at: "2026-12-02T10:05:30+09:00")
         await harness.tick("2026-12-02T10:06:00+09:00")
         #expect(await harness.runner.inputs.last?.slack == nil)
+
+        harness.settings.slack.allowCodex = true
+        await harness.dooray.send("7003", in: room, at: "2026-12-02T10:10:30+09:00")
+        await harness.tick("2026-12-02T10:11:00+09:00")
+        #expect(await harness.runner.inputs.last?.slack?.checkedAt == at("2026-12-02T10:01:00+09:00"))
     }
 
     @Test func anUnauthorizedTokenIsReported() async throws {

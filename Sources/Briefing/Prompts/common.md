@@ -26,7 +26,7 @@ ToDooray 앱이 맡긴 브리핑 판단이다. 앱이 두레이 메신저와 업
 - `slack`이 있으면 Slack 읽기 도구로 `slackWorkspace` 워크스페이스에서 내 계정이 참여 중인 공개·비공개 채널, 1:1, 그룹 DM만 본다. `slack.checkedAt`이 null이면 오늘 00:00부터, 있으면 그 시각보다 몇 분 앞에서부터 `now`까지 실제 타임스탬프로 확인한다. 필요하면 다음 페이지와, 이미 해결됐는지 확인할 스레드를 읽는다.
 - `slack.reported`는 오늘 이미 알린 Slack 항목이다. 처리 방법은 브리핑 지시문이 정한다.
 - Slack 항목의 `ref`는 `slack:<채널 ID>:<메시지 ts>`다. 예: `slack:CEXAMPLE:946859400.000001`.
-- 끝까지 읽었으면 `coverage.slack`을 `{"status": "read", "messages": <확인한 메시지 수>, "reason": null}`로 둔다.
+- Slack 읽기 도구를 실제로 호출해 끝까지 읽었을 때만 `coverage.slack`을 `{"status": "read", "messages": <확인한 메시지 수>, "reason": null}`로 둔다. 도구를 호출하지 않았으면 `read`가 아니다.
 - Slack 도구가 없거나, 실패하거나, 인증을 요구하면 다른 소스의 판단은 그대로 하고 `coverage.slack`을 `{"status": "unavailable", "messages": 0, "reason": "<짧은 오류 유형>"}`으로 둔다. 실패나 검색 상한을 새 메시지 없음으로 단정하지 않는다. 일부만 읽었으면 `coverage.notes`에 읽지 못한 범위를 한 줄로 적는다.
 
 ## 4. 고르는 기준

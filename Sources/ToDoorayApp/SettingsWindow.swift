@@ -2,9 +2,23 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
+/// The settings tabs. The raw values are the names the Debug console takes.
+enum SettingsTab: String {
+    case connect
+    case filter
+}
+
+/// Which settings tab is selected. It lives outside the view so `show(tab:)` can switch it.
+@MainActor
+@Observable
+final class SettingsTabSelection {
+    var tab = SettingsTab.connect
+}
+
 @MainActor
 final class SettingsWindowController {
     private let model: AppModel
+    private let selection = SettingsTabSelection()
     private var window: NSWindow?
 
     init(model: AppModel) {
@@ -13,7 +27,9 @@ final class SettingsWindowController {
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
 
-    func show() {
+    /// Opens the window on `tab`, or on the tab it showed last when `tab` is nil.
+    func show(tab: SettingsTab? = nil) {
+        if let tab { selection.tab = tab }
         model.reloadMilestones()
         let window = self.window ?? makeWindow()
         self.window = window
@@ -23,7 +39,9 @@ final class SettingsWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let content = NSHostingController(rootView: SettingsView(model: model))
+        let content = NSHostingController(rootView: SettingsView(model: model, selection: selection))
+        // Follows the selected tab, so the window shrinks as well as grows when the tab changes.
+        content.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable]
         window.title = "ToDooray 설정"
@@ -37,6 +55,7 @@ final class SettingsWindowController {
 
 struct SettingsView: View {
     let model: AppModel
+    @Bindable var selection: SettingsTabSelection
 
     @State private var draft = SettingsDraft()
     @State private var saveMessage: String?
@@ -45,12 +64,22 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            form
+            TabView(selection: $selection.tab) {
+                connectForm
+                    .tabItem { Text("연결") }
+                    .tag(SettingsTab.connect)
+                filterForm
+                    .tabItem { Text("표시할 업무") }
+                    .tag(SettingsTab.filter)
+            }
+            .padding(12)
+            .onAppear(perform: showStoredSettings)
             VersionLine(model: model)
         }
+        .frame(width: 440)
     }
 
-    private var form: some View {
+    private var connectForm: some View {
         Form {
             Section {
                 SecureField(
@@ -86,13 +115,17 @@ struct SettingsView: View {
                     Button("저장", action: save).keyboardShortcut(.defaultAction)
                 }
             }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 
+    private var filterForm: some View {
+        Form {
             FilterSection(model: model)
         }
         .formStyle(.grouped)
-        .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear(perform: showStoredSettings)
     }
 
     private var status: String {

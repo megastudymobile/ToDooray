@@ -12,6 +12,7 @@ import DooraySync
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
+///     settings <tab>   the same, with the window switched to `connect` or `filter`
 ///     now <ISO 8601>   {"type":"ok"}, and the render clock is frozen there
 ///     filter <json>    {"type":"ok"}, and the task filter is set; `filter null` clears it.
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group
@@ -76,7 +77,15 @@ final class DebugConsole {
             model.refresh(.manual)
             emit(Reply(type: "ok"))
         case "settings":
-            settingsWindow.show()
+            var tab: SettingsTab?
+            if words.count == 2 {
+                guard let named = SettingsTab(rawValue: words[1]) else {
+                    emit(Reply(type: "error", message: "usage: settings [connect | filter]"))
+                    return
+                }
+                tab = named
+            }
+            settingsWindow.show(tab: tab)
             emit(WindowEvent(name: "settings", window: settingsWindow.visibleWindow))
         case "now":
             guard words.count == 2, let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {

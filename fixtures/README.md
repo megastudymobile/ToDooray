@@ -16,6 +16,7 @@
   "timeZone": "Asia/Seoul",             // "오늘"을 정하는 시간대
   "token": "test-token",                // Authorization은 "dooray-api test-token"이어야 한다
   "pageSize": 2,                        // 선택. 기본 100
+  "maxPages": 1,                        // 선택. 기본 100. 목록 하나를 몇 페이지까지 읽을지
   "runs": 2,                            // 선택. 한 클라이언트로 동기화하는 횟수. 마지막 결과를 확인한다
   "requests": [
     {
@@ -77,6 +78,44 @@
 | `api` | 2xx인데 `header.isSuccessful`이 `false` |
 | `network` | 응답을 받지 못함 |
 | `invalidResponse` | 본문이 규격과 다름 |
+
+### 브리핑 수집 시나리오
+
+`scenario.json`에 `scan`이 있으면 `fetchOpenTasks` 대신 브리핑 수집을 한 번 돌린다. 모의 서버는 `scan`을 읽지 않는다.
+
+```jsonc
+"scan": {
+  "kind": "messenger",                                               // scanMessenger
+  "defaultSince": "2026-12-02T09:00:00+09:00",                       // 이전 확인 시각이 없는 방의 기준 시각
+  "roomSince": { "2000000000000000002": "2026-12-02T11:00:00+09:00" } // 방별 이전 확인 시각
+}
+"scan": { "kind": "taskChanges", "since": "2026-12-02T09:00:00+09:00" } // scanTaskChanges
+```
+
+`now`가 수집의 끝 시각이다. `expected.json`은 종류마다 모양이 다르다. 두 종류 모두 위의 `requestCounts`와, 보낸 요청 전체 수인 `requestTotal`을 선택으로 적는다. 401처럼 수집 전체가 실패하면 `{ "error": "unauthorized" }`만 적는다.
+
+```jsonc
+// messenger
+{
+  "messages": [
+    // 방은 수정 시각이 최근인 순, 방 안은 오래된 순. sender는 "member:<이름>", "me:<이름>", "bot"
+    { "room": "…", "id": "…", "sentAt": "…", "roomKind": "direct", "roomTitle": "", "sender": "member:이동료", "text": "…" }
+  ],
+  "checked": ["2000000000000000001"],  // 끝까지 읽어 now로 확인한 방
+  "roomCount": 4, "faults": 0, "gaps": 0, "unidentified": 0
+}
+// taskChanges
+{
+  "tasks": [                           // 수정 시각이 최근인 순. roles는 assignee, author, cc를 정렬해 적는다
+    { "id": "…", "key": "FE-301", "subject": "…", "roles": ["assignee"], "author": "박팀장", "isNew": false,
+      "updatedAt": "…", "dueDate": null, "workflow": "진행 중", "closed": false, "body": null,
+      "comments": [{ "id": "…", "createdAt": "…", "author": "최기획", "isMine": false, "text": "…" }] }
+  ],
+  "others": [{ "id": "…", "key": "APP-121", "subject": "…", "author": "최기획", "createdAt": "…" }],
+  "projectCount": 2,
+  "issues": ["postsFailed:FE", "commentLimit:OPS-41"]  // ScanIssue의 이름과 인자, 생긴 순서대로
+}
+```
 
 ## 규칙 표: `rules/<규칙>.json`
 

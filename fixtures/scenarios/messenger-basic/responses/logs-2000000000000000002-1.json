@@ -1,0 +1,17 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000205",
+      "seq": 205,
+      "sentAt": "2026-12-02T04:50:00Z",
+      "text": "[긴급] 결제 API 오류 발생",
+      "flags": "0"
+    }
+  ],
+  "hasMore": true
+}

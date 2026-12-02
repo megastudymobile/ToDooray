@@ -13,11 +13,13 @@ public actor DoorayClient {
     private let apiBase: URL
     private let token: APIToken
     private let transport: any HTTPTransport
-    private let policy: SyncPolicy
+    let policy: SyncPolicy
     private let log = Logger(subsystem: "ToDooray", category: "sync")
 
     private var memberID: MemberID?
     private var workflowTables: [ProjectID: WorkflowTable] = [:]
+    /// Member names seen in responses or looked up by the scans. Failed lookups are not kept.
+    var memberNames: [MemberID: String] = [:]
     /// When any request sees 429, every request waits until this instant.
     private var resumeAt: Date?
 
@@ -70,7 +72,7 @@ public actor DoorayClient {
             .map { Milestone(id: $0.id, name: $0.name) }
     }
 
-    private func member() async throws(DoorayError) -> MemberID {
+    func member() async throws(DoorayError) -> MemberID {
         if let memberID { return memberID }
         let me: MemberDTO = try await one(.me)
         memberID = me.id
@@ -121,29 +123,36 @@ public actor DoorayClient {
 
     /// Stops at `totalCount`, at an empty page, or at `policy.maxPages`, so a wrong or shifting
     /// `totalCount` cannot loop forever. Callers dedupe by id.
-    private func allPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> [Item] {
+    func allPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> [Item] {
+        try await collectPages(endpoint).items
+    }
+
+    /// `allPages` that also says whether it stopped at `policy.maxPages` with more to read.
+    func collectPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> (items: [Item], truncated: Bool) {
         var items: [Item] = []
         for index in 0..<policy.maxPages {
             let envelope: Envelope<[Item]> = try await send(endpoint, page: Page(index: index, size: policy.pageSize))
             let batch = envelope.result ?? []
             items += batch
-            if batch.isEmpty { break }
-            if let totalCount = envelope.totalCount {
-                if items.count >= totalCount { break }
-            } else if batch.count < policy.pageSize {
-                break
-            }
+            if isLastPage(batch.count, total: items.count, envelope.totalCount) { return (items, false) }
         }
-        return items
+        return (items, true)
     }
 
-    private func one<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> Item {
+    /// The paging stop rule of `docs/dooray-api.md`, apart from the page limit.
+    func isLastPage(_ batchCount: Int, total: Int, _ totalCount: Int?) -> Bool {
+        if batchCount == 0 { return true }
+        if let totalCount { return total >= totalCount }
+        return batchCount < policy.pageSize
+    }
+
+    func one<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> Item {
         let envelope: Envelope<Item> = try await send(endpoint, page: nil)
         guard let result = envelope.result else { throw .invalidResponse("result") }
         return result
     }
 
-    private func send<Payload: Decodable>(_ endpoint: Endpoint, page: Page?) async throws(DoorayError) -> Envelope<Payload> {
+    func send<Payload: Decodable>(_ endpoint: Endpoint, page: Page?) async throws(DoorayError) -> Envelope<Payload> {
         let request = HTTPRequest(
             url: endpoint.url(base: apiBase, page: page),
             headers: ["Authorization": "dooray-api \(token.reveal())", "Accept": "application/json"]

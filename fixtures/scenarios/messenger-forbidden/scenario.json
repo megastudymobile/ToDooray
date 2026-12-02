@@ -1,0 +1,91 @@
+{
+  "description": "1:1 방 하나는 로그 호출이 403, 그룹 방 하나는 10개 단계에서 500이라 조회 실패 2다. 내 멤버 ID가 없는 방은 본인 식별 실패로 메시지를 넘기지 않는다. 나머지 방은 정상으로 읽고 확인으로 친다. 방 하나의 실패가 스캔 전체를 실패로 만들지 않는다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "messenger",
+    "defaultSince": "2026-12-02T09:00:00+09:00",
+    "roomSince": {}
+  },
+  "requests": [
+    {
+      "path": "/messenger/v1/channels",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/channels.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000021/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 403
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000022/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000022-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000023/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000023-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000024/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000024-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000024/logs",
+      "query": {
+        "size": "10"
+      },
+      "responses": [
+        {
+          "status": 500
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000002",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000002.json"
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

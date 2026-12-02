@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000701",
+      "seq": 701,
+      "sentAt": "2026-12-02T04:30:00Z",
+      "text": "시안 올렸습니다",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}

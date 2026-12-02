@@ -1,0 +1,660 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "210000000000010059",
+      "seq": 1059,
+      "sentAt": "2026-12-02T04:56:00Z",
+      "text": "장애 대응 진행 상황 60",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010058",
+      "seq": 1058,
+      "sentAt": "2026-12-02T04:52:00Z",
+      "text": "장애 대응 진행 상황 59",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010057",
+      "seq": 1057,
+      "sentAt": "2026-12-02T04:48:00Z",
+      "text": "장애 대응 진행 상황 58",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010056",
+      "seq": 1056,
+      "sentAt": "2026-12-02T04:44:00Z",
+      "text": "장애 대응 진행 상황 57",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010055",
+      "seq": 1055,
+      "sentAt": "2026-12-02T04:40:00Z",
+      "text": "장애 대응 진행 상황 56",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010054",
+      "seq": 1054,
+      "sentAt": "2026-12-02T04:36:00Z",
+      "text": "장애 대응 진행 상황 55",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010053",
+      "seq": 1053,
+      "sentAt": "2026-12-02T04:32:00Z",
+      "text": "장애 대응 진행 상황 54",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010052",
+      "seq": 1052,
+      "sentAt": "2026-12-02T04:28:00Z",
+      "text": "장애 대응 진행 상황 53",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010051",
+      "seq": 1051,
+      "sentAt": "2026-12-02T04:24:00Z",
+      "text": "장애 대응 진행 상황 52",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010050",
+      "seq": 1050,
+      "sentAt": "2026-12-02T04:20:00Z",
+      "text": "장애 대응 진행 상황 51",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010049",
+      "seq": 1049,
+      "sentAt": "2026-12-02T04:16:00Z",
+      "text": "장애 대응 진행 상황 50",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010048",
+      "seq": 1048,
+      "sentAt": "2026-12-02T04:12:00Z",
+      "text": "장애 대응 진행 상황 49",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010047",
+      "seq": 1047,
+      "sentAt": "2026-12-02T04:08:00Z",
+      "text": "장애 대응 진행 상황 48",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010046",
+      "seq": 1046,
+      "sentAt": "2026-12-02T04:04:00Z",
+      "text": "장애 대응 진행 상황 47",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010045",
+      "seq": 1045,
+      "sentAt": "2026-12-02T04:00:00Z",
+      "text": "장애 대응 진행 상황 46",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010044",
+      "seq": 1044,
+      "sentAt": "2026-12-02T03:56:00Z",
+      "text": "장애 대응 진행 상황 45",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010043",
+      "seq": 1043,
+      "sentAt": "2026-12-02T03:52:00Z",
+      "text": "장애 대응 진행 상황 44",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010042",
+      "seq": 1042,
+      "sentAt": "2026-12-02T03:48:00Z",
+      "text": "장애 대응 진행 상황 43",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010041",
+      "seq": 1041,
+      "sentAt": "2026-12-02T03:44:00Z",
+      "text": "장애 대응 진행 상황 42",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010040",
+      "seq": 1040,
+      "sentAt": "2026-12-02T03:40:00Z",
+      "text": "장애 대응 진행 상황 41",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010039",
+      "seq": 1039,
+      "sentAt": "2026-12-02T03:36:00Z",
+      "text": "장애 대응 진행 상황 40",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010038",
+      "seq": 1038,
+      "sentAt": "2026-12-02T03:32:00Z",
+      "text": "장애 대응 진행 상황 39",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010037",
+      "seq": 1037,
+      "sentAt": "2026-12-02T03:28:00Z",
+      "text": "장애 대응 진행 상황 38",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010036",
+      "seq": 1036,
+      "sentAt": "2026-12-02T03:24:00Z",
+      "text": "장애 대응 진행 상황 37",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010035",
+      "seq": 1035,
+      "sentAt": "2026-12-02T03:20:00Z",
+      "text": "장애 대응 진행 상황 36",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010034",
+      "seq": 1034,
+      "sentAt": "2026-12-02T03:16:00Z",
+      "text": "장애 대응 진행 상황 35",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010033",
+      "seq": 1033,
+      "sentAt": "2026-12-02T03:12:00Z",
+      "text": "장애 대응 진행 상황 34",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010032",
+      "seq": 1032,
+      "sentAt": "2026-12-02T03:08:00Z",
+      "text": "장애 대응 진행 상황 33",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010031",
+      "seq": 1031,
+      "sentAt": "2026-12-02T03:04:00Z",
+      "text": "장애 대응 진행 상황 32",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010030",
+      "seq": 1030,
+      "sentAt": "2026-12-02T03:00:00Z",
+      "text": "장애 대응 진행 상황 31",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010029",
+      "seq": 1029,
+      "sentAt": "2026-12-02T02:56:00Z",
+      "text": "장애 대응 진행 상황 30",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010028",
+      "seq": 1028,
+      "sentAt": "2026-12-02T02:52:00Z",
+      "text": "장애 대응 진행 상황 29",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010027",
+      "seq": 1027,
+      "sentAt": "2026-12-02T02:48:00Z",
+      "text": "장애 대응 진행 상황 28",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010026",
+      "seq": 1026,
+      "sentAt": "2026-12-02T02:44:00Z",
+      "text": "장애 대응 진행 상황 27",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010025",
+      "seq": 1025,
+      "sentAt": "2026-12-02T02:40:00Z",
+      "text": "장애 대응 진행 상황 26",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010024",
+      "seq": 1024,
+      "sentAt": "2026-12-02T02:36:00Z",
+      "text": "장애 대응 진행 상황 25",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010023",
+      "seq": 1023,
+      "sentAt": "2026-12-02T02:32:00Z",
+      "text": "장애 대응 진행 상황 24",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010022",
+      "seq": 1022,
+      "sentAt": "2026-12-02T02:28:00Z",
+      "text": "장애 대응 진행 상황 23",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010021",
+      "seq": 1021,
+      "sentAt": "2026-12-02T02:24:00Z",
+      "text": "장애 대응 진행 상황 22",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010020",
+      "seq": 1020,
+      "sentAt": "2026-12-02T02:20:00Z",
+      "text": "장애 대응 진행 상황 21",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010019",
+      "seq": 1019,
+      "sentAt": "2026-12-02T02:16:00Z",
+      "text": "장애 대응 진행 상황 20",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010018",
+      "seq": 1018,
+      "sentAt": "2026-12-02T02:12:00Z",
+      "text": "장애 대응 진행 상황 19",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010017",
+      "seq": 1017,
+      "sentAt": "2026-12-02T02:08:00Z",
+      "text": "장애 대응 진행 상황 18",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010016",
+      "seq": 1016,
+      "sentAt": "2026-12-02T02:04:00Z",
+      "text": "장애 대응 진행 상황 17",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010015",
+      "seq": 1015,
+      "sentAt": "2026-12-02T02:00:00Z",
+      "text": "장애 대응 진행 상황 16",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010014",
+      "seq": 1014,
+      "sentAt": "2026-12-02T01:56:00Z",
+      "text": "장애 대응 진행 상황 15",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010013",
+      "seq": 1013,
+      "sentAt": "2026-12-02T01:52:00Z",
+      "text": "장애 대응 진행 상황 14",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010012",
+      "seq": 1012,
+      "sentAt": "2026-12-02T01:48:00Z",
+      "text": "장애 대응 진행 상황 13",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010011",
+      "seq": 1011,
+      "sentAt": "2026-12-02T01:44:00Z",
+      "text": "장애 대응 진행 상황 12",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "210000000000010010",
+      "seq": 1010,
+      "sentAt": "2026-12-02T01:40:00Z",
+      "text": "장애 대응 진행 상황 11",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": true
+}

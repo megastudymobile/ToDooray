@@ -1,0 +1,470 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5100000000000500",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 20</p>"
+      }
+    },
+    {
+      "id": "5100000000000501",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 19</p>"
+      }
+    },
+    {
+      "id": "5100000000000502",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 18</p>"
+      }
+    },
+    {
+      "id": "5100000000000503",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 17</p>"
+      }
+    },
+    {
+      "id": "5100000000000504",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 16</p>"
+      }
+    },
+    {
+      "id": "5100000000000505",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 15</p>"
+      }
+    },
+    {
+      "id": "5100000000000506",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 14</p>"
+      }
+    },
+    {
+      "id": "5100000000000507",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T00:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 13</p>"
+      }
+    },
+    {
+      "id": "5100000000000508",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T00:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 12</p>"
+      }
+    },
+    {
+      "id": "5100000000000509",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T00:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 11</p>"
+      }
+    },
+    {
+      "id": "5100000000000510",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T23:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 10</p>"
+      }
+    },
+    {
+      "id": "5100000000000511",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T23:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 9</p>"
+      }
+    },
+    {
+      "id": "5100000000000512",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T23:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 8</p>"
+      }
+    },
+    {
+      "id": "5100000000000513",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T22:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 7</p>"
+      }
+    },
+    {
+      "id": "5100000000000514",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T22:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 6</p>"
+      }
+    },
+    {
+      "id": "5100000000000515",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T22:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 5</p>"
+      }
+    },
+    {
+      "id": "5100000000000516",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T21:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 4</p>"
+      }
+    },
+    {
+      "id": "5100000000000517",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T21:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 3</p>"
+      }
+    },
+    {
+      "id": "5100000000000518",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T21:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 2</p>"
+      }
+    },
+    {
+      "id": "5100000000000519",
+      "post": {
+        "id": "5000000000000000302"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T20:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>알림 1</p>"
+      }
+    }
+  ],
+  "totalCount": 30
+}

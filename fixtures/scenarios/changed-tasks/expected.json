@@ -1,0 +1,124 @@
+{
+  "tasks": [
+    {
+      "id": "5000000000000000101",
+      "key": "FE-301",
+      "subject": "로그인 오류 수정",
+      "roles": [
+        "assignee"
+      ],
+      "author": "박팀장",
+      "isNew": false,
+      "updatedAt": "2026-12-02T13:30:00+09:00",
+      "dueDate": "2026-12-03T18:00:00+09:00",
+      "workflow": "진행 중",
+      "closed": false,
+      "body": null,
+      "comments": [
+        {
+          "id": "5100000000000000102",
+          "createdAt": "2026-12-02T11:00:00+09:00",
+          "author": "최기획",
+          "isMine": false,
+          "text": "재현 경로 & 로그 첨부합니다 확인 부탁드려요"
+        },
+        {
+          "id": "5100000000000000104",
+          "createdAt": "2026-12-02T13:30:00+09:00",
+          "author": "김담당",
+          "isMine": true,
+          "text": "수정 PR 올렸습니다"
+        }
+      ]
+    },
+    {
+      "id": "5000000000000000102",
+      "key": "FE-302",
+      "subject": "디자인 시스템 정리",
+      "roles": [
+        "cc"
+      ],
+      "author": "이동료",
+      "isNew": false,
+      "updatedAt": "2026-12-02T12:00:00+09:00",
+      "dueDate": null,
+      "workflow": "할 일",
+      "closed": false,
+      "body": null,
+      "comments": []
+    },
+    {
+      "id": "5000000000000000201",
+      "key": "APP-120",
+      "subject": "결제 화면 개편",
+      "roles": [
+        "assignee"
+      ],
+      "author": "박팀장",
+      "isNew": true,
+      "updatedAt": "2026-12-02T10:30:00+09:00",
+      "dueDate": null,
+      "workflow": "할 일",
+      "closed": false,
+      "body": "목표 결제 화면을 새 디자인 으로 바꿉니다. 카드 등록 간편 결제 <베타>",
+      "comments": []
+    },
+    {
+      "id": "5000000000000000203",
+      "key": "APP-122",
+      "subject": "릴리스 체크리스트",
+      "roles": [
+        "author"
+      ],
+      "author": "김담당",
+      "isNew": false,
+      "updatedAt": "2026-12-02T09:30:00+09:00",
+      "dueDate": null,
+      "workflow": "완료",
+      "closed": true,
+      "body": null,
+      "comments": [
+        {
+          "id": "5100000000000000301",
+          "createdAt": "2026-12-02T09:30:00+09:00",
+          "author": "이동료",
+          "isMine": false,
+          "text": "체크리스트 **3번** 완료했습니다"
+        }
+      ]
+    }
+  ],
+  "others": [
+    {
+      "id": "5000000000000000202",
+      "key": "APP-121",
+      "subject": "앱 아이콘 교체",
+      "author": "최기획",
+      "createdAt": "2026-12-02T11:30:00+09:00"
+    }
+  ],
+  "projectCount": 2,
+  "issues": [],
+  "requestCounts": {
+    "/common/v1/members/me": 1,
+    "/project/v1/projects": 1,
+    "/project/v1/projects/3000000000000000001/posts": 1,
+    "/project/v1/projects/3000000000000000002/posts": 1,
+    "/project/v1/projects/3000000000000000001/posts/5000000000000000101/logs": 1,
+    "/project/v1/projects/3000000000000000001/posts/5000000000000000102/logs": 1,
+    "/project/v1/projects/3000000000000000001/posts/5000000000000000103/logs": 0,
+    "/project/v1/projects/3000000000000000001/posts/5000000000000000104/logs": 0,
+    "/project/v1/projects/3000000000000000002/posts/5000000000000000201/logs": 1,
+    "/project/v1/projects/3000000000000000002/posts/5000000000000000202/logs": 0,
+    "/project/v1/projects/3000000000000000002/posts/5000000000000000203/logs": 1,
+    "/project/v1/projects/3000000000000000002/posts/5000000000000000201": 1,
+    "/common/v1/members/1000000000000000004": 1,
+    "/common/v1/members/1000000000000000001": 0,
+    "/common/v1/members/1000000000000000002": 0
+  },
+  "requestTotal": 10,
+  "notes": {
+    "roles": "FE-301은 그룹으로만 배정됐어도 assignee다. 내 이름과 이동료 이름은 업무의 users에 들어 있어 따로 조회하지 않는다. 최기획은 이름이 없어 한 번만 조회한다.",
+    "requests": "내 ID 1 + 프로젝트 1 + 프로젝트별 업무 1씩 2 + 관련 업무 네 개의 댓글 4 + 새 업무 본문 1 + 이름 1."
+  }
+}

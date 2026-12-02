@@ -1,0 +1,62 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000103",
+      "seq": 103,
+      "sentAt": "2026-12-02T04:30:00Z",
+      "text": "내일 오전까지 로그인 오류 확인 부탁드려요",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "2100000000000000102",
+      "seq": 102,
+      "sentAt": "2026-12-02T02:00:00Z",
+      "text": "네 확인해 볼게요",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        }
+      }
+    },
+    {
+      "id": "2100000000000000101",
+      "seq": 101,
+      "sentAt": "2026-12-02T01:00:00Z",
+      "text": "김담당님 잠깐 통화 가능하세요?",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    },
+    {
+      "id": "2100000000000000100",
+      "seq": 100,
+      "sentAt": "2026-12-01T08:00:00Z",
+      "text": "어제 보낸 메시지",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": true
+}

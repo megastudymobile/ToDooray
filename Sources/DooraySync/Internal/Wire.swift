@@ -28,6 +28,8 @@ struct EnvelopeStatus: Decodable {
 struct Envelope<Payload: Decodable>: Decodable {
     let result: Payload?
     let totalCount: Int?
+    /// Only the messenger log call sends it, next to `result`. True when older messages exist.
+    let hasMore: Bool?
 }
 
 struct MemberDTO: Decodable, Sendable {
@@ -242,6 +244,14 @@ enum Endpoint: Sendable {
     case workflows(ProjectID)
     case milestones(ProjectID)
     case posts(ProjectID, assignee: MemberID)
+    case member(MemberID)
+    case channels
+    case channelLogs(String, size: Int)
+    /// Newest change first. `updatedSince` is the ISO 8601 text of the lower bound.
+    case changedPosts(ProjectID, updatedSince: String)
+    /// Newest comment first. The page carries the size.
+    case comments(ProjectID, postID: String)
+    case post(ProjectID, postID: String)
 
     /// `base` may carry a path prefix, so the path is appended to it.
     func url(base: URL, page: Page?) -> URL {
@@ -261,12 +271,33 @@ enum Endpoint: Sendable {
             path = "project/v1/projects/\(project)/posts"
             query.append(URLQueryItem(name: "toMemberIds", value: assignee))
             query.append(URLQueryItem(name: "postWorkflowClasses", value: "registered,working"))
+        case .member(let member):
+            path = "common/v1/members/\(member)"
+        case .channels:
+            path = "messenger/v1/channels"
+        case .channelLogs(let room, let size):
+            path = "messenger/v1/channels/\(room)/logs"
+            query.append(URLQueryItem(name: "size", value: String(size)))
+        case .changedPosts(let project, let updatedSince):
+            path = "project/v1/projects/\(project)/posts"
+            query.append(URLQueryItem(name: "order", value: "-postUpdatedAt"))
+            query.append(URLQueryItem(name: "updatedAt", value: updatedSince))
+        case .comments(let project, let post):
+            path = "project/v1/projects/\(project)/posts/\(post)/logs"
+            query.append(URLQueryItem(name: "order", value: "-createdAt"))
+        case .post(let project, let post):
+            path = "project/v1/projects/\(project)/posts/\(post)"
         }
         if let page {
             query.append(URLQueryItem(name: "page", value: String(page.index)))
             query.append(URLQueryItem(name: "size", value: String(page.size)))
         }
         let url = base.appending(path: path)
-        return query.isEmpty ? url : url.appending(queryItems: query)
+        guard !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.queryItems = query
+        // Foundation leaves "+" as is, and servers read it as a space. A time zone offset
+        // such as "+09:00" has to arrive intact.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url ?? url
     }
 }

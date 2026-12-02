@@ -191,6 +191,11 @@ public final class Watcher {
     public var bufferCounts: (messages: Int, tasks: Int) { (buffer.messageCount, buffer.taskCount) }
     /// 마지막 업무 확인 시각. 실패한 확인도 센다. 커서의 `taskCheckedAt`과 달리 다음 확인 시각만 정한다.
     public private(set) var taskPolledAt: Date?
+    /// 메일을 읽는 길. 메일 계정이 없거나 꺼져 있으면 nil이고, 그러면 실시간 감시할 곳에 메일이 있어도
+    /// 읽지 않는다. 앱이 메일 설정이 바뀔 때마다 바꾼다.
+    public var mailSource: (any MailSource)?
+    /// 마지막 메일 확인 시각. 업무와 같은 주기로 확인한다.
+    public private(set) var mailPolledAt: Date?
 
     /// 감시기가 보내는 일. 앱이 상태와 알림으로 바꾼다.
     public var onEvent: (WatchEvent) -> Void = { _ in }
@@ -307,6 +312,10 @@ public final class Watcher {
             // 네트워크, 429, 서버 오류. 상태를 바꾸지 않고 다음 틱에 다시 읽는다. 읽은 만큼은 아래에서 판단한다.
             log.error("watch poll failed: \(String(describing: error), privacy: .public)")
         }
+        if realtime.sources.contains(.mail), let mailSource, force || isMailPollDue(now: now, every: realtime.taskPollMinutes) {
+            found += await pollMail(mailSource, now: now)
+            polled = true
+        }
 
         let added = await addPending(found, now: now, cooldown: cooldown)
         settleIfQuiet(now: now)
@@ -337,6 +346,7 @@ public final class Watcher {
         buffer = WatchBuffer()
         live = saved
         taskPolledAt = nil
+        mailPolledAt = nil
     }
 
     // MARK: 확인
@@ -376,6 +386,34 @@ public final class Watcher {
         if !scan.issues.contains(where: \.isRetried) { live.taskCheckedAt = now }
         buffer.add(scan)
         return Triggers.refs(in: scan, myName: myName ?? "")
+    }
+
+    private func isMailPollDue(now: Date, every minutes: Int) -> Bool {
+        guard let mailPolledAt else { return true }
+        return now.timeIntervalSince(mailPolledAt) >= TimeInterval(minutes * 60)
+    }
+
+    /// 메일 서버와 이 Mac의 시계가 조금 달라도 놓치지 않게, 지난 확인보다 이만큼 앞부터 다시 읽는다.
+    /// 다시 읽은 메일은 대기 중이거나 오늘 실행한 요청과 겹쳐 다시 실행되지 않는다.
+    static let mailOverlap: TimeInterval = 2 * 60
+
+    /// 지난 확인 뒤에 받은 메일을 읽는다. 처음이면 기준 시각만 잡는다. 실패하면 커서를 그대로 두어
+    /// 다음 확인이 같은 하한부터 읽는다. 메일 오류는 두레이 상태를 바꾸지 않는다.
+    private func pollMail(_ source: any MailSource, now: Date) async -> [ItemRef] {
+        mailPolledAt = now
+        guard let since = live.mailCheckedAt else {
+            live.mailCheckedAt = now
+            return []
+        }
+        do throws(MailError) {
+            let scan = try await source.scanMail(since: since.addingTimeInterval(-Self.mailOverlap), now: now)
+            live.mailCheckedAt = now
+            buffer.add(scan)
+            return Triggers.refs(in: scan)
+        } catch {
+            log.error("mail poll failed: \(error.name, privacy: .public)")
+            return []
+        }
     }
 
     /// 이미 알렸거나 오늘 실행한 요청을 빼고 대기 목록에 넣는다.
@@ -424,7 +462,8 @@ public final class Watcher {
             context: WorkContext(me: name.isEmpty ? nil : WorkContext.Person(name: name), slackWorkspace: settings.slack.workspace),
             messenger: batch.messengerScan(),
             tasks: batch.taskScan(),
-            slack: slack
+            slack: slack,
+            mail: batch.mailScan()
         )
         let choice = ModelChoice(model: settings.realtime.model[runnerName], effort: settings.realtime.effort[runnerName])
         onEvent(.runStarted(count: refs.count, at: now))

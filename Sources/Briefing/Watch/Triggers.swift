@@ -3,7 +3,7 @@ import DooraySync
 import Foundation
 
 /// AI를 부르기 전에 앱이 새 요청을 알아보는 규칙. 기존 감시(`watch_dooray.py`)의 `chat_rule`,
-/// `task_rule`을 옮겼다. 규칙에 걸린 항목이 있어야 실시간 브리핑을 실행한다.
+/// `task_rule`, `mail_rule`을 옮겼다. 규칙에 걸린 항목이 있어야 실시간 브리핑을 실행한다.
 ///
 /// 표 기반 테스트는 `fixtures/rules/briefing-triggers.json`을 읽는다.
 public enum Triggers {
@@ -51,6 +51,19 @@ public enum Triggers {
             }
         }
         return refs
+    }
+
+    /// 메일: 새 메일은 모두. 메일은 사용자가 실시간 감시할 곳에 메일을 넣었을 때만 확인하므로, 넣었다면
+    /// 새 메일마다 판단을 맡긴다.
+    public static func isTrigger(_ mail: MailMessage) -> Bool {
+        true
+    }
+
+    /// 메일 수집 결과에서 규칙에 걸린 메일.
+    public static func refs(in scan: MailScan) -> [ItemRef] {
+        scan.messages
+            .filter(isTrigger)
+            .map { .mail(uidValidity: $0.uidValidity, uid: $0.uid) }
     }
 
     /// 이름을 모르면 언급 규칙은 쓰지 않는다. 빈 이름은 모든 글에 들어 있는 것으로 보이기 때문이다.

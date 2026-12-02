@@ -20,6 +20,8 @@ public struct BriefingInput: Codable, Hashable, Sendable {
     public let tasks: TaskScan?
     /// 이번 실행에서 AI가 Slack을 읽으면 안 되면 nil.
     public let slack: SlackCheckpoint?
+    /// 이번 실행에서 메일을 수집하지 않았으면 nil. 메일 계정이 없거나 꺼져 있어도 nil이다.
+    public let mail: MailScan?
 
     public init(
         kind: Briefing.Kind,
@@ -28,7 +30,8 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         context: WorkContext,
         messenger: MessengerScan?,
         tasks: TaskScan?,
-        slack: SlackCheckpoint?
+        slack: SlackCheckpoint?,
+        mail: MailScan? = nil
     ) {
         self.kind = kind
         self.now = now
@@ -37,6 +40,7 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         self.messenger = messenger
         self.tasks = tasks
         self.slack = slack
+        self.mail = mail
     }
 
     /// 입력에 든 두레이 항목과 받은 시각. 답은 이 항목과, AI가 직접 읽는 Slack만 가리킬 수 있다.
@@ -53,6 +57,9 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         }
         for other in tasks?.others ?? [] {
             items[.task(postID: other.id)] = other.createdAt
+        }
+        for message in mail?.messages ?? [] {
+            items[.mail(uidValidity: message.uidValidity, uid: message.uid)] = message.receivedAt
         }
         return items
     }
@@ -119,7 +126,7 @@ public struct SlackCheckpoint: Codable, Hashable, Sendable {
 
 extension BriefingInput {
     private enum CodingKeys: String, CodingKey {
-        case kind, now, timeZone, context, messenger, tasks, slack
+        case kind, now, timeZone, context, messenger, tasks, slack, mail
     }
 
     public init(from decoder: any Decoder) throws {
@@ -135,6 +142,7 @@ extension BriefingInput {
         messenger = try container.decodeIfPresent(MessengerWire.self, forKey: .messenger)?.scan()
         tasks = try container.decodeIfPresent(TaskScanWire.self, forKey: .tasks)?.scan()
         slack = try container.decodeIfPresent(SlackCheckpoint.self, forKey: .slack)
+        mail = try container.decodeIfPresent(MailWire.self, forKey: .mail)?.scan()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -146,6 +154,7 @@ extension BriefingInput {
         try container.encode(messenger.map(MessengerWire.init), forKey: .messenger)
         try container.encode(tasks.map(TaskScanWire.init), forKey: .tasks)
         try container.encode(slack, forKey: .slack)
+        try container.encode(mail.map(MailWire.init), forKey: .mail)
     }
 
     /// 실행기가 읽는 JSON. 시각은 입력의 시간대 오프셋으로 쓰고, 같은 입력이 늘 같은 글이 되게
@@ -352,6 +361,55 @@ private struct TaskScanWire: Codable {
         case "postFailed": .postFailed(issue.target)
         default: throw WireError.unknownValue(issue.issue)
         }
+    }
+}
+
+/// 입력의 메일 부분. 메일마다 `mail:<UIDVALIDITY>:<UID>` 참조를 붙인다. 본문은 앱이 읽은 최근
+/// 메일에만 있다.
+private struct MailWire: Codable {
+    struct Message: Codable {
+        let ref: ItemRef
+        let from: String
+        let subject: String
+        let at: Date
+        let seen: Bool
+        let body: String?
+        let bodyFromHTML: Bool?
+        let bodyTruncated: Bool?
+    }
+
+    let messages: [Message]
+    let complete: Bool
+    let since: Date
+    let checkedAt: Date
+    let uidValidity: String
+
+    init(_ scan: MailScan) {
+        messages = scan.messages.map { message in
+            Message(
+                ref: .mail(uidValidity: message.uidValidity, uid: message.uid),
+                from: message.from, subject: message.subject, at: message.receivedAt, seen: message.seen,
+                body: message.body?.text, bodyFromHTML: message.body?.fromHTML, bodyTruncated: message.body?.truncated
+            )
+        }
+        complete = scan.complete
+        since = scan.since
+        checkedAt = scan.checkedAt
+        uidValidity = scan.uidValidity
+    }
+
+    func scan() throws -> MailScan {
+        let rebuilt = try messages.map { message in
+            guard case .mail(let uidValidity, let uid) = message.ref else { throw WireError.unexpectedRef(message.ref.description) }
+            let body = message.body.map { text in
+                MailBody(uid: uid, text: text, fromHTML: message.bodyFromHTML ?? false, truncated: message.bodyTruncated ?? false)
+            }
+            return MailMessage(
+                uidValidity: uidValidity, uid: uid, receivedAt: message.at, from: message.from,
+                subject: message.subject, seen: message.seen, body: body
+            )
+        }
+        return MailScan(uidValidity: uidValidity, messages: rebuilt, complete: complete, since: since, checkedAt: checkedAt)
     }
 }
 

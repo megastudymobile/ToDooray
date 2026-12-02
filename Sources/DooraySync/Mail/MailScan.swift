@@ -46,7 +46,8 @@ public struct MailMessage: Hashable, Sendable {
         self.body = body
     }
 
-    func with(body: MailBody?) -> MailMessage {
+    /// 같은 메일에 본문만 바꾼 것.
+    public func with(body: MailBody?) -> MailMessage {
         MailMessage(uidValidity: uidValidity, uid: uid, receivedAt: receivedAt, from: from, subject: subject, seen: seen, body: body)
     }
 }

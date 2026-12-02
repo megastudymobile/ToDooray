@@ -16,12 +16,15 @@ public struct BriefingCursor: Hashable, Sendable {
     public var taskCheckedAt: Date?
     /// 실시간 브리핑이 Slack을 끝까지 읽은 마지막 실행의 시각.
     public var slackCheckedAt: Date?
+    /// 이 시각 뒤에 받은 메일을 읽는다. nil이면 다음 확인이 기준 시각만 잡는다.
+    public var mailCheckedAt: Date?
 
-    public init(rooms: [String: Date] = [:], chatCheckedAt: Date? = nil, taskCheckedAt: Date? = nil, slackCheckedAt: Date? = nil) {
+    public init(rooms: [String: Date] = [:], chatCheckedAt: Date? = nil, taskCheckedAt: Date? = nil, slackCheckedAt: Date? = nil, mailCheckedAt: Date? = nil) {
         self.rooms = rooms
         self.chatCheckedAt = chatCheckedAt
         self.taskCheckedAt = taskCheckedAt
         self.slackCheckedAt = slackCheckedAt
+        self.mailCheckedAt = mailCheckedAt
     }
 
     /// 열린 방은 확인할 때마다 시각이 새로 적힌다. 이만큼 오래 적히지 않은 방은 보관됐거나 나간
@@ -37,7 +40,7 @@ public struct BriefingCursor: Hashable, Sendable {
 
 extension BriefingCursor: Codable {
     private enum CodingKeys: String, CodingKey {
-        case version, rooms, chatCheckedAt, taskCheckedAt, slackCheckedAt
+        case version, rooms, chatCheckedAt, taskCheckedAt, slackCheckedAt, mailCheckedAt
     }
 
     /// 예전 앱이 파일을 잘못 읽을 수 있을 때만 올린다.
@@ -53,6 +56,7 @@ extension BriefingCursor: Codable {
         chatCheckedAt = try container.decodeIfPresent(Date.self, forKey: .chatCheckedAt)
         taskCheckedAt = try container.decodeIfPresent(Date.self, forKey: .taskCheckedAt)
         slackCheckedAt = try container.decodeIfPresent(Date.self, forKey: .slackCheckedAt)
+        mailCheckedAt = try container.decodeIfPresent(Date.self, forKey: .mailCheckedAt)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -62,6 +66,7 @@ extension BriefingCursor: Codable {
         try container.encodeIfPresent(chatCheckedAt, forKey: .chatCheckedAt)
         try container.encodeIfPresent(taskCheckedAt, forKey: .taskCheckedAt)
         try container.encodeIfPresent(slackCheckedAt, forKey: .slackCheckedAt)
+        try container.encodeIfPresent(mailCheckedAt, forKey: .mailCheckedAt)
     }
 }
 

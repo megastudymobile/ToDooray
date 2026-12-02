@@ -1,0 +1,45 @@
+From: =?utf-8?B?7J207JiI7Iuc?= <qa@example.com>
+Subject: =?utf-8?B?7J6s7ZiEIOqysOqzvCDqs7XsnKA=?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer-boundary"
+
+This is a multi-part message in MIME format.
+--outer-boundary
+Content-Type: multipart/alternative; boundary=inner
+
+--inner
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+재현 결과를 공유드립니다.
+로그인 화면에서 두 번째 시도에 오류가 납니다.
+--inner
+Content-Type: text/html; charset=utf-8
+
+<p>HTML 파트는 일반 텍스트가 있으면 쓰지 않습니다.</p>
+--inner--
+--outer-boundary
+Content-Type: application/pdf; name="report.pdf"
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0
+dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0x
+LjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1l
+bnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3lu
+dGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0
+ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGlj
+IGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBE
+Ri0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFj
+aG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQg
+c3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQg
+Ynl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhl
+dGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMg
+JVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMg
+--outer-boundary
+Content-Type: text/plain; charset=utf-8; name="log.txt"
+Content-Disposition: attachment; filename="log.txt"
+
+첨부한 텍스트 파일 내용은 본문이 아닙니다.
+--outer-boundary--
+

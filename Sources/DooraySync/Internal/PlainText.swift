@@ -23,7 +23,7 @@ private let namedReferences: [String: String] = [
 ]
 
 /// `amp`, `#38`, `#x26` → `&`. nil이면 참조를 적힌 그대로 둔다.
-private func decodeReference(_ name: String) -> String? {
+func decodeReference(_ name: String) -> String? {
     if let named = namedReferences[name] { return named }
     guard name.hasPrefix("#") else { return nil }
     let digits = name.dropFirst()

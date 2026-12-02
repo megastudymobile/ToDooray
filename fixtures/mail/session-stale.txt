@@ -1,0 +1,7 @@
+S: * OK [CAPABILITY IMAP4rev1 LITERAL+ AUTH=PLAIN] Dooray IMAP ready
+C: T1 LOGIN "me@example.com" "fixture-pass\"word"
+S: T1 OK [CAPABILITY IMAP4rev1] LOGIN completed
+C: T2 EXAMINE INBOX
+S: * 3 EXISTS
+S: * OK [UIDVALIDITY 1800000000] UIDs valid
+S: T2 OK [READ-ONLY] EXAMINE completed

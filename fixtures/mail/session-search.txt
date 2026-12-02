@@ -1,0 +1,25 @@
+S: * OK [CAPABILITY IMAP4rev1 LITERAL+ AUTH=PLAIN] Dooray IMAP ready
+C: T1 LOGIN "me@example.com" "fixture-pass\"word"
+S: T1 OK [CAPABILITY IMAP4rev1] LOGIN completed
+C: T2 EXAMINE INBOX
+S: * FLAGS (\Answered \Flagged \Deleted \Seen \Draft)
+S: * OK [PERMANENTFLAGS ()] No permanent flags permitted
+S: * 172 EXISTS
+S: * 0 RECENT
+S: * OK [UIDVALIDITY 1700000001] UIDs valid
+S: * OK [UIDNEXT 905] Predicted next UID
+S: T2 OK [READ-ONLY] EXAMINE completed
+C: T3 UID SEARCH SINCE 30-Nov-2026
+S: * SEARCH 880 901 903 904
+S: T3 OK SEARCH completed
+C: T4 UID FETCH 904,903,901,880 (UID INTERNALDATE FLAGS ENVELOPE)
+S: * 172 FETCH (UID 904 INTERNALDATE "02-Dec-2026 09:41:07 +0900" FLAGS () ENVELOPE ("Wed, 2 Dec 2026 09:41:00 +0900" "=?euc-kr?B?W7D4wQ==?= =?euc-kr?B?9l0gMTK/+SDBpLHiIMGhsMsgvsizuw==?=" ((NIL NIL "sender" "example.com")) NIL NIL ((NIL NIL "me" "example.com")) NIL NIL NIL "<a1@example.com>"))
+S: * 171 FETCH (UID 903 FLAGS (\Seen \Answered) INTERNALDATE " 2-Dec-2026 08:05:00 +0900" ENVELOPE (NIL {37}
+S: 리터럴 제목 (괄호) "따옴표" (("undisclosed" NIL "team" NIL)(NIL NIL NIL NIL)("박팀장 (기획)" NIL "lead" "example.com")) NIL NIL NIL NIL NIL NIL NIL))
+S: * 12 FETCH (FLAGS (\Seen))
+S: * 170 FETCH (UID 901 INTERNALDATE "01-Dec-2026 19:00:00 +0900" FLAGS (\Flagged) ENVELOPE ("x" "Re: \"긴급\" 경로 C:\\temp" (("=?euc-kr?B?sei/ub3D?=" NIL "kim" "example.com")) NIL NIL NIL NIL NIL NIL NIL))
+S: * 160 FETCH (UID 880 INTERNALDATE "01-Dec-2026 17:59:59 +0900" FLAGS (\Seen) ENVELOPE (NIL "old" NIL NIL NIL NIL NIL NIL NIL NIL))
+S: T4 OK FETCH completed
+C: T5 LOGOUT
+S: * BYE Logging out
+S: T5 OK LOGOUT completed

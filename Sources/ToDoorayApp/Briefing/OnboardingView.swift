@@ -15,8 +15,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// 열려 있는 창의 값. 디버그 콘솔이 읽는다.
     private(set) var flow: OnboardingFlow?
 
-    /// `requestNotifications`는 알림 권한을 묻고 허용됐는지 돌려준다. 알림은 P4가 맡으므로, 그
-    /// 전까지는 묻지 않고 false를 돌려주는 기본값을 쓴다.
+    /// `requestNotifications`는 알림 권한을 묻고 허용됐는지 돌려준다. 앱은 `Notifier`의 권한 요청을
+    /// 넘기고, 테스트와 미리 보기는 묻지 않고 false를 돌려주는 기본값을 쓴다.
     init(
         model: AppModel,
         accounts: RunnerAccounts,

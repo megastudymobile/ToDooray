@@ -1,3 +1,4 @@
+import Briefing
 import DooraySync
 import Foundation
 
@@ -18,6 +19,31 @@ struct StatusTitle: Equatable {
     var full: String
     /// Shown when `full` gets the status item hidden: the open count, or empty.
     var compact: String
+    /// 업무 제목 뒤에 붙는 브리핑 표시. 읽지 않은 브리핑이나 문제가 있을 때만 있다.
+    var badge: TitleBadge? = nil
+
+    /// 사다리 단계마다 메뉴바에 보이는 글. 브리핑 표시는 `full`에서만 길게 쓰고, 좁은 단계에서는
+    /// 점이나 느낌표 하나로 남긴다. 아이콘만 보이는 단계에서도 표시는 남는다.
+    func text(for form: TitleLadder.Form) -> String {
+        let base = switch form {
+        case .full, .dot: full
+        case .compact: compact
+        case .iconOnly: ""
+        }
+        let mark = form == .full ? badge?.full : badge?.short
+        return [base, mark ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// 브리핑 표시를 줄이는 `dot` 단계가 의미 있는지. 줄여도 같은 글이면 건너뛴다.
+    var hasDotForm: Bool {
+        text(for: .full) != text(for: .dot)
+    }
+
+    func badged(_ badge: TitleBadge?) -> StatusTitle {
+        var title = self
+        title.badge = badge
+        return title
+    }
 
     /// With a list, the title follows the next deadline today. An overdue task is not the
     /// title: the oldest one sorts first and would stay pinned to the menu bar for weeks.
@@ -43,6 +69,37 @@ struct StatusTitle: Equatable {
         let overdue = items.count { $0.urgency == .overdue }
         let full = overdue > 0 ? Copy.titleOverdue(overdue) : Copy.titleOpen(items.count)
         return StatusTitle(symbol: .normal, full: full, compact: count)
+    }
+}
+
+/// 메뉴바 제목에 붙는 브리핑 표시. 와이어프레임 7번: 메뉴바 제목은 읽지 않은 할 일이 있을 때와
+/// 문제가 있을 때만 바뀌고, 감지와 확인 중에는 패널 줄만 바뀐다.
+enum TitleBadge: Equatable {
+    /// `• 새 요청 2`. 좁으면 `•`.
+    case unread(count: Int)
+    /// `!`. 연속 실패가 끝날 때까지 남는다.
+    case problem
+
+    static func make(_ state: BriefingState) -> TitleBadge? {
+        switch state {
+        case .unread(let unread): .unread(count: unread.count)
+        case .problem: .problem
+        case .off, .outsideHours, .idle, .detected, .running: nil
+        }
+    }
+
+    var full: String {
+        switch self {
+        case .unread(let count): "\(Copy.badgeDot) \(Copy.badgeUnread(count))"
+        case .problem: Copy.badgeProblem
+        }
+    }
+
+    var short: String {
+        switch self {
+        case .unread: Copy.badgeDot
+        case .problem: Copy.badgeProblem
+        }
     }
 }
 
@@ -179,6 +236,107 @@ struct PanelModel: Equatable {
     }
 }
 
+// MARK: - Panel briefing row
+
+/// 패널의 브리핑 줄. 와이어프레임 7번의 오른쪽 칸을 상태마다 하나씩 만든다.
+struct BriefingRow: Equatable {
+    enum Style: String, Equatable {
+        /// 실선 테두리. 평소, 감지, 확인 중, 업무 시간 밖.
+        case plain
+        /// 강조색 점선 테두리. 읽지 않은 브리핑.
+        case unread
+        /// 점선 테두리. 브리핑이 멈춘 문제.
+        case problem
+        /// 켜기 안내. 닫기 버튼이 있다.
+        case promo
+    }
+
+    struct Button: Equatable {
+        var title: String
+        var action: PanelAction
+        /// 감시기(P7)가 들어오기 전의 "지금 확인"처럼 아직 할 수 없는 동작은 꺼 둔다.
+        var isEnabled: Bool
+    }
+
+    var style: Style
+    var title: String
+    var detail: String?
+    /// 확인하는 중에 진행 막대를 그린다.
+    var showsProgress = false
+    var button: Button?
+    /// 줄을 누르면 하는 일.
+    var action: PanelAction
+    /// 경과 시간을 보여 주므로 매초 다시 만든다.
+    var ticksEverySecond = false
+
+    /// `promoDismissed`는 사용자가 꺼짐 상태의 켜기 안내를 닫았는지. 닫았으면 줄이 없다.
+    static func make(_ state: BriefingState, promoDismissed: Bool, now: Date, calendar: Calendar) -> BriefingRow? {
+        switch state {
+        case .off:
+            guard !promoDismissed else { return nil }
+            return BriefingRow(style: .promo, title: Copy.briefingTurnOn, detail: Copy.briefingPromo, action: .openSettings)
+
+        case .outsideHours(let nextStart):
+            return BriefingRow(
+                style: .plain,
+                title: Copy.briefingOutsideHours,
+                detail: nextStart.map { Copy.briefingRestarts(Format.when($0, now: now, calendar: calendar)) },
+                action: .openBriefing
+            )
+
+        case .idle(let lastChecked, let nextFull):
+            let parts = [
+                lastChecked.map { Copy.briefingChecked(Format.time($0, calendar)) },
+                nextFull.flatMap { $0 > now ? Copy.briefingNextFull(Format.time($0, calendar)) : nil },
+            ].compactMap { $0 }
+            return BriefingRow(
+                style: .plain,
+                title: Copy.briefingIdle,
+                detail: parts.isEmpty ? nil : parts.joined(separator: " · "),
+                action: .openBriefing
+            )
+
+        case .detected(let count, let runAt):
+            return BriefingRow(
+                style: .plain,
+                title: Copy.briefingDetected(count),
+                detail: Copy.briefingRunsIn(minutes: Int((runAt.timeIntervalSince(now) / 60).rounded(.up))),
+                button: Button(title: Copy.briefingCheckNow, action: .briefNow, isEnabled: false),
+                action: .openBriefing
+            )
+
+        case .running(let count, let startedAt):
+            return BriefingRow(
+                style: .plain,
+                title: Copy.briefingRunning,
+                detail: Copy.briefingElapsed(count: count, elapsed: Format.stopwatch(now.timeIntervalSince(startedAt))),
+                showsProgress: true,
+                action: .openBriefing,
+                ticksEverySecond: true
+            )
+
+        case .unread(let unread):
+            let headline = unread.count > 1 ? "\(unread.firstTitle) \(Copy.more(unread.count - 1))" : unread.firstTitle
+            return BriefingRow(
+                style: .unread,
+                title: Copy.briefingUnread(unread.count),
+                detail: "\(headline) · \(Format.time(unread.at, calendar))",
+                action: .openBriefing
+            )
+
+        case .problem(let problem, let pending):
+            let cause = Copy.briefingProblem(problem)
+            return BriefingRow(
+                style: .problem,
+                title: Copy.briefingStopped,
+                detail: pending > 0 ? "\(cause) · \(Copy.briefingPending(pending))" : cause,
+                button: Button(title: Copy.openSettings, action: .openSettings, isEnabled: true),
+                action: .openBriefing
+            )
+        }
+    }
+}
+
 // MARK: - Copy and formatting
 
 enum Copy {
@@ -207,6 +365,44 @@ enum Copy {
     static let quit = "종료"
     static func update(_ version: AppVersion) -> String { "업데이트 \(version)" }
     static let updateHelp = "새 버전 내려받기"
+
+    static let badgeDot = "•"
+    static func badgeUnread(_ count: Int) -> String { "새 요청 \(count)" }
+    static let badgeProblem = "!"
+
+    static let briefingTurnOn = "브리핑 켜기"
+    static let briefingPromo = "놓치기 쉬운 요청을 모아 알려 줍니다"
+    static let briefingDismiss = "닫기"
+    static let briefingOutsideHours = "브리핑 · 업무 시간 밖"
+    static func briefingRestarts(_ when: String) -> String { "\(when)에 다시 시작합니다" }
+    static let briefingIdle = "브리핑 · 새 항목 없음"
+    static func briefingChecked(_ time: String) -> String { "\(time) 확인" }
+    static func briefingNextFull(_ time: String) -> String { "다음 전체 브리핑 \(time)" }
+    static func briefingDetected(_ count: Int) -> String { "브리핑 · 새 요청 \(count)건 감지" }
+    static func briefingRunsIn(minutes: Int) -> String { minutes > 0 ? "\(minutes)분 뒤에 확인합니다" : "곧 확인합니다" }
+    static let briefingCheckNow = "지금 확인"
+    static let briefingRunning = "브리핑 · 확인하는 중"
+    static func briefingElapsed(count: Int, elapsed: String) -> String { "새 요청 \(count)건 · \(elapsed) 경과" }
+    static func briefingUnread(_ count: Int) -> String { "브리핑 · 새 할 일 \(count)건" }
+    static let briefingStopped = "브리핑 · 실행하지 못함"
+    static func briefingPending(_ count: Int) -> String { "대기 \(count)건" }
+
+    /// 패널 줄에 쓰는 원인 한 마디.
+    static func briefingProblem(_ problem: BriefingProblem) -> String {
+        switch problem {
+        case .runnerMissing(let runner): "\(runnerName(runner)) 설치되지 않음"
+        case .loginRequired(let runner): "\(runnerName(runner)) 로그인 필요"
+        case .timedOut: "10분 안에 끝나지 않음"
+        case .doorayAuth: "Dooray 토큰 확인 필요"
+        }
+    }
+
+    static func runnerName(_ runner: RunnerName) -> String {
+        switch runner {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        }
+    }
 
     static func filterNote(hidden: Int) -> String { "필터 적용 중 · 숨긴 업무 \(hidden)건" }
     static let noMilestone = "단계 없음"
@@ -263,6 +459,12 @@ enum Format {
 
     static func when(_ due: Date, now: Date, calendar: Calendar) -> String {
         "\(day(due, now: now, calendar: calendar, withWeekday: true)) \(time(due, calendar))"
+    }
+
+    /// `0:42`, `12:05`. 확인 중 경과 시간에 쓴다.
+    static func stopwatch(_ seconds: TimeInterval) -> String {
+        let total = max(Int(seconds), 0)
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     static func ago(_ date: Date, now: Date) -> String {

@@ -1,9 +1,10 @@
 import AppKit
+import Briefing
 import DooraySync
 import Observation
 
 /// Owns the app state, the sync lifecycle and the update check. It is the only writer of
-/// `state`, `now`, `settings`, `filter`, `milestoneLoads` and `update`. Views, the status
+/// `state`, `now`, `settings`, `filter`, `milestoneLoads`, `update` and `briefing`. Views, the status
 /// item, the panel and the debug console read them.
 @MainActor
 @Observable
@@ -32,6 +33,14 @@ final class AppModel {
     private(set) var lastUpdateCheckEnd: Date?
     var currentVersion: AppVersion? { feed?.currentVersion }
 
+    /// 브리핑 상태와 알림 규칙. `handleBriefing`만 바꾼다.
+    private(set) var briefingMonitor = BriefingMonitor()
+    /// 메뉴바와 패널이 그리는 브리핑 상태.
+    var briefingState: BriefingState { briefingMonitor.state }
+    /// 사용자가 패널의 브리핑 켜기 안내를 닫았는지. 이번 실행 동안만 기억한다.
+    private(set) var briefingPromoDismissed = false
+    @ObservationIgnored let notifier: Notifier?
+
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let feed: ReleaseFeed?
     @ObservationIgnored private var updateTask: Task<Void, Never>?
@@ -53,9 +62,10 @@ final class AppModel {
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
 
-    init(store: SettingsStore, feed: ReleaseFeed?, clock: @escaping () -> Date = Date.init) {
+    init(store: SettingsStore, feed: ReleaseFeed?, notifier: Notifier? = nil, clock: @escaping () -> Date = Date.init) {
         self.store = store
         self.feed = feed
+        self.notifier = notifier
         self.clock = clock
         now = clock()
         settings = store.load()
@@ -195,11 +205,39 @@ final class AppModel {
         }
     }
 
+    /// 감시기가 브리핑 상태를 바꾼다. 상태가 정한 알림을 `style` 방식으로 보내고, 그 결과를 기다릴 수
+    /// 있는 작업을 돌려준다.
+    @discardableResult
+    func handleBriefing(_ event: BriefingEvent, notify style: NotifyStyle = .summary) -> Task<[NotificationPost], Never> {
+        let alerts = briefingMonitor.handle(event, now: clock(), timeZone: .current)
+        guard let notifier, !alerts.isEmpty else { return Task { [] } }
+        return Task {
+            var posts: [NotificationPost] = []
+            for alert in alerts {
+                posts.append(await notifier.post(alert, style: style))
+            }
+            return posts
+        }
+    }
+
+    /// 앱 시계의 지금. `now`와 달리 분마다 기다리지 않아 초 단위 표시에 쓴다. 관찰되지 않으므로
+    /// 부르는 쪽이 다시 그릴 때를 정한다.
+    var currentTime: Date { clock() }
+
+    func dismissBriefingPromo() {
+        briefingPromoDismissed = true
+    }
+
     func webURL(for task: DoorayTask) -> URL? {
         settings.webBase.map(task.webURL(tenant:))
     }
 
     #if DEBUG
+    /// 디버그 콘솔이 브리핑 상태를 바로 넣는다. 알림은 보내지 않는다.
+    func forceBriefing(_ state: BriefingState) {
+        briefingMonitor.force(state)
+    }
+
     func freezeClock(at date: Date) {
         clock = { date }
         now = date

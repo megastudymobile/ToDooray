@@ -17,6 +17,9 @@ final class BriefingFeed {
     private(set) var loadError: String?
     var options = TranscriptOptions()
     var status: BriefingStatus = .off
+    /// 창이 스크롤해 보여 줄 브리핑. 알림을 눌러 열 때만 있고, 다른 날짜로 가면 지운다.
+    private(set) var focus: BriefingFocus?
+    @ObservationIgnored private var focusSerial = 0
 
     @ObservationIgnored let store: BriefingStore
     @ObservationIgnored private let model: AppModel
@@ -60,7 +63,17 @@ final class BriefingFeed {
     }
 
     /// `day`와 그 전에 파일이 있는 날짜를 읽는다. 읽지 못한 날짜는 빈 화면 대신 이유를 보여 준다.
-    func show(_ day: LocalDay) async {
+    /// `focus`를 주면 그 브리핑으로 스크롤한다. 같은 브리핑을 다시 줘도 다시 스크롤한다.
+    func show(_ day: LocalDay, focus briefingID: UUID? = nil) async {
+        let previousDay = shownDay
+        defer {
+            if let briefingID {
+                focusSerial += 1
+                focus = BriefingFocus(rowID: TranscriptRow.briefingRowID(briefingID), serial: focusSerial)
+            } else if day != previousDay {
+                focus = nil
+            }
+        }
         let days: [LocalDay]
         do throws(BriefingStoreError) {
             days = try await store.availableDays()
@@ -110,6 +123,11 @@ final class BriefingFeed {
         options.seenUntil = model.now
     }
 
+    /// 창을 열 때 부른다. 메뉴바의 "새 요청" 표시를 지운다.
+    func opened() {
+        model.handleBriefing(.unreadSeen)
+    }
+
     private func fail(_ day: LocalDay, _ error: BriefingStoreError) {
         shownDay = day
         record = DayRecord(day: day)
@@ -124,4 +142,10 @@ final class BriefingFeed {
         case .fileSystem(let path, let detail): "\(path): \(detail)"
         }
     }
+}
+
+/// 창이 스크롤할 줄. `serial`이 바뀌면 같은 줄이라도 다시 스크롤한다.
+struct BriefingFocus: Equatable {
+    var rowID: String
+    var serial: Int
 }

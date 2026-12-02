@@ -202,6 +202,7 @@ enum Copy {
     static let nothingToday = "오늘 할 일은 없어요"
     static let openDooray = "Dooray"
     static let settings = "설정"
+    static let briefing = "브리핑"
     static let refresh = "새로고침 (⌘R)"
     static let quit = "종료"
     static func update(_ version: AppVersion) -> String { "업데이트 \(version)" }

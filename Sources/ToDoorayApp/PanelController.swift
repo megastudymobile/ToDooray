@@ -6,6 +6,7 @@ enum PanelAction: Equatable {
     case openTask(DoorayTask)
     case openDooray
     case openSettings
+    case openBriefing
     case refresh
     case update
     case quit
@@ -34,6 +35,8 @@ final class PanelController {
 
     var isOpen: Bool { panel?.isVisible == true }
     var windowNumber: Int? { isOpen ? panel?.windowNumber : nil }
+    /// 화면에 떠 있는 동안의 패널 창.
+    var visibleWindow: NSWindow? { isOpen ? panel : nil }
     /// The visible glass, without the transparent shadow margin around it.
     var frame: NSRect? {
         guard isOpen, let panel else { return nil }

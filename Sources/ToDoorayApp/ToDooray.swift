@@ -1,4 +1,5 @@
 import AppKit
+import Briefing
 import DooraySync
 
 /// The app target is one line: `ToDooray.run()`.
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var panel: PanelController?
     private var settingsWindow: SettingsWindowController?
+    private var briefingWindow: BriefingWindowController?
     #if DEBUG
     private var console: DebugConsole?
     #endif
@@ -31,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), clock: Self.clock())
         let settingsWindow = SettingsWindowController(model: model)
+        let briefingWindow = BriefingWindowController(
+            feed: BriefingFeed(store: BriefingStore(directory: Self.briefingDirectory()), model: model),
+            openSettings: { [weak settingsWindow] in settingsWindow?.show() }
+        )
         let statusItem = StatusItemController(model: model) { [weak self] in
             self?.panel?.toggle()
         }
@@ -43,13 +49,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         self.model = model
         self.settingsWindow = settingsWindow
+        self.briefingWindow = briefingWindow
         self.statusItem = statusItem
         self.panel = panel
         model.start()
 
         #if DEBUG
         if DebugConsole.isEnabled {
-            let console = DebugConsole(model: model, statusItem: statusItem, panel: panel, settingsWindow: settingsWindow)
+            let console = DebugConsole(
+                model: model,
+                statusItem: statusItem,
+                panel: panel,
+                settingsWindow: settingsWindow,
+                briefingWindow: briefingWindow
+            )
             console.start()
             self.console = console
             return
@@ -86,11 +99,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let url = model?.settings.webBase { NSWorkspace.shared.open(url) }
         case .openSettings:
             settingsWindow?.show()
+        case .openBriefing:
+            Task { await briefingWindow?.show() }
         case .update:
             if let release = model?.update.release { NSWorkspace.shared.open(release.downloadURL) }
         case .quit:
             NSApp.terminate(nil)
         }
+    }
+
+    /// Debug 실행은 `TODOORAY_BRIEFINGS`로 임시 폴더를 가리켜 실제 브리핑 기록을 건드리지 않는다.
+    private static func briefingDirectory() -> URL {
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["TODOORAY_BRIEFINGS"], !path.isEmpty {
+            return URL(filePath: path, directoryHint: .isDirectory)
+        }
+        #endif
+        return BriefingStore.standardDirectory
     }
 
     private static func clock() -> () -> Date {

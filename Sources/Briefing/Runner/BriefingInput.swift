@@ -75,47 +75,160 @@ public struct BriefingInput: Codable, Hashable, Sendable {
     }
 }
 
-/// 요청이 누구를 향한 것인지 판단하도록 앱이 AI에게 알려 주는 나와 내 일의 맥락.
+/// 요청이 누구를 향한 것인지 판단하도록 앱이 AI에게 알려 주는 나와 내 일의 맥락. 앱은 메모리에서
+/// 만든다(`init(memory:myName:slackWorkspace:)`). 확인 요청과 묻지 않는 항목은 판단에 쓰지 않으므로
+/// 넣지 않는다.
 public struct WorkContext: Codable, Hashable, Sendable {
+    public struct Me: Codable, Hashable, Sendable {
+        public var name: String
+        public var team: String
+        public var role: String
+        /// 요즘 집중하는 일.
+        public var focus: String
+
+        public init(name: String, team: String = "", role: String = "", focus: String = "") {
+            self.name = name
+            self.team = team
+            self.role = role
+            self.focus = focus
+        }
+    }
+
     public struct Person: Codable, Hashable, Sendable {
         public var name: String
         public var team: String
         public var role: String
+        /// 사용자가 적은 메모.
+        public var note: String
 
-        public init(name: String, team: String = "", role: String = "") {
+        public init(name: String, team: String = "", role: String = "", note: String = "") {
             self.name = name
             self.team = team
             self.role = role
+            self.note = note
         }
     }
 
     public struct Project: Codable, Hashable, Sendable {
         public var name: String
-        /// 진행, 관찰, 종료 중 하나.
+        /// 진행, 관찰, 종료 중 하나. 모르면 빈 문자열.
         public var status: String
         public var myRole: String
+        public var note: String
 
-        public init(name: String, status: String, myRole: String = "") {
+        public init(name: String, status: String, myRole: String = "", note: String = "") {
             self.name = name
             self.status = status
             self.myRole = myRole
+            self.note = note
         }
     }
 
-    public var me: Person?
+    /// 약어나 사내 용어와 그 뜻.
+    public struct Term: Codable, Hashable, Sendable {
+        public var name: String
+        public var note: String
+
+        public init(name: String, note: String) {
+            self.name = name
+            self.note = note
+        }
+    }
+
+    public var me: Me?
     /// 읽을 Slack 워크스페이스. 비어 있으면 커넥터에 연결된 워크스페이스를 쓴다.
     public var slackWorkspace: String
     public var projects: [Project]
     public var people: [Person]
+    public var terms: [Term]
     /// 사용자가 직접 적은 판단 규칙. 번호 순서대로.
     public var rules: [String]
 
-    public init(me: Person? = nil, slackWorkspace: String = "", projects: [Project] = [], people: [Person] = [], rules: [String] = []) {
+    public init(
+        me: Me? = nil, slackWorkspace: String = "", projects: [Project] = [], people: [Person] = [], terms: [Term] = [], rules: [String] = []
+    ) {
         self.me = me
         self.slackWorkspace = slackWorkspace
         self.projects = projects
         self.people = people
+        self.terms = terms
         self.rules = rules
+    }
+
+    /// 메모리로 만든 맥락. 내 이름은 Dooray 계정 이름(`myName`)이고, 없으면 기존 메모리에서 가져온
+    /// 이름이다. 사람·프로젝트·용어는 이름 순서다.
+    public init(memory: Memory, myName: String, slackWorkspace: String) {
+        let name = myName.isEmpty ? memory.me[.name] ?? "" : myName
+        let me = Me(name: name, team: memory.me[.team] ?? "", role: memory.me[.role] ?? "", focus: memory.me[.focus] ?? "")
+        self.init(
+            me: me == Me(name: "") ? nil : me,
+            slackWorkspace: slackWorkspace,
+            projects: memory.projects.sorted { $0.key < $1.key }.map { name, entry in
+                Project(name: name, status: entry[.status] ?? "", myRole: entry[.myRole] ?? "", note: entry[.note] ?? "")
+            },
+            people: memory.people.sorted { $0.key < $1.key }.map { name, entry in
+                Person(name: name, team: entry[.team] ?? "", role: entry[.role] ?? "", note: entry[.note] ?? "")
+            },
+            terms: memory.terms.sorted { $0.key < $1.key }.map { name, entry in Term(name: name, note: entry[.note] ?? "") },
+            rules: memory.rules.map(\.text)
+        )
+    }
+
+    // 메모리 전의 fixture(메모·용어·집중하는 일이 없는 맥락)도 읽는다.
+    private enum CodingKeys: String, CodingKey {
+        case me, slackWorkspace, projects, people, terms, rules
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        me = try container.decodeIfPresent(Me.self, forKey: .me)
+        slackWorkspace = try container.decode(String.self, forKey: .slackWorkspace)
+        projects = try container.decode([Project].self, forKey: .projects)
+        people = try container.decode([Person].self, forKey: .people)
+        terms = try container.decodeIfPresent([Term].self, forKey: .terms) ?? []
+        rules = try container.decode([String].self, forKey: .rules)
+    }
+}
+
+extension WorkContext.Me {
+    private enum CodingKeys: String, CodingKey {
+        case name, team, role, focus
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        team = try container.decode(String.self, forKey: .team)
+        role = try container.decode(String.self, forKey: .role)
+        focus = try container.decodeIfPresent(String.self, forKey: .focus) ?? ""
+    }
+}
+
+extension WorkContext.Person {
+    private enum CodingKeys: String, CodingKey {
+        case name, team, role, note
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        team = try container.decode(String.self, forKey: .team)
+        role = try container.decode(String.self, forKey: .role)
+        note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+}
+
+extension WorkContext.Project {
+    private enum CodingKeys: String, CodingKey {
+        case name, status, myRole, note
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        status = try container.decode(String.self, forKey: .status)
+        myRole = try container.decode(String.self, forKey: .myRole)
+        note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
 

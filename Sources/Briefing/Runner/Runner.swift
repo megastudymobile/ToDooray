@@ -47,6 +47,29 @@ public struct RunReport: Hashable, Sendable {
     public let seconds: Double
     /// 실행기가 알려 준 비용(달러). 알려 주는 실행기(Claude)만 있다.
     public let costUSD: Double?
+    /// 메모리에 보태자는 제안. 오늘 전체 브리핑에만 있고, 실시간 브리핑은 늘 nil이다. 앱이
+    /// `Memory.learning`의 규칙으로 확인한 뒤 보탠다.
+    public let memory: MemorySuggestion?
+
+    public init(
+        briefing: Briefing, usedRunnerDefault: Bool = false, droppedRefs: [String] = [], droppedDueAts: [String] = [],
+        seconds: Double = 0, costUSD: Double? = nil, memory: MemorySuggestion? = nil
+    ) {
+        self.briefing = briefing
+        self.usedRunnerDefault = usedRunnerDefault
+        self.droppedRefs = droppedRefs
+        self.droppedDueAts = droppedDueAts
+        self.seconds = seconds
+        self.costUSD = costUSD
+        self.memory = memory
+    }
+}
+
+/// 전체 브리핑이 낸 메모리 제안.
+public enum MemorySuggestion: Hashable, Sendable {
+    case proposal(MemoryProposal)
+    /// 답의 `memory`가 스키마에 맞지 않았다.
+    case unreadable
 }
 
 /// 사용자 계정의 `claude`나 `codex`로 브리핑을 실행한다.
@@ -110,7 +133,7 @@ public struct Runner: Sendable {
                     briefing: checked.briefing, usedRunnerDefault: execution.usedRunnerDefault, droppedRefs: checked.droppedRefs,
                     droppedDueAts: checked.droppedDueAts,
                     seconds: Double(execution.elapsed.components.seconds) + Double(execution.elapsed.components.attoseconds) / 1e18,
-                    costUSD: execution.costUSD
+                    costUSD: execution.costUSD, memory: checked.memory
                 )
             }
         }

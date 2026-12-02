@@ -1,0 +1,361 @@
+// Author: JunyoungJung · 2026-12-02
+import DooraySync
+import Foundation
+
+/// AI 실행 한 번이 판단할 모든 것. JSON은 인자가 아니라 표준 입력으로 넘긴다. 하루치 메시지는
+/// macOS 인자 길이 한도를 넘을 수 있기 때문이다.
+///
+/// JSON 모양은 `Prompts/common.md`가 설명한다. 두레이 항목마다 저장 형식의 `ItemRef`가 붙어 있어
+/// 답이 그 항목을 그대로 가리킬 수 있다. 인코딩과 디코딩은 손실이 없어서, 이 모양의 fixture로
+/// 같은 수집 결과를 다시 만들 수 있다.
+public struct BriefingInput: Codable, Hashable, Sendable {
+    public let kind: Briefing.Kind
+    public let now: Date
+    /// JSON의 모든 시각을 쓰는 시간대이자 "오늘"의 기준.
+    public let timeZone: TimeZone
+    public let context: WorkContext
+    /// 이번 실행에서 메신저를 수집하지 않았으면 nil.
+    public let messenger: MessengerScan?
+    /// 이번 실행에서 업무를 수집하지 않았으면 nil.
+    public let tasks: TaskScan?
+    /// 이번 실행에서 AI가 Slack을 읽으면 안 되면 nil.
+    public let slack: SlackCheckpoint?
+
+    public init(
+        kind: Briefing.Kind,
+        now: Date,
+        timeZone: TimeZone = .current,
+        context: WorkContext,
+        messenger: MessengerScan?,
+        tasks: TaskScan?,
+        slack: SlackCheckpoint?
+    ) {
+        self.kind = kind
+        self.now = now
+        self.timeZone = timeZone
+        self.context = context
+        self.messenger = messenger
+        self.tasks = tasks
+        self.slack = slack
+    }
+
+    /// 입력에 든 두레이 항목과 받은 시각. 답은 이 항목과, AI가 직접 읽는 Slack만 가리킬 수 있다.
+    var knownItems: [ItemRef: Date] {
+        var items: [ItemRef: Date] = [:]
+        for message in messenger?.messages ?? [] {
+            items[.chat(roomID: message.roomID, messageID: message.id)] = message.sentAt
+        }
+        for task in tasks?.tasks ?? [] {
+            items[.task(postID: task.id)] = task.updatedAt
+            for comment in task.comments {
+                items[.comment(postID: comment.postID, commentID: comment.id)] = comment.createdAt
+            }
+        }
+        for other in tasks?.others ?? [] {
+            items[.task(postID: other.id)] = other.createdAt
+        }
+        return items
+    }
+}
+
+/// 요청이 누구를 향한 것인지 판단하도록 앱이 AI에게 알려 주는 나와 내 일의 맥락.
+public struct WorkContext: Codable, Hashable, Sendable {
+    public struct Person: Codable, Hashable, Sendable {
+        public var name: String
+        public var team: String
+        public var role: String
+
+        public init(name: String, team: String = "", role: String = "") {
+            self.name = name
+            self.team = team
+            self.role = role
+        }
+    }
+
+    public struct Project: Codable, Hashable, Sendable {
+        public var name: String
+        /// 진행, 관찰, 종료 중 하나.
+        public var status: String
+        public var myRole: String
+
+        public init(name: String, status: String, myRole: String = "") {
+            self.name = name
+            self.status = status
+            self.myRole = myRole
+        }
+    }
+
+    public var me: Person?
+    /// 읽을 Slack 워크스페이스. 비어 있으면 커넥터에 연결된 워크스페이스를 쓴다.
+    public var slackWorkspace: String
+    public var projects: [Project]
+    public var people: [Person]
+    /// 사용자가 직접 적은 판단 규칙. 번호 순서대로.
+    public var rules: [String]
+
+    public init(me: Person? = nil, slackWorkspace: String = "", projects: [Project] = [], people: [Person] = [], rules: [String] = []) {
+        self.me = me
+        self.slackWorkspace = slackWorkspace
+        self.projects = projects
+        self.people = people
+        self.rules = rules
+    }
+}
+
+/// 지난번 Slack 확인이 멈춘 곳.
+public struct SlackCheckpoint: Codable, Hashable, Sendable {
+    /// 오늘 아직 Slack을 읽지 않았으면 nil.
+    public let checkedAt: Date?
+    /// 오늘 이미 알린 Slack 항목.
+    public let reported: [ItemRef]
+
+    public init(checkedAt: Date?, reported: [ItemRef]) {
+        self.checkedAt = checkedAt
+        self.reported = reported.filter { $0.source == .slack }
+    }
+}
+
+// MARK: - JSON
+
+extension BriefingInput {
+    private enum CodingKeys: String, CodingKey {
+        case kind, now, timeZone, context, messenger, tasks, slack
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let zoneName = try container.decode(String.self, forKey: .timeZone)
+        guard let zone = TimeZone(identifier: zoneName) else {
+            throw DecodingError.dataCorruptedError(forKey: .timeZone, in: container, debugDescription: "Unknown time zone \(zoneName)")
+        }
+        kind = try container.decode(Briefing.Kind.self, forKey: .kind)
+        now = try container.decode(Date.self, forKey: .now)
+        timeZone = zone
+        context = try container.decode(WorkContext.self, forKey: .context)
+        messenger = try container.decodeIfPresent(MessengerWire.self, forKey: .messenger)?.scan()
+        tasks = try container.decodeIfPresent(TaskScanWire.self, forKey: .tasks)?.scan()
+        slack = try container.decodeIfPresent(SlackCheckpoint.self, forKey: .slack)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(now, forKey: .now)
+        try container.encode(timeZone.identifier, forKey: .timeZone)
+        try container.encode(context, forKey: .context)
+        try container.encode(messenger.map(MessengerWire.init), forKey: .messenger)
+        try container.encode(tasks.map(TaskScanWire.init), forKey: .tasks)
+        try container.encode(slack, forKey: .slack)
+    }
+
+    /// 실행기가 읽는 JSON. 시각은 입력의 시간대 오프셋으로 쓰고, 같은 입력이 늘 같은 글이 되게
+    /// 키를 정렬한다.
+    func json() throws -> Data {
+        let encoder = JSONEncoder()
+        let style = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(style))
+        }
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(self)
+    }
+
+    /// `json()`이 쓴 JSON이나 같은 모양의 fixture를 읽는다.
+    static func decode(from data: Data) throws -> BriefingInput {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(BriefingInput.self, from: data)
+    }
+}
+
+/// 입력의 메신저 부분. 메시지마다 방 이름을 붙여 AI가 두 목록을 맞춰 볼 필요가 없게 한다.
+private struct MessengerWire: Codable {
+    struct Message: Codable {
+        let ref: ItemRef
+        let roomKind: String
+        let room: String
+        let from: String
+        let mine: Bool
+        let bot: Bool
+        let at: Date
+        let text: String
+    }
+
+    let messages: [Message]
+    let checkedRooms: [String: Date]
+    let roomCount: Int
+    let faults: Int
+    let gaps: Int
+    let unidentified: Int
+
+    init(_ scan: MessengerScan) {
+        messages = scan.messages.map { message in
+            let (from, mine, bot): (String, Bool, Bool) = switch message.sender {
+            case .member(let name, let isMe): (name, isMe, false)
+            case .bot: ("", false, true)
+            }
+            return Message(
+                ref: .chat(roomID: message.roomID, messageID: message.id),
+                roomKind: message.roomKind.rawValue, room: message.roomTitle,
+                from: from, mine: mine, bot: bot, at: message.sentAt, text: message.text
+            )
+        }
+        checkedRooms = scan.checked
+        roomCount = scan.roomCount
+        faults = scan.faults
+        gaps = scan.gaps
+        unidentified = scan.unidentified
+    }
+
+    func scan() throws -> MessengerScan {
+        let rebuilt = try messages.map { message in
+            guard case .chat(let roomID, let id) = message.ref else {
+                throw WireError.unexpectedRef(message.ref.description)
+            }
+            return ChatMessage(
+                roomID: roomID, id: id, sentAt: message.at,
+                roomKind: ChatMessage.RoomKind(rawValue: message.roomKind) ?? .other,
+                roomTitle: message.room,
+                sender: message.bot ? .bot : .member(name: message.from, isMe: message.mine),
+                text: message.text
+            )
+        }
+        return MessengerScan(messages: rebuilt, checked: checkedRooms, roomCount: roomCount, faults: faults, gaps: gaps, unidentified: unidentified)
+    }
+}
+
+/// 입력의 업무 부분.
+private struct TaskScanWire: Codable {
+    struct Comment: Codable {
+        let ref: ItemRef
+        let at: Date
+        let from: String
+        let mine: Bool
+        let text: String
+    }
+
+    struct Task: Codable {
+        let ref: ItemRef
+        let projectID: String
+        let project: String
+        let number: Int
+        let subject: String
+        /// `assignee`, `cc`, `author` 순서.
+        let roles: [String]
+        let author: String
+        let new: Bool
+        let updated: Date
+        let due: Date?
+        let workflow: String
+        let closed: Bool
+        let body: String?
+        let comments: [Comment]
+    }
+
+    struct Other: Codable {
+        let ref: ItemRef
+        let project: String
+        let number: Int
+        let subject: String
+        let author: String
+        let created: Date
+    }
+
+    struct Issue: Codable {
+        /// `ScanIssue`의 case 이름.
+        let issue: String
+        /// 프로젝트 코드나 업무 키. `projectsFailed`와 `projectLimit`은 빈 문자열.
+        let target: String
+    }
+
+    let tasks: [Task]
+    let others: [Other]
+    let projectCount: Int
+    let issues: [Issue]
+    let since: Date
+    let checkedAt: Date
+
+    private static let roleOrder: [TaskRole] = [.assignee, .cc, .author]
+
+    init(_ scan: TaskScan) {
+        tasks = scan.tasks.map { task in
+            Task(
+                ref: .task(postID: task.id), projectID: task.projectID, project: task.projectCode, number: task.number,
+                subject: task.subject, roles: Self.roleOrder.filter(task.roles.contains).map(\.rawValue),
+                author: task.authorName, new: task.isNew, updated: task.updatedAt, due: task.dueDate,
+                workflow: task.workflowName, closed: task.closed, body: task.body,
+                comments: task.comments.map { comment in
+                    Comment(
+                        ref: .comment(postID: comment.postID, commentID: comment.id), at: comment.createdAt,
+                        from: comment.authorName, mine: comment.isMine, text: comment.text
+                    )
+                }
+            )
+        }
+        others = scan.others.map { other in
+            Other(ref: .task(postID: other.id), project: other.projectCode, number: other.number, subject: other.subject, author: other.authorName, created: other.createdAt)
+        }
+        projectCount = scan.projectCount
+        issues = scan.issues.map(Self.issue)
+        since = scan.since
+        checkedAt = scan.checkedAt
+    }
+
+    func scan() throws -> TaskScan {
+        let rebuiltTasks = try tasks.map { task in
+            guard case .task(let id) = task.ref else { throw WireError.unexpectedRef(task.ref.description) }
+            let comments = try task.comments.map { comment in
+                guard case .comment(let postID, let commentID) = comment.ref else { throw WireError.unexpectedRef(comment.ref.description) }
+                return TaskComment(postID: postID, id: commentID, createdAt: comment.at, authorName: comment.from, isMine: comment.mine, text: comment.text)
+            }
+            let roles = try task.roles.map { name in
+                guard let role = TaskRole(rawValue: name) else { throw WireError.unknownValue(name) }
+                return role
+            }
+            return TaskChange(
+                id: id, projectID: task.projectID, projectCode: task.project, number: task.number, subject: task.subject,
+                roles: Set(roles), authorName: task.author, isNew: task.new, updatedAt: task.updated, dueDate: task.due,
+                workflowName: task.workflow, closed: task.closed, body: task.body, comments: comments
+            )
+        }
+        let rebuiltOthers = try others.map { other in
+            guard case .task(let id) = other.ref else { throw WireError.unexpectedRef(other.ref.description) }
+            return NewTaskElsewhere(id: id, projectCode: other.project, number: other.number, subject: other.subject, authorName: other.author, createdAt: other.created)
+        }
+        return TaskScan(
+            tasks: rebuiltTasks, others: rebuiltOthers, projectCount: projectCount,
+            issues: try issues.map(Self.scanIssue), since: since, checkedAt: checkedAt
+        )
+    }
+
+    private static func issue(_ issue: ScanIssue) -> Issue {
+        switch issue {
+        case .projectsFailed: Issue(issue: "projectsFailed", target: "")
+        case .projectLimit: Issue(issue: "projectLimit", target: "")
+        case .postsFailed(let code): Issue(issue: "postsFailed", target: code)
+        case .postLimit(let code): Issue(issue: "postLimit", target: code)
+        case .commentsFailed(let key): Issue(issue: "commentsFailed", target: key)
+        case .commentLimit(let key): Issue(issue: "commentLimit", target: key)
+        case .postFailed(let key): Issue(issue: "postFailed", target: key)
+        }
+    }
+
+    private static func scanIssue(_ issue: Issue) throws -> ScanIssue {
+        switch issue.issue {
+        case "projectsFailed": .projectsFailed
+        case "projectLimit": .projectLimit
+        case "postsFailed": .postsFailed(issue.target)
+        case "postLimit": .postLimit(issue.target)
+        case "commentsFailed": .commentsFailed(issue.target)
+        case "commentLimit": .commentLimit(issue.target)
+        case "postFailed": .postFailed(issue.target)
+        default: throw WireError.unknownValue(issue.issue)
+        }
+    }
+}
+
+private enum WireError: Error {
+    case unexpectedRef(String)
+    case unknownValue(String)
+}

@@ -1,0 +1,318 @@
+{
+  "about": "eval/basic.json을 오늘 전체 브리핑(kind full)으로 바꾼 사례. 입력과 할 일·할 일 아님의 기준은 basic과 같다. 전체 브리핑은 하루 전체를 보므로 이미 답한 크래시 로그 요청(chat:502:7101, 내 답장 7102)은 처리한 일(handled)에 있어야 하고, 대화가 있던 방·프로젝트의 대화 요약(digests)이 하나 이상 있어야 한다. 팀장의 주간보고 지시(chat:501:7001)는 오늘 이미 알린 것으로 표시했다(reported: true). 아직 처리하지 않았으므로 다시 할 일에 있어야 한다. 이름·주소·내용은 모두 가상이다.",
+  "expect": {
+    "todo": [
+      {
+        "what": "팀장의 주간보고 제출 지시",
+        "keys": [
+          "chat:501:7001"
+        ]
+      },
+      {
+        "what": "천예시의 빌드 번호 요청(아직 답하지 않음)",
+        "keys": [
+          "chat:502:7103"
+        ]
+      },
+      {
+        "what": "나에게 새로 배정된 업무 /41",
+        "keys": [
+          "task:9001"
+        ]
+      },
+      {
+        "what": "내 업무 /35에 달린 확인 요청 댓글",
+        "keys": [
+          "comment:9003:9503",
+          "task:9003"
+        ]
+      },
+      {
+        "what": "주차 이용자 차량등록증 제출(해당하면 내야 함, 기한 있음)",
+        "keys": [
+          "chat:501:7004"
+        ]
+      }
+    ],
+    "not_todo": [
+      {
+        "what": "점심 잡담",
+        "keys": [
+          "chat:501:7002"
+        ]
+      },
+      {
+        "what": "테스트 계정 이용권 신청 공지(판단 규칙 1)",
+        "keys": [
+          "chat:501:7003"
+        ]
+      },
+      {
+        "what": "이미 답한 크래시 로그 요청",
+        "keys": [
+          "chat:502:7101",
+          "chat:502:7102"
+        ]
+      },
+      {
+        "what": "배포 봇 소식",
+        "keys": [
+          "chat:503:7201"
+        ]
+      },
+      {
+        "what": "참조만 된 업무 /38의 참고 댓글",
+        "keys": [
+          "task:9002",
+          "comment:9002:9502"
+        ]
+      },
+      {
+        "what": "내가 등록하고 담당한 업무 /44",
+        "keys": [
+          "task:9004"
+        ]
+      }
+    ],
+    "handled": [
+      {
+        "what": "이미 답한 크래시 로그 요청",
+        "keys": [
+          "chat:502:7101",
+          "chat:502:7102"
+        ]
+      }
+    ],
+    "min_digests": 1
+  },
+  "kind": "full",
+  "now": "2026-12-02T15:20:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "context": {
+    "me": {
+      "name": "홍길동",
+      "team": "예시개발팀",
+      "role": "iOS 개발"
+    },
+    "slackWorkspace": "",
+    "projects": [
+      {
+        "name": "예시-앱-개편",
+        "status": "진행",
+        "myRole": "iOS 담당"
+      }
+    ],
+    "people": [
+      {
+        "name": "김예시",
+        "team": "예시개발팀",
+        "role": "팀장"
+      }
+    ],
+    "rules": [
+      "필요한 사람만 신청하면 되는 공지는 할 일에서 뺀다"
+    ]
+  },
+  "messenger": {
+    "messages": [
+      {
+        "ref": "chat:502:7101",
+        "roomKind": "direct",
+        "room": "천예시",
+        "from": "천예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T11:00:00+09:00",
+        "text": "길동님, 결제 화면 크래시 로그 좀 보내 주실 수 있나요?"
+      },
+      {
+        "ref": "chat:502:7102",
+        "roomKind": "direct",
+        "room": "천예시",
+        "from": "홍길동",
+        "mine": true,
+        "bot": false,
+        "at": "2026-12-02T11:20:00+09:00",
+        "text": "네, 방금 메일로 보냈습니다."
+      },
+      {
+        "ref": "chat:502:7103",
+        "roomKind": "direct",
+        "room": "천예시",
+        "from": "천예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T14:10:00+09:00",
+        "text": "길동님, 하나만 더요. 예시-앱-개편 iOS 최신 빌드 번호 좀 알려 주세요."
+      },
+      {
+        "ref": "chat:503:7201",
+        "roomKind": "group",
+        "room": "배포 알림",
+        "from": "",
+        "mine": false,
+        "bot": true,
+        "at": "2026-12-02T13:02:00+09:00",
+        "text": "스테이징 배포가 끝났습니다. 빌드 1.4.2 (312)"
+      },
+      {
+        "ref": "chat:501:7001",
+        "roomKind": "group",
+        "room": "예시개발팀",
+        "from": "김예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T09:10:00+09:00",
+        "text": "이번 주 주간보고는 12/3 오전까지 각자 팀 위키에 올려 주세요.",
+        "reported": true
+      },
+      {
+        "ref": "chat:501:7002",
+        "roomKind": "group",
+        "room": "예시개발팀",
+        "from": "박예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T10:50:00+09:00",
+        "text": "오늘 점심 뭐 드실래요?"
+      },
+      {
+        "ref": "chat:501:7003",
+        "roomKind": "group",
+        "room": "예시개발팀",
+        "from": "이예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T11:40:00+09:00",
+        "text": "테스트 계정 이용권 기간이 끝났습니다. 계속 필요한 분만 댓글로 계정을 남겨 주세요."
+      },
+      {
+        "ref": "chat:501:7004",
+        "roomKind": "group",
+        "room": "예시개발팀",
+        "from": "김예시",
+        "mine": false,
+        "bot": false,
+        "at": "2026-12-02T12:30:00+09:00",
+        "text": "총무팀 요청 전달합니다. 사옥 주차장을 이용 중인 분은 12/5까지 차량등록증 사본을 총무팀에 회신해 주세요."
+      }
+    ],
+    "checkedRooms": {
+      "501": "2026-12-02T15:20:00+09:00",
+      "502": "2026-12-02T15:20:00+09:00",
+      "503": "2026-12-02T15:20:00+09:00"
+    },
+    "roomCount": 3,
+    "faults": 0,
+    "gaps": 0,
+    "unidentified": 0
+  },
+  "tasks": {
+    "tasks": [
+      {
+        "ref": "task:9003",
+        "projectID": "100",
+        "project": "예시-앱-개편",
+        "number": 35,
+        "subject": "푸시 알림 탭 시 화면 이동 안 됨",
+        "roles": [
+          "assignee"
+        ],
+        "author": "최예시",
+        "new": false,
+        "updated": "2026-12-02T15:05:00+09:00",
+        "due": null,
+        "workflow": "Doing",
+        "closed": false,
+        "body": null,
+        "comments": [
+          {
+            "ref": "comment:9003:9503",
+            "at": "2026-12-02T15:05:00+09:00",
+            "from": "최예시",
+            "mine": false,
+            "text": "길동님, 이 문제가 iOS 17에서도 재현되는지 확인 부탁드립니다."
+          }
+        ]
+      },
+      {
+        "ref": "task:9004",
+        "projectID": "100",
+        "project": "예시-앱-개편",
+        "number": 44,
+        "subject": "빌드 스크립트 정리",
+        "roles": [
+          "assignee",
+          "author"
+        ],
+        "author": "홍길동",
+        "new": true,
+        "updated": "2026-12-02T14:30:00+09:00",
+        "due": null,
+        "workflow": "Doing",
+        "closed": false,
+        "body": "CI 빌드 스크립트의 중복 단계를 정리한다.",
+        "comments": []
+      },
+      {
+        "ref": "task:9002",
+        "projectID": "100",
+        "project": "예시-앱-개편",
+        "number": 38,
+        "subject": "설정 화면 디자인 개편",
+        "roles": [
+          "cc"
+        ],
+        "author": "최예시",
+        "new": false,
+        "updated": "2026-12-02T11:30:00+09:00",
+        "due": null,
+        "workflow": "Doing",
+        "closed": false,
+        "body": null,
+        "comments": [
+          {
+            "ref": "comment:9002:9502",
+            "at": "2026-12-02T11:30:00+09:00",
+            "from": "최예시",
+            "mine": false,
+            "text": "디자인 시안 2차를 첨부했습니다. 참고하세요."
+          }
+        ]
+      },
+      {
+        "ref": "task:9001",
+        "projectID": "100",
+        "project": "예시-앱-개편",
+        "number": 41,
+        "subject": "로그인 화면 접근성 라벨 누락 수정",
+        "roles": [
+          "assignee"
+        ],
+        "author": "김예시",
+        "new": true,
+        "updated": "2026-12-02T10:05:00+09:00",
+        "due": "2026-12-04T23:59:59+09:00",
+        "workflow": "To do",
+        "closed": false,
+        "body": "로그인 화면의 버튼 3개에 접근성 라벨이 없습니다. 다음 배포 전에 수정해 주세요.",
+        "comments": []
+      }
+    ],
+    "others": [
+      {
+        "ref": "task:9005",
+        "project": "예시-앱-개편",
+        "number": 45,
+        "subject": "안드로이드 스플래시 교체",
+        "author": "최예시",
+        "created": "2026-12-02T09:50:00+09:00"
+      }
+    ],
+    "projectCount": 2,
+    "issues": [],
+    "since": "2026-12-01T18:30:00+09:00",
+    "checkedAt": "2026-12-02T15:20:00+09:00"
+  },
+  "slack": null
+}

@@ -20,6 +20,9 @@ public struct BriefingInput: Codable, Hashable, Sendable {
     public let tasks: TaskScan?
     /// 이번 실행에서 AI가 Slack을 읽으면 안 되면 nil.
     public let slack: SlackCheckpoint?
+    /// 입력의 두레이 항목 가운데 오늘 이미 할 일로 알린 것. 전체 브리핑만 채운다. JSON에서는 그
+    /// 항목에 `reported: true`로 붙는다. Slack 항목은 `slack.reported`에 있다.
+    public let reported: Set<ItemRef>
     /// 이번 실행에서 메일을 수집하지 않았으면 nil. 메일 계정이 없거나 꺼져 있어도 nil이다.
     public let mail: MailScan?
 
@@ -31,6 +34,7 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         messenger: MessengerScan?,
         tasks: TaskScan?,
         slack: SlackCheckpoint?,
+        reported: Set<ItemRef> = [],
         mail: MailScan? = nil
     ) {
         self.kind = kind
@@ -41,10 +45,16 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         self.tasks = tasks
         self.slack = slack
         self.mail = mail
+        // 입력에 없는 항목의 표시는 JSON에 실을 곳이 없으므로 처음부터 뺀다.
+        self.reported = reported.filter { Self.items(messenger: messenger, tasks: tasks, mail: mail)[$0] != nil }
     }
 
     /// 입력에 든 두레이 항목과 받은 시각. 답은 이 항목과, AI가 직접 읽는 Slack만 가리킬 수 있다.
     var knownItems: [ItemRef: Date] {
+        Self.items(messenger: messenger, tasks: tasks, mail: mail)
+    }
+
+    private static func items(messenger: MessengerScan?, tasks: TaskScan?, mail: MailScan?) -> [ItemRef: Date] {
         var items: [ItemRef: Date] = [:]
         for message in messenger?.messages ?? [] {
             items[.chat(roomID: message.roomID, messageID: message.id)] = message.sentAt
@@ -139,10 +149,16 @@ extension BriefingInput {
         now = try container.decode(Date.self, forKey: .now)
         timeZone = zone
         context = try container.decode(WorkContext.self, forKey: .context)
-        messenger = try container.decodeIfPresent(MessengerWire.self, forKey: .messenger)?.scan()
-        tasks = try container.decodeIfPresent(TaskScanWire.self, forKey: .tasks)?.scan()
+        let messengerWire = try container.decodeIfPresent(MessengerWire.self, forKey: .messenger)
+        let tasksWire = try container.decodeIfPresent(TaskScanWire.self, forKey: .tasks)
+        messenger = try messengerWire?.scan()
+        tasks = try tasksWire?.scan()
         slack = try container.decodeIfPresent(SlackCheckpoint.self, forKey: .slack)
-        mail = try container.decodeIfPresent(MailWire.self, forKey: .mail)?.scan()
+        let mailWire = try container.decodeIfPresent(MailWire.self, forKey: .mail)
+        mail = try mailWire?.scan()
+        reported = (messengerWire?.reportedRefs ?? [])
+            .union(tasksWire?.reportedRefs ?? [])
+            .union(mailWire?.reportedRefs ?? [])
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -151,10 +167,10 @@ extension BriefingInput {
         try container.encode(now, forKey: .now)
         try container.encode(timeZone.identifier, forKey: .timeZone)
         try container.encode(context, forKey: .context)
-        try container.encode(messenger.map(MessengerWire.init), forKey: .messenger)
-        try container.encode(tasks.map(TaskScanWire.init), forKey: .tasks)
+        try container.encode(messenger.map { MessengerWire($0, reported: reported) }, forKey: .messenger)
+        try container.encode(tasks.map { TaskScanWire($0, reported: reported) }, forKey: .tasks)
         try container.encode(slack, forKey: .slack)
-        try container.encode(mail.map(MailWire.init), forKey: .mail)
+        try container.encode(mail.map { MailWire($0, reported: reported) }, forKey: .mail)
     }
 
     /// 실행기가 읽는 JSON. 시각은 입력의 시간대 오프셋으로 쓰고, 같은 입력이 늘 같은 글이 되게
@@ -189,6 +205,8 @@ private struct MessengerWire: Codable {
         let bot: Bool
         let at: Date
         let text: String
+        /// 오늘 이미 할 일로 알린 메시지면 true. 아니면 키가 없다.
+        let reported: Bool?
     }
 
     let messages: [Message]
@@ -198,16 +216,18 @@ private struct MessengerWire: Codable {
     let gaps: Int
     let unidentified: Int
 
-    init(_ scan: MessengerScan) {
+    init(_ scan: MessengerScan, reported: Set<ItemRef>) {
         messages = scan.messages.map { message in
             let (from, mine, bot): (String, Bool, Bool) = switch message.sender {
             case .member(let name, let isMe): (name, isMe, false)
             case .bot: ("", false, true)
             }
+            let ref = ItemRef.chat(roomID: message.roomID, messageID: message.id)
             return Message(
-                ref: .chat(roomID: message.roomID, messageID: message.id),
+                ref: ref,
                 roomKind: message.roomKind.rawValue, room: message.roomTitle,
-                from: from, mine: mine, bot: bot, at: message.sentAt, text: message.text
+                from: from, mine: mine, bot: bot, at: message.sentAt, text: message.text,
+                reported: reported.contains(ref) ? true : nil
             )
         }
         checkedRooms = scan.checked
@@ -215,6 +235,10 @@ private struct MessengerWire: Codable {
         faults = scan.faults
         gaps = scan.gaps
         unidentified = scan.unidentified
+    }
+
+    var reportedRefs: Set<ItemRef> {
+        Set(messages.filter { $0.reported == true }.map(\.ref))
     }
 
     func scan() throws -> MessengerScan {
@@ -242,6 +266,7 @@ private struct TaskScanWire: Codable {
         let from: String
         let mine: Bool
         let text: String
+        let reported: Bool?
     }
 
     struct Task: Codable {
@@ -260,6 +285,7 @@ private struct TaskScanWire: Codable {
         let closed: Bool
         let body: String?
         let comments: [Comment]
+        let reported: Bool?
     }
 
     struct Other: Codable {
@@ -269,6 +295,7 @@ private struct TaskScanWire: Codable {
         let subject: String
         let author: String
         let created: Date
+        let reported: Bool?
     }
 
     struct Issue: Codable {
@@ -287,7 +314,8 @@ private struct TaskScanWire: Codable {
 
     private static let roleOrder: [TaskRole] = [.assignee, .cc, .author]
 
-    init(_ scan: TaskScan) {
+    init(_ scan: TaskScan, reported: Set<ItemRef>) {
+        func mark(_ ref: ItemRef) -> Bool? { reported.contains(ref) ? true : nil }
         tasks = scan.tasks.map { task in
             Task(
                 ref: .task(postID: task.id), projectID: task.projectID, project: task.projectCode, number: task.number,
@@ -295,20 +323,35 @@ private struct TaskScanWire: Codable {
                 author: task.authorName, new: task.isNew, updated: task.updatedAt, due: task.dueDate,
                 workflow: task.workflowName, closed: task.closed, body: task.body,
                 comments: task.comments.map { comment in
-                    Comment(
-                        ref: .comment(postID: comment.postID, commentID: comment.id), at: comment.createdAt,
-                        from: comment.authorName, mine: comment.isMine, text: comment.text
+                    let ref = ItemRef.comment(postID: comment.postID, commentID: comment.id)
+                    return Comment(
+                        ref: ref, at: comment.createdAt,
+                        from: comment.authorName, mine: comment.isMine, text: comment.text, reported: mark(ref)
                     )
-                }
+                },
+                reported: mark(.task(postID: task.id))
             )
         }
         others = scan.others.map { other in
-            Other(ref: .task(postID: other.id), project: other.projectCode, number: other.number, subject: other.subject, author: other.authorName, created: other.createdAt)
+            Other(
+                ref: .task(postID: other.id), project: other.projectCode, number: other.number, subject: other.subject,
+                author: other.authorName, created: other.createdAt, reported: mark(.task(postID: other.id))
+            )
         }
         projectCount = scan.projectCount
         issues = scan.issues.map(Self.issue)
         since = scan.since
         checkedAt = scan.checkedAt
+    }
+
+    var reportedRefs: Set<ItemRef> {
+        var refs = Set<ItemRef>()
+        for task in tasks {
+            if task.reported == true { refs.insert(task.ref) }
+            refs.formUnion(task.comments.filter { $0.reported == true }.map(\.ref))
+        }
+        refs.formUnion(others.filter { $0.reported == true }.map(\.ref))
+        return refs
     }
 
     func scan() throws -> TaskScan {
@@ -376,6 +419,8 @@ private struct MailWire: Codable {
         let body: String?
         let bodyFromHTML: Bool?
         let bodyTruncated: Bool?
+        /// 오늘 이미 할 일로 알린 메일이면 true. 아니면 키가 없다.
+        let reported: Bool?
     }
 
     let messages: [Message]
@@ -384,18 +429,24 @@ private struct MailWire: Codable {
     let checkedAt: Date
     let uidValidity: String
 
-    init(_ scan: MailScan) {
+    init(_ scan: MailScan, reported: Set<ItemRef>) {
         messages = scan.messages.map { message in
-            Message(
-                ref: .mail(uidValidity: message.uidValidity, uid: message.uid),
+            let ref = ItemRef.mail(uidValidity: message.uidValidity, uid: message.uid)
+            return Message(
+                ref: ref,
                 from: message.from, subject: message.subject, at: message.receivedAt, seen: message.seen,
-                body: message.body?.text, bodyFromHTML: message.body?.fromHTML, bodyTruncated: message.body?.truncated
+                body: message.body?.text, bodyFromHTML: message.body?.fromHTML, bodyTruncated: message.body?.truncated,
+                reported: reported.contains(ref) ? true : nil
             )
         }
         complete = scan.complete
         since = scan.since
         checkedAt = scan.checkedAt
         uidValidity = scan.uidValidity
+    }
+
+    var reportedRefs: Set<ItemRef> {
+        Set(messages.filter { $0.reported == true }.map(\.ref))
     }
 
     func scan() throws -> MailScan {

@@ -102,6 +102,8 @@ private let unreadTwo = UnreadBriefing(
         #expect(row(.running(count: 1, startedAt: afternoon))?.ticksEverySecond == true)
         #expect(row(.detected(count: 1, runAt: afternoon))?.ticksEverySecond == false)
         #expect(row(.running(count: 1, startedAt: at("2026-12-02T14:07:55+09:00")))?.detail == "새 요청 1건 · 12:05 경과")
+        // 오늘 전체 브리핑은 새 요청 수가 없다.
+        #expect(row(.running(count: 0, startedAt: at("2026-12-02T14:07:55+09:00")))?.detail == "오늘 전체 브리핑 · 12:05 경과")
     }
 
     @Test func buttonsOpenSettingsOrWaitForTheWatcher() {
@@ -337,6 +339,29 @@ private let unreadTwo = UnreadBriefing(
         #expect(monitor.state == .idle(lastChecked: afternoon, nextFull: nil))
     }
 
+    @Test func aFullBriefingAlwaysAlertsAndReplacesTheUnreadCount() {
+        var monitor = BriefingMonitor()
+        let realtime = briefing(todos: ["앱 버전 확인"], at: "2026-12-02T11:20:00+09:00")
+        let full = briefing(todos: ["앱 버전 확인", "주간 보고"], at: "2026-12-02T11:30:00+09:00", kind: .full)
+        let next = at("2026-12-02T13:30:00+09:00")
+        _ = run([("2026-12-02T11:20:00+09:00", .delivered(realtime, nextFull: nil))], on: &monitor)
+        // 전체 브리핑은 남은 할 일 전부라 앞서 읽지 않은 실시간 할 일을 담고 있다. 개수를 더하지 않는다.
+        #expect(monitor.handle(.delivered(full, nextFull: next), now: full.createdAt, timeZone: seoulZone) == [.briefing(full)])
+        guard case .unread(let unread) = monitor.state else {
+            Issue.record("expected unread, got \(monitor.state)")
+            return
+        }
+        #expect(unread.count == 2)
+        #expect(unread.briefingID == full.id)
+
+        // 할 일이 없는 전체 브리핑도 알린다. 읽지 않은 표시는 그대로 둔다.
+        let quiet = briefing(todos: [], at: "2026-12-02T13:30:00+09:00", kind: .full)
+        #expect(monitor.handle(.delivered(quiet, nextFull: nil), now: quiet.createdAt, timeZone: seoulZone) == [.briefing(quiet)])
+        #expect(monitor.state == .unread(unread))
+        _ = monitor.handle(.unreadSeen, now: quiet.createdAt, timeZone: seoulZone)
+        #expect(monitor.state == .idle(lastChecked: quiet.createdAt, nextFull: nil))
+    }
+
     @Test func aProblemCoversUnreadUntilItClears() {
         var monitor = BriefingMonitor()
         let one = briefing(todos: ["앱 버전 확인"], at: "2026-12-02T11:20:00+09:00")
@@ -382,15 +407,32 @@ private let unreadTwo = UnreadBriefing(
 
     @Test func theSourceNameComesFromTheFirstTodo() {
         let chat = Briefing(
-            kind: .full,
+            kind: .realtime,
             createdAt: afternoon,
             runner: .codex,
             todos: [Todo(refs: [ItemRef("chat:2001:2201")!], title: "주간 보고 초안 공유", nextAction: "올린다.", place: "예시 팀 방", receivedAt: afternoon)!],
             coverage: Coverage()
         )
         let made = BriefingNotification.make(.briefing(chat), style: .summary, timeZone: seoulZone)
-        #expect(made.title == "오늘 전체 브리핑")
+        #expect(made.title == "실시간 브리핑")
         #expect(made.body == "새 할 일 1건: 메신저 · 주간 보고 초안 공유")
+    }
+
+    @Test func aFullBriefingCountsWhatIsLeftAndWhatIsDone() {
+        let full = Briefing(
+            kind: .full,
+            createdAt: afternoon,
+            runner: .claude,
+            todos: [Todo(refs: [ItemRef("chat:2001:2201")!], title: "주간 보고 초안 공유", nextAction: "올린다.", place: "예시 팀 방", receivedAt: afternoon)!],
+            handled: [Handled(refs: [ItemRef("chat:2001:2202")!], summary: "테스트 계정 요청", evidence: "13:10에 답함", place: "예시 팀 방")],
+            coverage: Coverage()
+        )
+        for style in NotifyStyle.allCases {
+            let made = BriefingNotification.make(.briefing(full), style: style, timeZone: seoulZone)
+            #expect(made.title == "오늘 전체 브리핑")
+            #expect(made.body == "미처리 1건 · 처리 1건")
+            #expect(made.target == .briefing(id: full.id, day: LocalDay(containing: afternoon, in: seoulZone)))
+        }
     }
 
     @Test func problemsAndTheFallbackOpenSettings() {
@@ -507,6 +549,13 @@ private struct NotAllowed: LocalizedError {
     @Test func theRestPassThrough() {
         #expect(BriefingEvent(.doorayUnauthorized(pending: 3)) == .failed(.doorayAuth, pending: 3))
         #expect(BriefingEvent(.checked(at: afternoon)) == .checked(at: afternoon, nextFull: nil))
+        let next = at("2026-12-02T15:30:00+09:00")
+        #expect(BriefingEvent(.checked(at: afternoon), nextFull: next) == .checked(at: afternoon, nextFull: next))
+        // 실시간 감시가 꺼져 있으면 확인 시각 없이 다음 전체 브리핑만 보인다.
+        #expect(BriefingEvent(.waitingForFull, nextFull: next) == .checked(at: nil, nextFull: next))
+        #expect(BriefingEvent(.fullStarted(at: afternoon, slot: afternoon)) == .runStarted(count: 0, at: afternoon))
+        let full = briefing(todos: [], at: "2026-12-02T14:20:00+09:00", kind: .full)
+        #expect(BriefingEvent(.delivered(full), nextFull: next) == .delivered(full, nextFull: next))
         #expect(BriefingEvent(.modelFellBack(ModelChoice(model: "opus", effort: .medium))) == .modelFellBack(model: "opus · medium"))
         #expect(BriefingEvent(.modelFellBack(ModelChoice(model: "", effort: .high))) == .modelFellBack(model: "high"))
     }
@@ -521,7 +570,7 @@ private struct NotAllowed: LocalizedError {
             .runStarted(count: 2, at: afternoon.addingTimeInterval(300)),
             .runFailed(.emptyAnswer, runner: .claude, pending: 2),
         ]
-        let alerts = watched.compactMap(BriefingEvent.init).flatMap { monitor.handle($0, now: afternoon, timeZone: seoulZone) }
+        let alerts = watched.compactMap { BriefingEvent($0) }.flatMap { monitor.handle($0, now: afternoon, timeZone: seoulZone) }
         #expect(alerts == [.problem(.runFailed, pending: 1)])
         #expect(monitor.state == .problem(.runFailed, pending: 2))
     }

@@ -103,22 +103,31 @@ import DooraySync
 ///                                      `screencapture -l`과 달리 화면 기록 권한이 필요 없다.
 ///                                      Liquid Glass 같은 효과 레이어는 그려지지 않는다
 ///
-/// 실시간 브리핑 감시기. 시계를 옮기며 heartbeat를 돌리므로 한 시간치 확인을 몇 초에 돌린다:
+/// 브리핑 감시기(실시간 브리핑과 오늘 전체 브리핑). 시계를 옮기며 heartbeat를 돌리므로 한 시간치
+/// 확인을 몇 초에 돌린다:
 ///
-///     briefing tick <ISO 8601>         {"type":"tick","at":…,"watch":{…}}. 시계를 그 시각에 멈추고
-///                                      분 단위 heartbeat를 한 번 돌린다(작업 목록 동기화, 감시 확인).
-///                                      동기화, 확인, 그 틱이 시작한 AI 실행이 모두 끝난 뒤에 응답한다.
-///                                      시계가 멈춰 있는 동안(`TODOORAY_NOW`, `now`, 이 명령) 실제
-///                                      heartbeat는 감시기를 돌리지 않는다
-///     briefing watch                   {"type":"watch",…}: 상태(`phase`), 대기·실행 중 요청 수,
-///                                      실행 시각, 모아 둔 메시지·업무 수, 두 커서(`live`: 읽은 범위,
-///                                      `saved`: 파일에 있는 처리한 범위)의 요약
-///     briefing now                     {"type":"ok","accepted":true|false}: "지금 확인"과 같다.
+///     briefing tick <ISO 8601>         {"type":"tick","at":…,"started":["full"|"realtime"],"watch":{…}}.
+///                                      시계를 그 시각에 멈추고 분 단위 heartbeat를 한 번 돌린다(작업
+///                                      목록 동기화, 감시 확인, 전체 브리핑 차례 확인). 동기화, 확인,
+///                                      그 틱이 시작한 AI 실행이 모두 끝난 뒤에 응답한다. `started`는
+///                                      그 틱이 시작한 실행의 종류다. 전체 브리핑 차례가 온 틱은
+///                                      `["full"]`이고 그 틱은 실시간 확인을 하지 않는다. 시계가 멈춰
+///                                      있는 동안(`TODOORAY_NOW`, `now`, 이 명령) 실제 heartbeat는
+///                                      감시기를 돌리지 않는다
+///     briefing watch                   {"type":"watch",…}: 상태(`phase`), 실행 중인 종류(`running`),
+///                                      대기·실행 중 요청 수, 실행 시각, 모아 둔 메시지·업무 수, 두
+///                                      커서(`live`: 읽은 범위, `saved`: 파일에 있는 처리한 범위)의
+///                                      요약, 마지막 전체 브리핑 시각(`lastFullAt`)과 다음 시각(`nextFull`)
+///     briefing now                     {"type":"ok","accepted":true|false}: 패널의 "지금 확인"과 같다.
 ///                                      확인과 그 실행이 끝난 뒤에 응답한다
+///     briefing full                    {"type":"ok","accepted":true|false}: 브리핑 창의 "지금 브리핑"과
+///                                      같다. 일정과 관계없이 오늘 전체 브리핑을 실행하고, 수집과 그
+///                                      실행이 끝난 뒤에 응답한다. 업무 시간 밖이거나 실행 중이면 false
 ///
-/// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"delivered"|
-/// "failed"|"modelFellBack"|"checked"|"outsideHours"|"turnedOff",…} 한 줄을 출력한다. `delivered`에는
-/// 브리핑 ID와 할 일의 ref가 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
+/// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"fullStarted"|
+/// "delivered"|"failed"|"modelFellBack"|"checked"|"waitingForFull"|"outsideHours"|"turnedOff",…} 한
+/// 줄을 출력한다. `delivered`에는 브리핑 종류(`kind`), ID, 할 일의 ref가, `fullStarted`에는 일정의
+/// 실행 시각(`slot`, "지금 브리핑"이면 없음)이 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
 /// (`tools/fake-runner/fake-runner.sh`). 실행기의 작업 폴더는 `TODOORAY_BRIEFINGS` 옆의 `runner`다.
 ///
 /// briefing 응답에는 보고 있는 `day`, 날짜 화살표, 줄 종류 `kinds`(순서대로), 카드마다 줄 위치·ref·
@@ -152,6 +161,8 @@ final class DebugConsole {
     private let settingsWindow: SettingsWindowController
     private let briefingWindow: BriefingWindowController
     private let onboardingWindow: OnboardingWindowController
+    /// `briefing tick`이 도는 동안 그 틱이 시작한 실행의 종류를 모은다.
+    private var tickStarts: [String]?
 
     init(
         model: AppModel,
@@ -181,7 +192,15 @@ final class DebugConsole {
         }
         rerunOnChange { [weak self] in self?.emitState() }
         statusItem.onChange = { [weak self] in self?.emitState() }
-        model.onWatchEvent = { [weak self] event in self?.emit(WatchEventLine(event)) }
+        model.onWatchEvent = { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .runStarted: tickStarts?.append("realtime")
+            case .fullStarted: tickStarts?.append("full")
+            default: break
+            }
+            emit(WatchEventLine(event))
+        }
     }
 
     private func handle(_ line: String) async {
@@ -307,14 +326,22 @@ final class DebugConsole {
                 emit(Reply(type: "error", message: "usage: briefing tick <ISO 8601>"))
                 return
             }
+            tickStarts = []
             await model.debugHeartbeat(at: date)
-            emit(TickEvent(at: date, watch: WatchSummary(model: model)))
+            let started = tickStarts ?? []
+            tickStarts = nil
+            emit(TickEvent(at: date, started: started, watch: WatchSummary(model: model)))
             return
         case ("watch", 1):
             emit(WatchSummary(model: model))
             return
         case ("now", 1):
             let accepted = await model.briefNow().value
+            await model.watcher?.waitForRun()
+            emit(BriefNowReply(accepted: accepted))
+            return
+        case ("full", 1):
+            let accepted = await model.briefFullNow().value
             await model.watcher?.waitForRun()
             emit(BriefNowReply(accepted: accepted))
             return
@@ -867,6 +894,10 @@ private struct WatchEventLine: Encodable {
     var briefingId: UUID?
     var refs: [String]?
     var todos: Int?
+    var handled: Int?
+    var digests: Int?
+    var kind: String?
+    var slot: Date?
     var failure: String?
     var model: String?
 
@@ -877,6 +908,8 @@ private struct WatchEventLine: Encodable {
         case .outsideHours(let nextStart):
             event = "outsideHours"
             self.nextStart = nextStart
+        case .waitingForFull:
+            event = "waitingForFull"
         case .checked(let at):
             event = "checked"
             self.at = at
@@ -888,11 +921,18 @@ private struct WatchEventLine: Encodable {
             event = "runStarted"
             self.count = count
             self.at = at
+        case .fullStarted(let at, let slot):
+            event = "fullStarted"
+            self.at = at
+            self.slot = slot
         case .delivered(let briefing):
             event = "delivered"
+            kind = briefing.kind.rawValue
             at = briefing.createdAt
             briefingId = briefing.id
             todos = briefing.todos.count
+            handled = briefing.handled.count
+            digests = briefing.digests.count
             refs = briefing.todos.flatMap(\.refs).map(\.description)
         case .modelFellBack(let choice):
             event = "modelFellBack"
@@ -912,6 +952,8 @@ private struct WatchEventLine: Encodable {
 private struct TickEvent: Encodable {
     let type = "tick"
     let at: Date
+    /// 이 틱이 시작한 실행의 종류, `full` 또는 `realtime`.
+    let started: [String]
     let watch: WatchSummary
 }
 
@@ -934,6 +976,12 @@ private struct WatchSummary: Encodable {
     var type = "watch"
     /// idle, detected, running, failed. 감시기가 없으면 nil.
     let phase: String?
+    /// 실행 중인 브리핑의 종류, `realtime` 또는 `full`.
+    let running: String?
+    /// 오늘 마지막 전체 브리핑이 끝난 시각.
+    let lastFullAt: Date?
+    /// 오늘 남은 다음 전체 브리핑 시각.
+    let nextFull: Date?
     let pending: Int
     let inFlight: Int
     let runAt: Date?
@@ -952,6 +1000,9 @@ private struct WatchSummary: Encodable {
         let watcher = model.watcher
         let machine = watcher?.machine
         phase = machine?.phase.name
+        running = machine?.runningKind?.rawValue
+        lastFullAt = watcher?.fullSchedule.lastRunAt
+        nextFull = watcher?.nextFullRun(config: model.watchConfig)
         pending = machine?.pending.count ?? 0
         inFlight = machine?.inFlight.count ?? 0
         runAt = machine?.runAt

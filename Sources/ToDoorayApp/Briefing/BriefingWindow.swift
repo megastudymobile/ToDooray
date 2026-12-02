@@ -10,7 +10,7 @@ enum TranscriptAction: Equatable {
     case setFilter(TranscriptFilter)
     case mark(UserAction.Kind)
     case openSettings
-    /// "지금 브리핑": 대기 시간을 건너뛰고 지금 확인한다.
+    /// "지금 브리핑": 오늘 전체 브리핑을 지금 실행한다.
     case briefNow
 }
 

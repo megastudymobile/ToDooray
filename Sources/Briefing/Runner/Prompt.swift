@@ -4,9 +4,10 @@ import Foundation
 /// 앱에 함께 묶은 지시문과 스키마, 그리고 실행기가 표준 입력으로 읽을 글: 공통 규칙, 브리핑 종류별
 /// 지시문, 입력 JSON 순서.
 enum Prompt {
-    /// 브리핑 종류별 `Prompts/` 안의 지시문 파일. 전체 브리핑 지시문은 P9에서 더한다.
+    /// 브리핑 종류별 `Prompts/` 안의 지시문 파일.
     static let kindFiles: [Briefing.Kind: String] = [
         .realtime: "realtime",
+        .full: "full",
     ]
 
     static var schemaFile: URL? {

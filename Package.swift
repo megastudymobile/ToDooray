@@ -10,7 +10,9 @@ let package = Package(
     targets: [
         .target(name: "DooraySync"),
         .target(name: "ToDoorayApp", dependencies: ["DooraySync"]),
+        .target(name: "Briefing", dependencies: ["DooraySync"]),
         .testTarget(name: "DooraySyncTests", dependencies: ["DooraySync"]),
         .testTarget(name: "ToDoorayAppTests", dependencies: ["ToDoorayApp", "DooraySync"]),
+        .testTarget(name: "BriefingTests", dependencies: ["Briefing"]),
     ]
 )

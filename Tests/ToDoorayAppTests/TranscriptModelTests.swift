@@ -243,6 +243,11 @@ private extension [TranscriptRow] {
         let waiting = empty(.on(BriefingSettings()), now: "2026-12-04T10:00:00+09:00", day: friday)
         #expect(waiting?.kind == .waiting)
         #expect(waiting?.message?.hasPrefix("다음 전체 브리핑은 11:30입니다.") == true)
+        // "지금 브리핑"은 오늘 전체 브리핑이라 실시간 감시가 꺼져 있어도 업무 시간이면 누를 수 있다.
+        #expect(waiting?.buttons.first == EmptyState.Button(title: "지금 브리핑", action: .briefNow, isEnabled: true))
+        #expect(waiting?.note == "\"지금 브리핑\"은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다.")
+        let early = empty(.on(BriefingSettings()), now: "2026-12-04T08:00:00+09:00", day: friday)
+        #expect(early?.buttons.first?.isEnabled == false)
 
         let saturday = DayRecord(day: LocalDay("2026-12-05")!)
         let resting = empty(.on(BriefingSettings()), now: "2026-12-05T10:00:00+09:00", day: saturday, previous: try record("day-full"))
@@ -258,7 +263,7 @@ private extension [TranscriptRow] {
         let settings = BriefingSettings()
         #expect(TranscriptFooter.make(status: .off, now: at(Self.fullDayNow), timeZone: seoulZone).title == "브리핑이 꺼져 있습니다")
         let working = TranscriptFooter.make(status: .on(settings), now: at(Self.fullDayNow), timeZone: seoulZone)
-        #expect(working == TranscriptFooter(title: "다음 전체 브리핑 17:30", detail: "Claude · opus · 실시간 감시 꺼짐"))
+        #expect(working == TranscriptFooter(title: "다음 전체 브리핑 17:30", detail: "Claude · opus · 실시간 감시 꺼짐", canBriefNow: true))
         let evening = TranscriptFooter.make(status: .on(settings), now: at("2026-12-03T19:00:00+09:00"), timeZone: seoulZone)
         #expect(evening == TranscriptFooter(title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다"))
     }

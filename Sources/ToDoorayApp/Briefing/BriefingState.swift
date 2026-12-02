@@ -13,7 +13,8 @@ enum BriefingState: Equatable, Sendable {
     case idle(lastChecked: Date?, nextFull: Date?)
     /// 새 요청을 감지했고 대기 시간이 끝나면 `runAt`에 확인한다.
     case detected(count: Int, runAt: Date)
-    /// AI가 할 일을 고르는 중.
+    /// AI가 할 일을 고르는 중. `count`는 실시간 브리핑이 확인하는 새 요청 수이고, 0이면 오늘 전체
+    /// 브리핑이다.
     case running(count: Int, startedAt: Date)
     /// 아직 읽지 않은 브리핑이 있다. 메뉴바 제목이 바뀐다.
     case unread(UnreadBriefing)
@@ -89,11 +90,14 @@ enum BriefingProblem: Equatable, Sendable {
 enum BriefingEvent: Equatable, Sendable {
     case turnedOff
     case outsideHours(nextStart: Date?)
-    /// 확인했지만 새 항목이 없다. 성공한 실행이므로 실패 연속을 끝낸다.
-    case checked(at: Date, nextFull: Date?)
+    /// 확인했지만 새 항목이 없다. 성공한 실행이므로 실패 연속을 끝낸다. 실시간 감시가 꺼져 있어
+    /// 확인하지 않고 다음 전체 브리핑을 기다리면 `at`이 nil이다.
+    case checked(at: Date?, nextFull: Date?)
     case detected(count: Int, runAt: Date)
+    /// 실행을 시작했다. 오늘 전체 브리핑이면 `count`가 0이다.
     case runStarted(count: Int, at: Date)
-    /// 실행이 브리핑을 냈다. 할 일이 있으면 알림을 보내고 읽지 않음으로 표시한다.
+    /// 실행이 브리핑을 냈다. 실시간 브리핑은 할 일이 있을 때만, 오늘 전체 브리핑은 언제나 알림을
+    /// 보낸다. 할 일이 있으면 읽지 않음으로 표시한다.
     case delivered(Briefing, nextFull: Date?)
     case failed(BriefingProblem, pending: Int)
     /// 고른 모델로 시작하지 못해 기본 모델로 대신 실행했다. 브리핑은 나갔다.
@@ -104,16 +108,18 @@ enum BriefingEvent: Equatable, Sendable {
 }
 
 extension BriefingEvent {
-    /// 감시기의 일을 상태의 일로. 바꿀 것이 없으면 nil.
-    init?(_ event: WatchEvent) {
+    /// 감시기의 일을 상태의 일로. 바꿀 것이 없으면 nil. `nextFull`은 감시기가 아는 다음 전체 브리핑
+    /// 시각이다(`Watcher.nextFullRun`).
+    init?(_ event: WatchEvent, nextFull: Date? = nil) {
         switch event {
         case .turnedOff: self = .turnedOff
         case .outsideHours(let nextStart): self = .outsideHours(nextStart: nextStart)
-        // 전체 브리핑 일정은 P9에서 들어온다.
-        case .checked(let at): self = .checked(at: at, nextFull: nil)
+        case .waitingForFull: self = .checked(at: nil, nextFull: nextFull)
+        case .checked(let at): self = .checked(at: at, nextFull: nextFull)
         case .detected(let count, let runAt): self = .detected(count: count, runAt: runAt)
         case .runStarted(let count, let at): self = .runStarted(count: count, at: at)
-        case .delivered(let briefing): self = .delivered(briefing, nextFull: nil)
+        case .fullStarted(let at, _): self = .runStarted(count: 0, at: at)
+        case .delivered(let briefing): self = .delivered(briefing, nextFull: nextFull)
         case .modelFellBack(let choice): self = .modelFellBack(model: Self.describe(choice))
         case .runFailed(let failure, let runner, let pending):
             guard let problem = BriefingProblem(failure, runner: runner) else { return nil }
@@ -186,14 +192,29 @@ struct BriefingMonitor: Equatable, Sendable {
         case .delivered(let briefing, let nextFull):
             background = .idle(lastChecked: briefing.createdAt, nextFull: nextFull)
             problem = nil
-            guard let first = briefing.todos.first else { return [] }
-            unread = UnreadBriefing(
-                count: (unread?.count ?? 0) + briefing.todos.count,
-                firstTitle: first.title,
-                at: briefing.createdAt,
-                briefingID: briefing.id,
-                day: LocalDay(containing: briefing.createdAt, in: timeZone)
-            )
+            switch briefing.kind {
+            case .realtime:
+                guard let first = briefing.todos.first else { return [] }
+                unread = UnreadBriefing(
+                    count: (unread?.count ?? 0) + briefing.todos.count,
+                    firstTitle: first.title,
+                    at: briefing.createdAt,
+                    briefingID: briefing.id,
+                    day: LocalDay(containing: briefing.createdAt, in: timeZone)
+                )
+            case .full:
+                // 전체 브리핑은 오늘 남은 할 일 전부라서 앞서 읽지 않은 실시간 할 일을 담고 있다. 개수를
+                // 더하지 않고 이 브리핑의 개수로 바꾼다. 남은 할 일이 없으면 앞선 표시를 그대로 둔다.
+                if let first = briefing.todos.first {
+                    unread = UnreadBriefing(
+                        count: briefing.todos.count,
+                        firstTitle: first.title,
+                        at: briefing.createdAt,
+                        briefingID: briefing.id,
+                        day: LocalDay(containing: briefing.createdAt, in: timeZone)
+                    )
+                }
+            }
             return [.briefing(briefing)]
 
         case .failed(let kind, let pending):

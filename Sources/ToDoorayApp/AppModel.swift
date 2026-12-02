@@ -61,8 +61,10 @@ final class AppModel {
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
-    /// 실시간 브리핑 감시기. `attachWatcher` 전에는 없다.
+    /// 실시간 브리핑과 오늘 전체 브리핑을 돌리는 감시기. `attachWatcher` 전에는 없다.
     @ObservationIgnored private(set) var watcher: Watcher?
+    /// 감시기가 브리핑을 저장했다. 브리핑 창이 기록을 다시 읽는다.
+    @ObservationIgnored var onBriefingStored: (() -> Void)?
     #if DEBUG
     /// 디버그 콘솔이 감시기의 일을 한 줄씩 출력한다.
     @ObservationIgnored var onWatchEvent: ((WatchEvent) -> Void)?
@@ -165,7 +167,7 @@ final class AppModel {
         scheduledBriefingTick()
     }
 
-    /// 실시간 브리핑을 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
+    /// 브리핑 감시기를 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
     /// 감시 커서를 그 안에 둔다.
     func attachWatcher(runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL) {
         let watcher = Watcher(
@@ -180,19 +182,26 @@ final class AppModel {
 
     /// 감시기가 지금 따르는 설정.
     var watchConfig: WatchConfig {
-        WatchConfig(
-            isOn: briefing.enabled && briefing.onboarded && briefing.settings.realtime.enabled,
-            settings: briefing.settings
-        )
+        let isOn = briefing.enabled && briefing.onboarded
+        return WatchConfig(isOn: isOn && briefing.settings.realtime.enabled, fullOn: isOn, settings: briefing.settings)
     }
 
-    /// "지금 확인"과 "지금 브리핑". 대기 시간을 건너뛰고 지금 확인해서 새 요청이 있으면 바로 실행한다.
-    /// 실행 중이면 아무것도 하지 않는다.
+    /// 패널의 "지금 확인". 대기 시간을 건너뛰고 지금 확인해서 새 요청이 있으면 바로 실시간 브리핑을
+    /// 실행한다. 실행 중이면 아무것도 하지 않는다.
     @discardableResult
     func briefNow() -> Task<Bool, Never> {
         guard !suspended, let watcher, let client else { return Task { false } }
         let config = watchConfig
         return Task { await watcher.runNow(config: config, sources: client) }
+    }
+
+    /// 브리핑 창의 "지금 브리핑". 일정을 기다리지 않고 오늘 전체 브리핑을 지금 실행한다. 실행 중이면
+    /// 아무것도 하지 않는다.
+    @discardableResult
+    func briefFullNow() -> Task<Bool, Never> {
+        guard !suspended, let watcher, let client else { return Task { false } }
+        let config = watchConfig
+        return Task { await watcher.runFullNow(config: config, sources: client) }
     }
 
     var filterChoices: [ProjectChoice] {
@@ -302,7 +311,8 @@ final class AppModel {
         #if DEBUG
         onWatchEvent?(event)
         #endif
-        guard let mapped = BriefingEvent(event) else { return }
+        if case .delivered = event { onBriefingStored?() }
+        guard let mapped = BriefingEvent(event, nextFull: watcher?.nextFullRun(config: watchConfig)) else { return }
         handleBriefing(mapped, notify: briefing.settings.realtime.notify)
     }
 

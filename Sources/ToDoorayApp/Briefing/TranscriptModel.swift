@@ -651,7 +651,7 @@ enum TranscriptModel {
                 title: BriefingCopy.waitingTitle,
                 message: BriefingCopy.waitingMessage(nextFull: BriefingFormat.time(nextFull, in: timeZone)),
                 buttons: [
-                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: settings.realtime.enabled),
+                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: settings.workHours.isWorkTime(now, in: timeZone)),
                     EmptyState.Button(title: BriefingCopy.showSettings, action: .openSettings, isEnabled: true),
                 ],
                 note: BriefingCopy.briefNowNote
@@ -678,7 +678,7 @@ enum TranscriptModel {
 
 // MARK: - 아래 줄
 
-/// 대화 화면 아래 줄. "지금 브리핑"은 실시간 감시가 켜져 있고 업무 시간일 때만 누를 수 있다.
+/// 대화 화면 아래 줄. "지금 브리핑"은 오늘 전체 브리핑을 바로 실행하고, 업무 시간에만 누를 수 있다.
 struct TranscriptFooter: Equatable {
     var title: String
     var detail: String?
@@ -694,7 +694,7 @@ struct TranscriptFooter: Equatable {
             model: settings.realtime.model[settings.realtime.runner],
             enabled: settings.realtime.enabled
         )
-        let canBriefNow = settings.realtime.enabled && settings.workHours.isWorkTime(now, in: timeZone)
+        let canBriefNow = settings.workHours.isWorkTime(now, in: timeZone)
         if settings.workHours.isWorkTime(now, in: timeZone), let nextFull = schedule.nextFullRunToday {
             return TranscriptFooter(
                 title: BriefingCopy.nextFull(BriefingFormat.time(nextFull, in: timeZone)),

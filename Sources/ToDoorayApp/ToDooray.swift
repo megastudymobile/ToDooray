@@ -61,8 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let briefingWindow = BriefingWindowController(
             feed: briefingFeed,
             openSettings: { [weak settingsWindow] in settingsWindow?.show() },
-            briefNow: { [weak model] in model?.briefNow() }
+            briefNow: { [weak model] in model?.briefFullNow() }
         )
+        // 감시기가 저장한 브리핑이 열린 창에 바로 보이게 한다.
+        model.onBriefingStored = { [weak briefingFeed] in
+            Task { await briefingFeed?.reload() }
+        }
         // 브리핑 창의 켜짐·꺼짐 표시는 설정을 따라간다.
         rerunOnChange { [weak model, weak briefingFeed] in
             guard let model, let briefingFeed else { return }

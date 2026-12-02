@@ -174,7 +174,9 @@ import Testing
         let instructions = try #require(Prompt.instructions(for: .realtime))
         #expect(instructions.contains("# 공통 규칙"))
         #expect(instructions.contains("# 실시간 브리핑"))
-        #expect(Prompt.instructions(for: .full) == nil)
+        let full = try #require(Prompt.instructions(for: .full))
+        #expect(full.contains("# 공통 규칙"))
+        #expect(full.contains("# 오늘 전체 브리핑"))
         let schema = try JSONSerialization.jsonObject(with: Data(contentsOf: #require(Prompt.schemaFile))) as? [String: Any]
         #expect((schema?["required"] as? [String]) == ["todos", "handled", "digests", "coverage"])
         let todo = ((schema?["properties"] as? [String: Any])?["todos"] as? [String: Any])?["items"] as? [String: Any]
@@ -184,6 +186,6 @@ import Testing
 
 extension BriefingInput {
     func with(slack: SlackCheckpoint?) -> BriefingInput {
-        BriefingInput(kind: kind, now: now, timeZone: timeZone, context: context, messenger: messenger, tasks: tasks, slack: slack)
+        BriefingInput(kind: kind, now: now, timeZone: timeZone, context: context, messenger: messenger, tasks: tasks, slack: slack, reported: reported)
     }
 }

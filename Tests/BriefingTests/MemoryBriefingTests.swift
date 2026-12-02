@@ -15,6 +15,17 @@ import Testing
         try Answer.decode(Data(contentsOf: fixturesRoot.appending(path: "answers/\(name)"))).get()
     }
 
+    /// 실제 평가 사례가 입력으로 읽힌다. `rule`은 판단 규칙 사례로 메일 넷이 더 있다.
+    @Test(arguments: ["basic", "full", "rule"])
+    func evalCasesDecode(name: String) throws {
+        let input = try BriefingInput.decode(from: Data(contentsOf: fixturesRoot.appending(path: "eval/\(name).json")))
+        #expect(input.context.rules == ["필요한 사람만 신청하면 되는 공지는 할 일에서 뺀다"])
+        if name == "rule" {
+            #expect(input.mail?.messages.count == 4)
+            #expect(input.kind == .full)
+        }
+    }
+
     @Test func theFullAnswerCarriesAMemoryProposal() throws {
         let input = try Self.fullInput()
         let checked = try Self.answer("full-memory.json").briefing(for: input, runner: .claude, createdAt: input.now)

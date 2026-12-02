@@ -1,0 +1,13 @@
+{
+  "todos": [],
+  "handled": [],
+  "digests": [],
+  "coverage": {
+    "slack": {
+      "status": "unavailable",
+      "messages": 0,
+      "reason": "Slack 도구 없음"
+    },
+    "notes": []
+  }
+}

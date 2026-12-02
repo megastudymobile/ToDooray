@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["todos", "handled", "digests", "coverage"],
+  "properties": {
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["refs", "title", "nextAction", "due", "place"],
+        "properties": {
+          "refs": {"type": "array", "items": {"type": "string"}},
+          "title": {"type": "string"},
+          "nextAction": {"type": "string"},
+          "due": {"type": ["string", "null"]},
+          "place": {"type": "string"}
+        }
+      }
+    },
+    "handled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["refs", "summary", "evidence", "place"],
+        "properties": {
+          "refs": {"type": "array", "items": {"type": "string"}},
+          "summary": {"type": "string"},
+          "evidence": {"type": "string"},
+          "place": {"type": "string"}
+        }
+      }
+    },
+    "digests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "place", "text"],
+        "properties": {
+          "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]},
+          "place": {"type": "string"},
+          "text": {"type": "string"}
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slack", "notes"],
+      "properties": {
+        "slack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "messages", "reason"],
+          "properties": {
+            "status": {"type": "string", "enum": ["read", "unavailable", "notRequested"]},
+            "messages": {"type": "integer"},
+            "reason": {"type": ["string", "null"]}
+          }
+        },
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

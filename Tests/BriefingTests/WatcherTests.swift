@@ -126,11 +126,7 @@ final class WatchHarness {
     let runner = FakeRunner()
     let directory: URL
     let store: BriefingStore
-    var now: Date {
-        didSet { sharedClock.now = now }
-    }
-    /// `now`를 다른 actor에서 읽는 메모리 저장소와 나눠 쓴다.
-    let sharedClock: TestClock
+    var now: Date
     var events: [WatchEvent] = []
     var settings = BriefingSettings(slack: SlackSettings(enabled: false))
     var isOn = true
@@ -146,7 +142,6 @@ final class WatchHarness {
         directory = base.appending(path: "watcher-tests/\(UUID().uuidString)")
         store = BriefingStore(directory: directory, timeZone: seoul)
         now = at(start)
-        sharedClock = TestClock(at(start))
         settings.realtime.enabled = true
         watcher = makeWatcher()
     }
@@ -166,10 +161,9 @@ final class WatchHarness {
         watcher = makeWatcher()
     }
 
-    /// 기록과 같은 폴더의 메모리를 붙인 감시기로 바꾼다. 메모리의 시계는 감시기와 같다.
+    /// 기록과 같은 폴더의 메모리를 붙인 감시기로 바꾼다.
     func useMemory() -> MemoryStore {
-        let clock = sharedClock
-        let store = MemoryStore(directory: directory, timeZone: seoul) { clock.now }
+        let store = MemoryStore(directory: directory, timeZone: seoul)
         memory = store
         watcher = makeWatcher()
         return store
@@ -189,21 +183,6 @@ final class WatchHarness {
 
     func stored() async throws -> [Briefing] {
         try await store.record(for: day("2026-12-02")).briefings
-    }
-}
-
-/// 메모리 저장소가 다른 actor에서 읽는 테스트 시계. 하네스가 시계를 옮길 때 함께 옮긴다.
-final class TestClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Date
-
-    init(_ date: Date) {
-        value = date
-    }
-
-    var now: Date {
-        get { lock.withLock { value } }
-        set { lock.withLock { value = newValue } }
     }
 }
 

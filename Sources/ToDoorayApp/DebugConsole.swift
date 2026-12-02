@@ -96,7 +96,7 @@ import DooraySync
 ///     mail force connected|authFailed|unreachable|failed|none
 ///                      위와 같고, 그 전에 상태를 바로 넣는다. 화면 캡처용이다
 ///
-///     snapshot settings|briefing|panel|onboarding|sheet <png path>
+///     snapshot settings|briefing|panel|onboarding|sheet|memory <png path>
 ///                                      {"type":"snapshot","name":…,"path":…,"size":[w,h]}: 열린
 ///                                      창을 cacheDisplay(in:to:)로 그려 PNG로 저장한다. `sheet`는
 ///                                      설정 창(없으면 처음 켜기 창)에 붙은 시트나 확인 창이다.
@@ -131,7 +131,25 @@ import DooraySync
 /// (`tools/fake-runner/fake-runner.sh`). 실행기의 작업 폴더는 `TODOORAY_BRIEFINGS` 옆의 `runner`다.
 ///
 /// briefing 응답에는 보고 있는 `day`, 날짜 화살표, 줄 종류 `kinds`(순서대로), 카드마다 줄 위치·ref·
-/// 상태, 명령을 받은 때부터 응답까지의 `elapsedMs`가 들어 있다.
+/// 상태, 확인 요청 버블(`questions`)과 판단 규칙 제안(`suggestion`), 명령을 받은 때부터 응답까지의
+/// `elapsedMs`가 들어 있다.
+///
+/// 브리핑 메모리(`MemoryConsole.swift`). 메모리 파일은 `TODOORAY_BRIEFINGS` 폴더의 `memory.json`이다:
+///
+///     memory                           {"type":"memory","memory":{…},"page":{…},"error":…}: 저장된 메모리(파일과
+///                                      같은 JSON)와 메모리 창이 보여 주는 요약(확인 요청 문장, 항목별 배지)
+///     memory set <json>                위와 같고, 그 전에 메모리를 통째로 바꾼다. JSON은 `memory.json`과 같은
+///                                      모양(`{"version":1,"me":{},"rules":[],"people":{},…}`)이다
+///     memory learn <json>              {"type":"learned","result":{…}} 뒤에 메모리 줄. 전체 브리핑이 낸 것처럼
+///                                      제안을 보탠다. JSON은 `memory.py learn --json`과 같은 모양이다.
+///                                      규칙에 맞지 않으면 error에 이유가 나온다
+///     memory open [person|project|term]
+///                                      {"type":"window","name":"memory",…}: 메모리 창을 그 탭으로 연다
+///     memory answer <json>             {"type":"briefing",…}: 확인 요청 버블의 "저장"과 같은 길로 답한다.
+///                                      `{"kind":"person","name":"천예시","fields":{"team":"QA팀","role":"파트장"}}`
+///     memory mute <kind> <name>        {"type":"briefing",…}: 확인 요청 버블의 "묻지 않기"
+///     briefing rule edit <문장>         {"type":"briefing",…}: 판단 규칙 제안의 문장을 고친다
+///     briefing rule save|once          {"type":"briefing",…}: 제안의 "규칙으로 저장" 또는 "이번만"
 ///
 /// A state line is also printed whenever the app state, the update status or the menu bar
 /// form changes, or an update check ends, so a driver waits for `"kind":"loaded"` or
@@ -155,12 +173,13 @@ final class DebugConsole {
         ProcessInfo.processInfo.environment["TODOORAY_CONSOLE"] == "1"
     }
 
-    private let model: AppModel
+    let model: AppModel
     private let statusItem: StatusItemController
     private let panel: PanelController
     private let settingsWindow: SettingsWindowController
-    private let briefingWindow: BriefingWindowController
+    let briefingWindow: BriefingWindowController
     private let onboardingWindow: OnboardingWindowController
+    let memoryWindow: MemoryWindowController
     /// `briefing tick`이 도는 동안 그 틱이 시작한 실행의 종류를 모은다.
     private var tickStarts: [String]?
 
@@ -170,7 +189,8 @@ final class DebugConsole {
         panel: PanelController,
         settingsWindow: SettingsWindowController,
         briefingWindow: BriefingWindowController,
-        onboardingWindow: OnboardingWindowController
+        onboardingWindow: OnboardingWindowController,
+        memoryWindow: MemoryWindowController
     ) {
         self.model = model
         self.statusItem = statusItem
@@ -178,6 +198,7 @@ final class DebugConsole {
         self.settingsWindow = settingsWindow
         self.briefingWindow = briefingWindow
         self.onboardingWindow = onboardingWindow
+        self.memoryWindow = memoryWindow
     }
 
     func start() {
@@ -208,6 +229,8 @@ final class DebugConsole {
         switch words.first {
         case "briefing":
             await handleBriefing(words.count == 2 ? words[1] : "")
+        case "memory":
+            await handleMemory(words.count == 2 ? words[1] : "")
         case "snapshot":
             snapshot(words.count == 2 ? words[1] : "")
         case "notifications":
@@ -306,6 +329,10 @@ final class DebugConsole {
         }
         if arguments.hasPrefix("retention ") {
             await changeRetention(String(arguments.dropFirst("retention ".count)))
+            return
+        }
+        if arguments.hasPrefix("rule ") {
+            await handleRuleSuggestion(String(arguments.dropFirst("rule ".count)))
             return
         }
         let started = ContinuousClock.now
@@ -677,13 +704,14 @@ final class DebugConsole {
 
     private func snapshot(_ arguments: String) {
         let words = arguments.split(separator: " ", maxSplits: 1).map(String.init)
-        guard words.count == 2, ["settings", "briefing", "panel", "onboarding", "sheet"].contains(words[0]) else {
-            emit(Reply(type: "error", message: "usage: snapshot settings|briefing|panel|onboarding|sheet <png path>"))
+        guard words.count == 2, ["settings", "briefing", "panel", "onboarding", "sheet", "memory"].contains(words[0]) else {
+            emit(Reply(type: "error", message: "usage: snapshot settings|briefing|panel|onboarding|sheet|memory <png path>"))
             return
         }
         let window: NSWindow? = switch words[0] {
         case "settings": settingsWindow.visibleWindow
         case "briefing": briefingWindow.visibleWindow
+        case "memory": memoryWindow.visibleWindow
         case "onboarding": onboardingWindow.visibleWindow
         case "sheet": settingsWindow.visibleSheet ?? onboardingWindow.visibleWindow?.attachedSheet
         default: panel.visibleWindow
@@ -716,7 +744,7 @@ final class DebugConsole {
         emit(SnapshotEvent(name: words[0], path: words[1], size: [bitmap.pixelsWide, bitmap.pixelsHigh]))
     }
 
-    private func emit(_ value: some Encodable) {
+    func emit(_ value: some Encodable) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
@@ -873,7 +901,7 @@ private struct MailLine: Encodable {
     }
 }
 
-private struct Reply: Encodable {
+struct Reply: Encodable {
     let type: String
     var message: String?
 }
@@ -1135,7 +1163,7 @@ private struct SnapshotEvent: Encodable {
 }
 
 /// 드라이버가 보는 브리핑 창. 뷰가 배치하는 것과 같은 줄이다.
-private struct BriefingWindowEvent: Encodable {
+struct BriefingWindowEvent: Encodable {
     struct Dates: Encodable {
         let title: String
         let previous: String?
@@ -1157,6 +1185,20 @@ private struct BriefingWindowEvent: Encodable {
         let links: [String]
     }
 
+    struct Question: Encodable {
+        let kind: String
+        let name: String
+        let title: String
+        let fields: [String]
+        let error: String?
+    }
+
+    struct Suggestion: Encodable {
+        let text: String
+        let saved: String?
+        let error: String?
+    }
+
     let type = "briefing"
     let day: String
     let open: Bool
@@ -1175,6 +1217,12 @@ private struct BriefingWindowEvent: Encodable {
     let elapsedMs: Double
     /// 창이 스크롤해 보여 준 줄. 알림을 눌러 열었을 때만 있다.
     let focus: String?
+    /// 확인 요청 버블. 보이는 순서.
+    let questions: [Question]
+    /// 판단 규칙 제안 버블.
+    let suggestion: Suggestion?
+    /// 전체 브리핑의 확인 범위 줄. 가장 최근에 펼친 전체 브리핑의 것.
+    let coverage: [String]?
 
     @MainActor
     init(feed: BriefingFeed, window: NSWindow?, elapsed: Duration) {
@@ -1213,6 +1261,21 @@ private struct BriefingWindowEvent: Encodable {
         footer = feed.footer.title
         error = feed.loadError
         focus = feed.focus?.rowID
+        questions = rows.compactMap { row in
+            guard case .question(let bubble) = row else { return nil }
+            return Question(
+                kind: bubble.topic.kind.rawValue, name: bubble.topic.name, title: bubble.title,
+                fields: bubble.form.fields.map(\.field.rawValue), error: bubble.error
+            )
+        }
+        suggestion = rows.lazy.compactMap { row -> Suggestion? in
+            guard case .ruleSuggestion(let bubble) = row else { return nil }
+            return Suggestion(text: bubble.text, saved: bubble.saved, error: bubble.error)
+        }.first
+        coverage = rows.compactMap { row -> [String]? in
+            guard case .full(let bubble) = row else { return nil }
+            return bubble.coverage
+        }.last
         let parts = elapsed.components
         elapsedMs = (Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15).rounded(toPlaces: 1)
     }
@@ -1225,7 +1288,7 @@ private extension Double {
     }
 }
 
-private struct WindowEvent: Encodable {
+struct WindowEvent: Encodable {
     let type = "window"
     let name: String
     let windowNumber: Int?

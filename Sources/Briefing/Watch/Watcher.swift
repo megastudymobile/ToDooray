@@ -664,7 +664,7 @@ public final class Watcher {
         case .proposal(let proposal):
             guard !proposal.isEmpty else { return nil }
             do throws(MemoryError) {
-                let note = MemoryNote(try await memory.learn(proposal, myName: myName))
+                let note = MemoryNote(try await memory.learn(proposal, myName: myName, now: clock()))
                 return note.learned.isEmpty && note.asked.isEmpty ? nil : note
             } catch {
                 log.error("memory proposal refused: \(error.message, privacy: .public)")

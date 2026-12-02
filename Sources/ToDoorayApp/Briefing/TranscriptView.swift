@@ -128,6 +128,10 @@ private struct RowView: View {
             FullBubbleView(bubble: bubble, perform: perform)
         case .action(let bubble):
             ActionBubbleView(bubble: bubble)
+        case .question(let bubble):
+            QuestionBubbleView(bubble: bubble, perform: perform)
+        case .ruleSuggestion(let bubble):
+            RuleSuggestionBubbleView(bubble: bubble, perform: perform)
         case .newMarker:
             NoteDivider(text: BriefingCopy.newFromHere, emphasized: true)
         case .quietRun(let text), .workEnded(let text):

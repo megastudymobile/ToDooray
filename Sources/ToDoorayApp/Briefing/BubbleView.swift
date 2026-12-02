@@ -11,7 +11,7 @@ enum BubbleStyle {
 
 /// 브리핑이 보낸 버블. 받은 메시지처럼 왼쪽에 둔다. `tail`이 false면 왼쪽 위 모서리를 덜 둥글게
 /// 해서 전체 브리핑 하나의 버블들이 한 묶음으로 보이게 한다.
-private struct BriefingBubble<Content: View>: View {
+struct BriefingBubble<Content: View>: View {
     /// 오른쪽에 남기는 여백. 내가 보낸 버블로 보이지 않게 한다.
     var trailingRoom: CGFloat = 32
     var tail = true
@@ -34,7 +34,7 @@ private struct BriefingBubble<Content: View>: View {
 }
 
 /// 버블 위의 `브리핑 · 실시간 · 11:20`.
-private struct BubbleLabel: View {
+struct BubbleLabel: View {
     let text: String
 
     var body: some View {
@@ -42,7 +42,7 @@ private struct BubbleLabel: View {
     }
 }
 
-private struct BubbleTitle: View {
+struct BubbleTitle: View {
     let text: String
     var size: CGFloat = 13
 

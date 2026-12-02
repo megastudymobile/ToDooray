@@ -16,7 +16,7 @@ private let now = at("2026-12-02T15:31:00+09:00")
 private let legacyFixture = fixturesRoot.appending(path: "memory/legacy.json")
 
 private func store(_ root: URL, legacy: URL? = nil) -> MemoryStore {
-    MemoryStore(directory: root.appending(path: "briefings"), legacy: legacy, timeZone: seoul, clock: { now })
+    MemoryStore(directory: root.appending(path: "briefings"), legacy: legacy, timeZone: seoul)
 }
 
 @Suite struct MemoryStoreTests {
@@ -51,7 +51,7 @@ private func store(_ root: URL, legacy: URL? = nil) -> MemoryStore {
                 facts: [.init(kind: .person, name: "천예시", fields: [.team: "QA팀"], source: "task")],
                 asks: [.init(kind: .person, name: "천예시", missing: [.role])]
             )
-            let result = try await store.learn(proposal, myName: "홍길동")
+            let result = try await store.learn(proposal, myName: "홍길동", now: now)
             #expect(result.learned == [.person: 1])
             #expect(result.asked == ["사람 천예시 — 직책·역할 모름"])
             let memory = try await store.load()
@@ -69,7 +69,7 @@ private func store(_ root: URL, legacy: URL? = nil) -> MemoryStore {
             try Data(#"{"version":1,"people":"not a map"}"#.utf8).write(to: file)
             let store = store(root)
             await #expect(throws: MemoryError("메모리 파일의 모양이 다릅니다.")) { try await store.load() }
-            await #expect(throws: MemoryError.self) { try await store.learn(MemoryProposal(facts: [.init(kind: .term, name: "DO", fields: [.note: "Device Owner"], source: "chat")]), myName: nil) }
+            await #expect(throws: MemoryError.self) { try await store.learn(MemoryProposal(facts: [.init(kind: .term, name: "DO", fields: [.note: "Device Owner"], source: "chat")]), myName: nil, now: now) }
             #expect(try String(contentsOf: file, encoding: .utf8) == #"{"version":1,"people":"not a map"}"#)
 
             try Data("not json".utf8).write(to: file)

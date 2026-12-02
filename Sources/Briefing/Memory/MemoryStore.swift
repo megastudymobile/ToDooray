@@ -17,13 +17,12 @@ public actor MemoryStore {
     /// 기존 브리핑의 메모리 파일. 가져오지 않으면 nil.
     public let legacyURL: URL?
     private let timeZone: TimeZone
-    private let clock: @Sendable () -> Date
 
-    public init(directory: URL, legacy: URL? = nil, timeZone: TimeZone = .autoupdatingCurrent, clock: @escaping @Sendable () -> Date = { Date() }) {
+    /// `timeZone`이 항목에 적는 날짜를 정한다.
+    public init(directory: URL, legacy: URL? = nil, timeZone: TimeZone = .autoupdatingCurrent) {
         url = directory.appending(path: Self.fileName)
         legacyURL = legacy
         self.timeZone = timeZone
-        self.clock = clock
     }
 
     /// 지금 메모리. 파일이 없으면 기존 메모리를 가져오고, 그것도 없으면 빈 메모리.
@@ -44,9 +43,15 @@ public actor MemoryStore {
         return value
     }
 
-    /// 브리핑의 제안을 보탠다. 규칙에 맞지 않으면 아무것도 바꾸지 않고 이유를 던진다.
-    public func learn(_ proposal: MemoryProposal, myName: String?) throws(MemoryError) -> LearnResult {
-        let now = clock()
+    /// 사용자가 고친다. `change`는 오늘 날짜를 받아 직접 입력 항목에 적는다.
+    @discardableResult
+    public func edit<Value: Sendable>(now: Date = Date(), _ change: @Sendable (inout Memory, LocalDay) throws(MemoryError) -> Value) throws(MemoryError) -> Value {
+        let today = LocalDay(containing: now, in: timeZone)
+        return try update { memory throws(MemoryError) in try change(&memory, today) }
+    }
+
+    /// 브리핑의 제안을 `now`에 보탠다. 규칙에 맞지 않으면 아무것도 바꾸지 않고 이유를 던진다.
+    public func learn(_ proposal: MemoryProposal, myName: String?, now: Date) throws(MemoryError) -> LearnResult {
         let zone = timeZone
         return try update { memory throws(MemoryError) in
             let (learned, result) = try memory.learning(proposal, myName: myName, now: now, timeZone: zone)
@@ -59,9 +64,6 @@ public actor MemoryStore {
     public func replace(with memory: Memory) throws(MemoryError) {
         try write(try memory.validated())
     }
-
-    /// 오늘(이 저장소의 시간대).
-    public var today: LocalDay { LocalDay(containing: clock(), in: timeZone) }
 
     // MARK: - 파일
 
@@ -113,7 +115,7 @@ public actor MemoryStore {
               !Self.isSymbolicLink(legacyURL),
               let data = try? Data(contentsOf: legacyURL)
         else { return nil }
-        return try? LegacyMemory.parse(data, now: clock(), timeZone: timeZone)
+        return try? LegacyMemory.parse(data, now: Date(), timeZone: timeZone)
     }
 
     /// 링크를 따라가지 않고 본다. `URL.resourceValues`는 값을 기억해 두므로 쓰지 않는다.

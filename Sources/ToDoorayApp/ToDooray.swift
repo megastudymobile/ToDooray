@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
     private var briefingWindow: BriefingWindowController?
     private var onboardingWindow: OnboardingWindowController?
+    private var memoryWindow: MemoryWindowController?
     #if DEBUG
     private var console: DebugConsole?
     #endif
@@ -41,7 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         let briefingDirectory = Self.briefingDirectory()
         let briefingStore = BriefingStore(directory: briefingDirectory)
-        model.attachWatcher(runner: Runner(directory: Self.runnerDirectory()), store: briefingStore, directory: briefingDirectory)
+        let memoryStore = MemoryStore(directory: briefingDirectory, legacy: Self.legacyMemoryFile())
+        model.attachWatcher(runner: Runner(directory: Self.runnerDirectory()), store: briefingStore, directory: briefingDirectory, memory: memoryStore)
+        let memoryFeed = MemoryFeed(store: memoryStore) { [weak model] in model?.now ?? Date() }
+        let memoryWindow = MemoryWindowController(feed: memoryFeed)
         let accounts = RunnerAccounts()
         // 감시기는 메일 계정이 저장돼 있고 브리핑에 포함할 때만 메일을 읽는다. 메일 설정이 바뀔 때마다 바꾼다.
         rerunOnChange { [weak model, weak mail] in
@@ -50,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts, mail: mail) {
             (try? await notifier.requestAuthorization()) ?? false
         }
-        let briefingFeed = BriefingFeed(store: briefingStore, model: model)
+        let briefingFeed = BriefingFeed(store: briefingStore, memory: memoryFeed, model: model)
         let slack = SlackConnection(loadBriefings: { [weak model] in
             guard let model else { return [] }
             let today = LocalDay(containing: model.now, in: .current)
@@ -63,14 +67,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() },
             slack: slack,
-            mail: mail
+            mail: mail,
+            openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
         ))
         let briefingWindow = BriefingWindowController(
             feed: briefingFeed,
             openSettings: { [weak settingsWindow] in settingsWindow?.show() },
-            briefNow: { [weak model] in model?.briefFullNow() }
+            briefNow: { [weak model] in model?.briefFullNow() },
+            openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
         )
-        // 감시기가 저장한 브리핑이 열린 창에 바로 보이게 한다.
+        // 감시기가 저장한 브리핑과 보탠 메모리가 열린 창에 바로 보이게 한다.
         model.onBriefingStored = { [weak briefingFeed] in
             Task { await briefingFeed?.reload() }
         }
@@ -94,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.settingsWindow = settingsWindow
         self.briefingWindow = briefingWindow
         self.onboardingWindow = onboardingWindow
+        self.memoryWindow = memoryWindow
         self.statusItem = statusItem
         self.panel = panel
         model.start()
@@ -106,7 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 panel: panel,
                 settingsWindow: settingsWindow,
                 briefingWindow: briefingWindow,
-                onboardingWindow: onboardingWindow
+                onboardingWindow: onboardingWindow,
+                memoryWindow: memoryWindow
             )
             console.start()
             self.console = console
@@ -182,6 +190,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         return BriefingStore.standardDirectory
+    }
+
+    /// 처음 한 번 가져올 기존 브리핑의 메모리 파일(정한 것 2). Debug 실행에서 `TODOORAY_BRIEFINGS`를 쓰면
+    /// `DOORAY_BRIEFING_MEMORY`로 가리킨 파일만 가져와, 실제 기존 메모리를 읽지 않는다.
+    private static func legacyMemoryFile() -> URL? {
+        let environment = ProcessInfo.processInfo.environment
+        #if DEBUG
+        if environment["TODOORAY_BRIEFINGS"]?.isEmpty == false, environment["DOORAY_BRIEFING_MEMORY"]?.isEmpty != false {
+            return nil
+        }
+        #endif
+        return LegacyMemory.file(environment: environment, home: LegacyBriefing.homeFolder())
     }
 
     /// 실행기의 작업 폴더. Debug 실행에서 `TODOORAY_BRIEFINGS`를 쓰면 그 옆의 `runner` 폴더다.

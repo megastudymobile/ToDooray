@@ -44,6 +44,10 @@ enum TranscriptRow: Equatable, Identifiable {
     case full(FullBubble)
     /// 내가 누른 행동. 보낸 메시지처럼 오른쪽에 둔다.
     case action(ActionBubble)
+    /// 메모리 확인 요청. 오늘 화면에만 있고, 답하거나 "묻지 않기"를 누르면 사라진다.
+    case question(QuestionBubble)
+    /// "할 일 아님"을 누른 뒤 판단 규칙을 제안하는 버블. 그 행동 바로 뒤에 놓인다.
+    case ruleSuggestion(RuleSuggestionBubble)
     /// `여기부터 새 브리핑`
     case newMarker
     /// 새 항목을 찾지 못한 실시간 실행. 얇은 구분선으로 보여 준다.
@@ -62,6 +66,8 @@ enum TranscriptRow: Equatable, Identifiable {
         case .realtime: "realtime"
         case .full: "full"
         case .action: "action"
+        case .question: "question"
+        case .ruleSuggestion: "ruleSuggestion"
         case .newMarker: "newMarker"
         case .quietRun: "quietRun"
         case .workEnded: "workEnded"
@@ -81,6 +87,8 @@ enum TranscriptRow: Equatable, Identifiable {
         case .realtime(let bubble): Self.briefingRowID(bubble.id)
         case .full(let bubble): Self.briefingRowID(bubble.id)
         case .action(let bubble): "action-\(bubble.index)"
+        case .question(let bubble): "question-\(bubble.topic.kind.rawValue)-\(bubble.topic.name)"
+        case .ruleSuggestion: "ruleSuggestion"
         case .newMarker: "newMarker"
         case .quietRun(let text): "quiet-\(text)"
         case .workEnded: "workEnded"
@@ -356,12 +364,16 @@ enum TranscriptModel {
     /// - `record`: 보고 있는 날짜의 파일.
     /// - `carryover`: 기록이 있는 전날. 없으면 nil.
     /// - `webBase`: 업무 링크에 쓰는 Dooray 테넌트 주소. 설정 전에는 nil.
+    /// - `memory`: 확인 요청 버블을 만드는 메모리. 확인 요청은 오늘 화면에만 보인다.
+    /// - `suggestion`: "할 일 아님" 뒤의 판단 규칙 제안. 창에만 있는 상태다.
     static func make(
         record: DayRecord,
         carryover: Carryover?,
         options: TranscriptOptions = TranscriptOptions(),
         status: BriefingStatus = .off,
         webBase: URL?,
+        memory: Memory = Memory(),
+        suggestion: RuleSuggestion? = nil,
         now: Date,
         timeZone: TimeZone
     ) -> [TranscriptRow] {
@@ -404,6 +416,8 @@ enum TranscriptModel {
             carryover: carryover,
             options: options,
             status: status,
+            memory: record.day == today ? memory : Memory(),
+            suggestion: record.day == today ? suggestion : nil,
             now: now,
             timeZone: timeZone
         )
@@ -414,13 +428,16 @@ enum TranscriptModel {
         return rows
     }
 
-    /// 날짜 파일에 있는 줄을 시간 순서로 만든다: 브리핑, 내 행동, 새 브리핑 표시, 업무 시간 종료.
+    /// 날짜 파일에 있는 줄을 시간 순서로 만든다: 브리핑, 확인 요청, 내 행동과 판단 규칙 제안, 새 브리핑
+    /// 표시, 업무 시간 종료.
     private static func events(
         record: DayRecord,
         builder: CardBuilder,
         carryover: Carryover?,
         options: TranscriptOptions,
         status: BriefingStatus,
+        memory: Memory,
+        suggestion: RuleSuggestion?,
         now: Date,
         timeZone: TimeZone
     ) -> [TranscriptRow] {
@@ -455,8 +472,16 @@ enum TranscriptModel {
             reportedSoFar.formUnion(briefing.todos.flatMap(\.refs))
         }
 
+        // 확인 요청은 물은 시각에 둔다. 어제 이전에 물은 것은 오늘 맨 앞에 둔다.
+        let questionBase = briefings.count * 2
+        let dayStart = record.day.date(at: ClockTime(hour: 0, minute: 0)!, in: timeZone)
+        for (index, ask) in memory.asks.enumerated() {
+            let bubble = QuestionBubble.make(ask, memory: memory, shownDay: record.day, timeZone: timeZone)
+            timed.append((max(ask.at, dayStart), questionBase + index, .question(bubble)))
+        }
+
+        let base = questionBase + memory.asks.count
         if !openOnly {
-            let base = briefings.count * 2
             for (index, action) in record.actions.enumerated() {
                 let title = titles[action.ref] ?? action.ref.description
                 timed.append((action.at, base + index, .action(ActionBubble(
@@ -465,6 +490,10 @@ enum TranscriptModel {
                     time: BriefingFormat.time(action.at, in: timeZone)
                 ))))
             }
+        }
+        if let suggestion {
+            let bubble = RuleSuggestionBubble.make(suggestion, shownDay: record.day, timeZone: timeZone)
+            timed.append((suggestion.at, base + record.actions.count, .ruleSuggestion(bubble)))
         }
 
         if case .on(let settings) = status,
@@ -587,6 +616,12 @@ enum TranscriptModel {
             }
         }
         lines += coverage.partial.map(BriefingCopy.partial)
+        lines += coverage.excluded.map(MemoryCopy.excluded)
+        if let note = coverage.memory {
+            if let learned = MemoryCopy.learned(note.learned) { lines.append(learned) }
+            if !note.asked.isEmpty { lines.append(MemoryCopy.asked(note.asked, waiting: note.waiting)) }
+            if let reason = note.refused { lines.append(MemoryCopy.refused(reason)) }
+        }
         return lines
     }
 

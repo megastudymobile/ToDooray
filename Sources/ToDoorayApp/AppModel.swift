@@ -168,12 +168,13 @@ final class AppModel {
     }
 
     /// 브리핑 감시기를 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
-    /// 감시 커서를 그 안에 둔다.
-    func attachWatcher(runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL) {
+    /// 감시 커서를 그 안에 둔다. `memory`는 판단 맥락을 읽고 전체 브리핑의 제안을 보탠다.
+    func attachWatcher(runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL, memory: MemoryStore? = nil) {
         let watcher = Watcher(
             runner: runner,
             store: briefingStore,
             cursorFile: BriefingCursorFile(directory: directory),
+            memory: memory,
             clock: { [weak self] in self?.clock() ?? Date() }
         )
         watcher.onEvent = { [weak self] event in self?.receive(event) }

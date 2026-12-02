@@ -36,6 +36,8 @@ struct BriefingTabContext {
     let slack: SlackConnection
     /// 연결 탭의 메일 계정. 브리핑 탭의 실시간 감시 "메일"도 이것을 본다.
     let mail: MailConnection
+    /// "메모리 보기".
+    var openMemory: () -> Void = {}
 }
 
 @MainActor
@@ -113,7 +115,8 @@ struct SettingsView: View {
                     retention: briefing.retention,
                     selection: selection,
                     openOnboarding: briefing.openOnboarding,
-                    mail: briefing.mail
+                    mail: briefing.mail,
+                    openMemory: briefing.openMemory
                 )
                 .tabItem { Text("브리핑") }
                 .tag(SettingsTab.briefing)

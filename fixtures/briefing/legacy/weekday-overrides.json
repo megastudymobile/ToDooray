@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "slack_workspace": "example",
+  "work": {
+    "days": ["mon", "tue", "wed", "thu", "fri", "sat"],
+    "start": "10:00",
+    "end": "19:00",
+    "start_by_day": {"sat": "11:00", "sun": "12:00"},
+    "end_by_day": {"fri": "17:00", "sat": "14:00"}
+  },
+  "full": {"interval_hours": 3},
+  "realtime": {
+    "enabled": true,
+    "runner": "codex",
+    "sources": ["task", "mail"],
+    "cooldown_minutes": 15,
+    "task_poll_minutes": 30,
+    "notify": "count",
+    "model": {"codex": "gpt-5.5"},
+    "effort": {"claude": "", "codex": "high"}
+  }
+}

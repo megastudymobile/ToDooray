@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "slack_workspace": "",
+  "work": {
+    "days": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+    ],
+    "start": "09:30",
+    "end": "18:30",
+    "start_by_day": {},
+    "end_by_day": {
+      "fri": "18:00"
+    }
+  },
+  "full": {
+    "interval_hours": 2
+  },
+  "realtime": {
+    "enabled": false,
+    "runner": "claude",
+    "sources": [
+      "chat",
+      "task"
+    ],
+    "cooldown_minutes": 5,
+    "task_poll_minutes": 10,
+    "notify": "summary",
+    "model": {
+      "claude": "opus",
+      "codex": ""
+    },
+    "effort": {
+      "claude": "medium",
+      "codex": "medium"
+    }
+  }
+}

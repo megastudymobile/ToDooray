@@ -14,6 +14,8 @@ final class AppModel {
     private(set) var now: Date
     private(set) var settings: Settings
     private(set) var filter: TaskFilter
+    /// 브리핑 탭의 값. 바꾸는 곳은 `setBriefing`뿐이다.
+    private(set) var briefing: BriefingPreferences
     /// Keyed by project id. Filled only while the settings window shows a project's
     /// milestones, never by the poll.
     private(set) var milestoneLoads: [String: MilestoneLoad] = [:]
@@ -58,6 +60,7 @@ final class AppModel {
         now = clock()
         settings = store.load()
         filter = store.loadFilter()
+        briefing = store.loadBriefing()
     }
 
     func start() {
@@ -134,6 +137,11 @@ final class AppModel {
     func setFilter(_ filter: TaskFilter) {
         self.filter = filter
         store.saveFilter(filter)
+    }
+
+    func setBriefing(_ briefing: BriefingPreferences) {
+        self.briefing = briefing
+        store.saveBriefing(briefing)
     }
 
     var filterChoices: [ProjectChoice] {

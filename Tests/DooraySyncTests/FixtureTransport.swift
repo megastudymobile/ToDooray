@@ -217,7 +217,7 @@ actor FixtureTransport: HTTPTransport {
             (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") },
             uniquingKeysWith: { first, _ in first }
         )
-        guard let index = scenario.routes.firstIndex(where: { $0.path == components?.path && $0.query == query }) else {
+        guard let index = scenario.routes.firstIndex(where: { $0.path == components?.path && Self.matches($0.query, query) }) else {
             unmatched.append(request)
             return HTTPResponse(status: 599, headers: [:], body: Data())
         }
@@ -310,5 +310,13 @@ struct ScenarioHarness {
         Agenda.items(tasks, now: scenario.now, calendar: scenario.calendar).map {
             Scenario.ExpectedTask(id: $0.task.id, key: $0.task.key, urgency: $0.urgency.name, state: $0.task.state.rawValue)
         }
+    }
+}
+
+extension FixtureTransport {
+    /// 키가 모두 같아야 하고, 값이 `*`인 키는 어떤 값과도 맞는다. 규칙은 fixtures/README.md에 있다.
+    static func matches(_ expected: [String: String], _ actual: [String: String]) -> Bool {
+        expected.keys.sorted() == actual.keys.sorted()
+            && expected.allSatisfy { key, value in value == "*" || actual[key] == value }
     }
 }

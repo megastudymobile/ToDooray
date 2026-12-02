@@ -1,0 +1,60 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5000000000000000901",
+      "subject": "로그인 오류 재현 경로 정리",
+      "project": {
+        "id": "3000000000000000001",
+        "code": "FE"
+      },
+      "taskNumber": "FE/1301",
+      "closed": false,
+      "createdAt": "2026-12-02T01:05:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T01:05:00Z",
+      "number": 1301,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001",
+              "name": "김담당"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": {
+              "id": "4000000000000000011"
+            }
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": [],
+      "dueDate": null
+    }
+  ],
+  "totalCount": 1
+}

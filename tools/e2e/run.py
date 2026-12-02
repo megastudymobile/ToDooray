@@ -10,6 +10,11 @@ CHOICES also checks the settings list: every project including one with no task,
 that picks only that project, and the on-demand milestone load with its cache. A scenario in
 UPDATES also checks how the update check ends for the version the app is pinned at.
 
+A scenario in WATCH runs the realtime briefing instead: the console's `briefing tick` moves the
+frozen clock one minute at a time, so an hour of polling takes seconds. The AI is
+tools/fake-runner/fake-runner.sh. The scenario runs twice, once with briefings off (the trunk
+baseline: only the five-minute task sync) and once on, and the run prints the request counts.
+
 The app gets a fake token through TODOORAY_CONFIG, which keeps its settings in memory, so
 a run never reads or writes the Keychain or the saved addresses. The same file points the
 update check at the mock server's fake release, so a run never calls GitHub.
@@ -27,6 +32,7 @@ import threading
 import time
 import urllib.request
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +90,22 @@ UPDATES = {
     "rate-limited": {"version": "1.0.0", "releases": UNREACHABLE_RELEASES, "update": {"kind": "unknown"}},
 }
 DEFAULT_VERSION = "1.0.0"
+
+FAKE_RUNNER = ROOT / "tools" / "fake-runner" / "fake-runner.sh"
+WATCH = {
+    "watch-realtime": {
+        "start": "2026-12-02T10:00:00+09:00",
+        "ticks": 60,
+        "answer": ROOT / "fixtures" / "briefing" / "answers" / "watch-realtime.json",
+        "refs": ["chat:2000000000000000901:2100000000000000901", "task:5000000000000000901"],
+        "deliveredAt": "2026-12-02T10:10:00+09:00",
+        # 바뀐 방(1:1, 그룹), 이름을 처음 조회하는 보낸 사람(이동료, 박팀장), 프로젝트, 업무 확인 주기(분).
+        "changedRooms": 2,
+        "newSenders": 2,
+        "projects": 4,
+        "taskPollMinutes": 10,
+    },
+}
 
 
 class Failure(Exception):
@@ -311,6 +333,125 @@ def run(bundle: Path, directory: Path, spec: dict) -> str:
             server.stop()
 
 
+def request_kind(path):
+    """Groups a request path for the counts table."""
+    parts = path.strip("/").split("/")
+    if parts[:3] == ["messenger", "v1", "channels"]:
+        return "channels" if len(parts) == 3 else "channelLogs"
+    if parts[:3] == ["common", "v1", "members"]:
+        return "membersMe" if parts[3] == "me" else "memberName"
+    if parts[:3] == ["project", "v1", "projects"]:
+        if len(parts) == 3:
+            return "projects"
+        tail = parts[4:]
+        if tail == ["posts"]:
+            return "posts"
+        if tail[:1] == ["posts"] and tail[-1:] == ["logs"]:
+            return "comments"
+        if tail[:1] == ["posts"]:
+            return "postDetail"
+        return tail[0] if tail else "project"
+    return path
+
+
+def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefing_on: bool) -> dict:
+    """Runs the hour of ticks once and returns what happened."""
+    server = MockServer(directory)
+    app = None
+    with tempfile.TemporaryDirectory() as work:
+        work = Path(work)
+        config = work / "config.json"
+        briefing = {"enabled": briefing_on, "onboarded": briefing_on,
+                    "settings": {"realtime": {"enabled": briefing_on, "runner": "claude"}, "slack": {"enabled": False}}}
+        config.write_text(json.dumps({
+            "apiBase": f"http://127.0.0.1:{server.port}",
+            "webBase": "https://example.dooray.com",
+            "token": spec["token"],
+            "briefing": briefing,
+        }))
+        runner_log = work / "runner-log"
+        runner_log.mkdir()
+        env = dict(os.environ, TODOORAY_CONSOLE="1", TODOORAY_CONFIG=str(config), TODOORAY_NOW=case["start"],
+                   TZ=spec["timeZone"], TODOORAY_VERSION=DEFAULT_VERSION, TODOORAY_BRIEFINGS=str(work / "briefings"),
+                   TODOORAY_CLAUDE=str(FAKE_RUNNER), FAKE_RUNNER_MODE="success",
+                   FAKE_RUNNER_ANSWER=str(case["answer"]), FAKE_RUNNER_LOG=str(runner_log))
+        env.pop("TODOORAY_RELEASES_URL", None)
+        try:
+            with open(work / "stderr.log", "w+") as stderr:
+                app = App(bundle, env, stderr)
+                state = app.wait_for("the first sync to settle",
+                                     lambda event: event["type"] == "state" and event["kind"] in SETTLED, timeout=30)
+                expect(state["kind"] == "loaded", f"kind is {state['kind']}, expected loaded")
+                start = datetime.fromisoformat(case["start"])
+                ticks = []
+                for minute in range(case["ticks"]):
+                    at = (start + timedelta(minutes=minute)).isoformat()
+                    began = time.monotonic()
+                    ticks.append(app.ask(f"briefing tick {at}", "tick", timeout=30))
+                    ticks[-1]["elapsed"] = time.monotonic() - began
+                watch = app.ask("briefing watch", "watch")
+                requests = server.get("/__mock/requests")
+                expect(server.get("/__mock/unmatched") == [], "the app sent a request no route matches")
+                expect(app.quit() == 0, "the app did not exit cleanly")
+                stderr.seek(0)
+                output = "".join(app.lines) + stderr.read()
+                expect(spec["token"] not in output, "the token appears in the app's output")
+            events = [json.loads(line) for line in app.lines]
+            briefings = []
+            for day_file in sorted((work / "briefings").glob("????-??-??.json")):
+                briefings += json.loads(day_file.read_text())["briefings"]
+            args = (runner_log / "args").read_text() if (runner_log / "args").exists() else ""
+            return {
+                "requests": requests,
+                "events": [event for event in events if event["type"] == "watchEvent"],
+                "briefings": briefings,
+                "runnerCalls": sum(1 for line in args.splitlines() if line == "--"),
+                "watch": watch,
+                "slowestTick": max(tick["elapsed"] for tick in ticks),
+            }
+        finally:
+            if app:
+                app.kill()
+            server.stop()
+
+
+def run_watch(bundle: Path, directory: Path, spec: dict) -> str:
+    case = WATCH[directory.name]
+    off = run_watch_once(bundle, directory, spec, case, briefing_on=False)
+    expect(off["events"] == [], f"the watcher acted while briefings were off: {off['events']}")
+    expect(off["briefings"] == [], "a briefing was stored while briefings were off")
+    on = run_watch_once(bundle, directory, spec, case, briefing_on=True)
+
+    delivered = [event for event in on["events"] if event["event"] == "delivered"]
+    started = [event for event in on["events"] if event["event"] == "runStarted"]
+    expect(len(started) == 1 and len(delivered) == 1,
+           f"{len(started)} runs and {len(delivered)} deliveries, expected one each: {on['events']}")
+    expect(sorted(delivered[0]["refs"]) == sorted(case["refs"]), f"delivered refs are {delivered[0]['refs']}")
+    delivered_at = datetime.fromisoformat(delivered[0]["at"].replace("Z", "+00:00"))
+    expect(delivered_at == datetime.fromisoformat(case["deliveredAt"]),
+           f"delivered at {delivered[0]['at']}, expected {case['deliveredAt']}")
+    expect(on["runnerCalls"] == 1, f"the fake runner ran {on['runnerCalls']} times")
+    expect(len(on["briefings"]) == 1, f"{len(on['briefings'])} briefings stored, expected one")
+    stored = sorted(ref for todo in on["briefings"][0]["todos"] for ref in todo["refs"])
+    expect(stored == sorted(case["refs"]), f"the stored briefing names {stored}")
+    expect(on["watch"]["phase"] == "idle" and on["watch"]["pending"] == 0, f"the watcher ended as {on['watch']}")
+    failed = [event for event in on["events"] if event["event"] == "failed"]
+    expect(failed == [], f"the watcher reported failures: {failed}")
+
+    off_counts = Counter(request_kind(request["path"]) for request in off["requests"])
+    on_counts = Counter(request_kind(request["path"]) for request in on["requests"])
+    extra = len(on["requests"]) - len(off["requests"])
+    task_polls = (case["ticks"] - 1) // case["taskPollMinutes"]
+    # 업무 수집 1회: 프로젝트 목록 1 + 프로젝트마다 바뀐 업무 1페이지, 그리고 관련 업무마다 댓글·본문 2.
+    task_budget = (task_polls + 1) * (1 + case["projects"]) + 2
+    budget = case["ticks"] + case["changedRooms"] * 2 + case["newSenders"] + task_budget
+    expect(extra <= budget, f"{extra} requests over the baseline, budget {budget}")
+    table = {kind: f"{off_counts.get(kind, 0)}→{on_counts.get(kind, 0)}" for kind in sorted(set(off_counts) | set(on_counts))}
+    print(f"      requests by kind (off→on): {json.dumps(table, ensure_ascii=False)}", flush=True)
+    return (f"one briefing at {case['deliveredAt'][11:16]} with {len(stored)} refs; requests {len(off['requests'])} off, "
+            f"{len(on['requests'])} on (+{extra}, budget +{budget}); slowest tick {on['slowestTick']:.2f}s")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True, type=Path)
@@ -328,7 +469,8 @@ def main() -> int:
             continue
         ran += 1
         try:
-            print(f"ok    {directory.name}: {run(args.app, directory, spec)}", flush=True)
+            summary = run_watch(args.app, directory, spec) if directory.name in WATCH else run(args.app, directory, spec)
+            print(f"ok    {directory.name}: {summary}", flush=True)
         except (Failure, subprocess.TimeoutExpired) as failure:
             failed += 1
             print(f"FAIL  {directory.name}: {failure}", flush=True)

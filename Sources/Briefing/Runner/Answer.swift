@@ -38,16 +38,25 @@ struct Answer: Decodable, Hashable {
         let reason: String?
     }
 
+    struct ExcludedItem: Decodable, Hashable {
+        let rule: Int
+        let summary: String
+    }
+
     struct CoverageItem: Decodable, Hashable {
         let slack: SlackStatus
         /// AI가 일부만 읽은 범위.
         let notes: [String]
+        /// 판단 규칙으로 뺀 건. 메모리 전의 답에는 없다.
+        let excluded: [ExcludedItem]?
     }
 
     let todos: [TodoItem]
     let handled: [HandledItem]
     let digests: [DigestItem]
     let coverage: CoverageItem
+    /// 전체 브리핑이 메모리에 보태자고 낸 것. 없거나 null이면 nil이다.
+    let memory: MemoryAnswer?
 
     /// 답을 디코딩한다. 오류에는 JSON이 깨진 위치만 담고 값은 담지 않으므로 화면과 로그에 써도 된다.
     static func decode(_ data: Data) -> Result<Answer, RunFailure> {
@@ -75,6 +84,80 @@ struct Answer: Decodable, Hashable {
     }
 }
 
+/// 답의 `memory`. 모양이 틀려도 브리핑 전체를 버리지 않도록 따로 읽는다.
+enum MemoryAnswer: Decodable, Hashable {
+    case proposal(MemoryProposal)
+    /// 스키마에 맞지 않았다. 아무것도 보태지 않는다.
+    case unreadable
+
+    /// 스키마의 `memory`: 사람·프로젝트·용어는 이름이 든 배열이고, 값이 없는 칸은 null이다.
+    private struct Wire: Decodable {
+        struct Person: Decodable {
+            let name: String
+            let team: String?
+            let role: String?
+            let source: String
+        }
+
+        struct Project: Decodable {
+            let name: String
+            let status: String
+            let source: String
+        }
+
+        struct Term: Decodable {
+            let name: String
+            let note: String
+            let source: String
+        }
+
+        struct Ask: Decodable {
+            let kind: MemoryKind
+            let name: String
+            let missing: [String]
+        }
+
+        let people: [Person]
+        let projects: [Project]
+        let terms: [Term]
+        let asks: [Ask]
+    }
+
+    private struct UnknownField: Error {}
+
+    init(from decoder: any Decoder) throws {
+        do {
+            let wire = try Wire(from: decoder)
+            var facts: [MemoryProposal.Fact] = []
+            for person in wire.people {
+                var fields: [MemoryField: String] = [:]
+                fields[.team] = person.team
+                fields[.role] = person.role
+                facts.append(.init(kind: .person, name: person.name, fields: fields, source: person.source))
+            }
+            facts += wire.projects.map { .init(kind: .project, name: $0.name, fields: [.status: $0.status], source: $0.source) }
+            facts += wire.terms.map { .init(kind: .term, name: $0.name, fields: [.note: $0.note], source: $0.source) }
+            let asks = try wire.asks.map { ask in
+                MemoryProposal.Ask(kind: ask.kind, name: ask.name, missing: try ask.missing.map { name in
+                    guard let field = MemoryField(patchName: name) else { throw UnknownField() }
+                    return field
+                })
+            }
+            self = .proposal(MemoryProposal(facts: facts, asks: asks))
+        } catch {
+            self = .unreadable
+        }
+    }
+
+    /// 실행 결과에 담는 값.
+    var suggestion: MemorySuggestion {
+        switch self {
+        case .proposal(let proposal): .proposal(proposal)
+        case .unreadable: .unreadable
+        }
+    }
+}
+
 /// 답으로 만든 브리핑과 받아들이지 않은 참조.
 struct CheckedAnswer: Hashable {
     let briefing: Briefing
@@ -83,6 +166,8 @@ struct CheckedAnswer: Hashable {
     let droppedRefs: [String]
     /// 형식이 틀렸거나 `due` 없이 온 `dueAt` 값. 나온 순서대로. 그 할 일은 기한 시각 없이 남는다.
     let droppedDueAts: [String]
+    /// 메모리에 보태자는 제안. 전체 브리핑에만 있다. 실시간 브리핑은 메모리를 읽기만 한다.
+    let memory: MemorySuggestion?
 }
 
 extension Answer {
@@ -146,7 +231,8 @@ extension Answer {
             todos: todos, handled: handled, digests: digests,
             coverage: checkedCoverage(for: input)
         )
-        return CheckedAnswer(briefing: briefing, droppedRefs: dropped, droppedDueAts: droppedDueAts)
+        let memory = input.kind == .full ? self.memory?.suggestion : nil
+        return CheckedAnswer(briefing: briefing, droppedRefs: dropped, droppedDueAts: droppedDueAts, memory: memory)
     }
 
     /// 답의 `dueAt`을 기한 지남이 시작되는 시각으로 바꾼다. `YYYY-MM-DD`는 그다음 날 0시,
@@ -197,7 +283,13 @@ extension Answer {
             }
         }
         partial += coverage.notes
-        return Coverage(checked: checked, unavailable: unavailable, partial: partial)
+        // 판단 규칙으로 뺀 건은 전체 브리핑만 알린다. 없는 번호를 가리키면 버린다.
+        let rules = 1...max(input.context.rules.count, 1)
+        let excluded: [RuleExclusion] = input.kind == .realtime || input.context.rules.isEmpty ? [] : (coverage.excluded ?? []).compactMap { item in
+            let summary = item.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            return rules.contains(item.rule) && !summary.isEmpty ? RuleExclusion(rule: item.rule, summary: summary) : nil
+        }
+        return Coverage(checked: checked, unavailable: unavailable, partial: partial, excluded: excluded)
     }
 
     /// 업무 수집 문제를 브리핑의 확인 범위에 보일 한국어 문장으로 바꾼다.

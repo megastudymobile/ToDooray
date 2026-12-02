@@ -1,0 +1,63 @@
+{
+ "version": 1,
+ "me": {
+  "name": "홍길동",
+  "team": "예시개발팀",
+  "role": "iOS 개발"
+ },
+ "rules": [
+  {
+   "text": "필요한 사람만 신청하면 되는 공지는 할 일에서 뺀다",
+   "at": "2026-12-02"
+  }
+ ],
+ "people": {
+  "김예시": {
+   "team": "예시개발팀",
+   "role": "팀장",
+   "by": "user",
+   "at": "2026-12-02"
+  },
+  "박예시": {
+   "team": "예시 운영팀",
+   "role": "팀장",
+   "source": "메일",
+   "by": "auto",
+   "at": "2026-12-02"
+  }
+ },
+ "projects": {
+  "예시-앱-개편": {
+   "status": "진행",
+   "my_role": "iOS 담당",
+   "by": "user",
+   "at": "2026-12-02"
+  }
+ },
+ "terms": {
+  "DO": {
+   "note": "Device Owner",
+   "source": "메신저",
+   "by": "auto",
+   "at": "2026-12-02"
+  }
+ },
+ "asks": [
+  {
+   "kind": "person",
+   "name": "천예시",
+   "missing": [
+    "team",
+    "role"
+   ],
+   "seen": {},
+   "at": "2026-12-02"
+  }
+ ],
+ "muted": [
+  {
+   "kind": "term",
+   "name": "DA"
+  }
+ ]
+}

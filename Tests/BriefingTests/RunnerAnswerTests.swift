@@ -202,7 +202,7 @@ import Testing
         #expect(full.contains("# 공통 규칙"))
         #expect(full.contains("# 오늘 전체 브리핑"))
         let schema = try JSONSerialization.jsonObject(with: Data(contentsOf: #require(Prompt.schemaFile))) as? [String: Any]
-        #expect((schema?["required"] as? [String]) == ["todos", "handled", "digests", "coverage"])
+        #expect((schema?["required"] as? [String]) == ["todos", "handled", "digests", "coverage", "memory"])
         let todo = ((schema?["properties"] as? [String: Any])?["todos"] as? [String: Any])?["items"] as? [String: Any]
         #expect((todo?["required"] as? [String])?.contains("dueAt") == true)
     }

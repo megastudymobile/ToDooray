@@ -20,13 +20,20 @@ final class BriefingFeed {
     /// 창이 스크롤해 보여 줄 브리핑. 알림을 눌러 열 때만 있고, 다른 날짜로 가면 지운다.
     private(set) var focus: BriefingFocus?
     @ObservationIgnored private var focusSerial = 0
+    /// "할 일 아님"을 누른 뒤의 판단 규칙 제안. 창에만 있고, "이번만"을 누르거나 그 행동을 되돌리면 사라진다.
+    private(set) var suggestion: RuleSuggestion?
+    /// 확인 요청 버블에서 저장하지 못한 이유.
+    private(set) var questionErrors: [MemoryTopic: String] = [:]
 
     @ObservationIgnored let store: BriefingStore
+    /// 확인 요청 버블과 판단 규칙 저장이 쓰는 메모리. 메모리 창과 같은 것이다.
+    @ObservationIgnored let memory: MemoryFeed
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private let timeZone: TimeZone
 
-    init(store: BriefingStore, model: AppModel, timeZone: TimeZone = .current) {
+    init(store: BriefingStore, memory: MemoryFeed, model: AppModel, timeZone: TimeZone = .current) {
         self.store = store
+        self.memory = memory
         self.model = model
         self.timeZone = timeZone
         let today = LocalDay(containing: model.now, in: timeZone)
@@ -43,15 +50,23 @@ final class BriefingFeed {
                 .empty(EmptyState(kind: .loadFailed, title: BriefingCopy.loadFailedTitle, message: loadError)),
             ]
         }
-        return TranscriptModel.make(
+        let rows = TranscriptModel.make(
             record: record,
             carryover: carryover,
             options: options,
             status: status,
             webBase: model.settings.webBase,
+            memory: memory.memory,
+            suggestion: suggestion,
             now: model.now,
             timeZone: timeZone
         )
+        guard !questionErrors.isEmpty else { return rows }
+        return rows.map { row in
+            guard case .question(var bubble) = row else { return row }
+            bubble.error = questionErrors[bubble.topic]
+            return .question(bubble)
+        }
     }
 
     var dateBar: DateBar {
@@ -101,12 +116,75 @@ final class BriefingFeed {
 
     func reload() async {
         await show(shownDay)
+        await memory.reload()
     }
 
-    /// 현재 시각으로 행동을 덧붙이고, 보고 있는 날짜를 다시 읽는다.
+    /// 현재 시각으로 행동을 덧붙이고, 보고 있는 날짜를 다시 읽는다. "할 일 아님"이면 그 카드로 판단 규칙
+    /// 문장을 만들어 제안한다. 되돌리면 제안을 거둔다.
     func act(_ kind: UserAction.Kind) async throws(BriefingStoreError) {
-        try await store.append(UserAction(kind, at: model.now))
+        let now = model.now
+        try await store.append(UserAction(kind, at: now))
+        switch kind {
+        case .notTodo(let ref):
+            suggestion = RuleSuggestion(ref: ref, title: title(of: ref) ?? ref.description, at: now)
+            // 제안은 대화 맨 아래에 생기므로, 누른 카드가 위에 있어도 보이게 그 버블로 스크롤한다.
+            focusSerial += 1
+            focus = BriefingFocus(rowID: "ruleSuggestion", serial: focusSerial)
+        case .undo(let ref) where suggestion?.ref == ref && suggestion?.savedNumber == nil:
+            suggestion = nil
+        case .done, .undo:
+            break
+        }
         await reload()
+    }
+
+    /// 확인 요청 버블의 "저장". 답은 직접 입력으로 남고, 다 채워지면 버블이 사라진다.
+    func answer(_ topic: MemoryTopic, _ values: [MemoryField: String]) async {
+        do throws(MemoryError) {
+            try await memory.answer(topic, values)
+            questionErrors[topic] = nil
+        } catch {
+            questionErrors[topic] = error.message
+        }
+    }
+
+    /// 확인 요청 버블의 "묻지 않기".
+    func mute(_ topic: MemoryTopic) async {
+        do throws(MemoryError) {
+            try await memory.mute(topic)
+            questionErrors[topic] = nil
+        } catch {
+            questionErrors[topic] = error.message
+        }
+    }
+
+    /// 판단 규칙 제안의 문장을 고친다.
+    func editSuggestion(_ text: String) {
+        suggestion?.text = text
+        suggestion?.error = nil
+    }
+
+    /// 제안한 문장을 직접 입력한 판단 규칙으로 저장한다.
+    func saveSuggestion() async {
+        guard let text = suggestion?.text else { return }
+        do throws(MemoryError) {
+            let number = try await memory.addRule(text)
+            suggestion?.savedNumber = number
+            suggestion?.error = nil
+        } catch {
+            suggestion?.error = error.message
+        }
+    }
+
+    /// "이번만": 저장하지 않고 제안을 거둔다.
+    func dismissSuggestion() {
+        suggestion = nil
+    }
+
+    /// 그 참조를 가진 가장 최근 할 일의 제목.
+    private func title(of ref: ItemRef) -> String? {
+        let todos = (carryover?.openTodos ?? []) + record.briefings.sorted { $0.createdAt < $1.createdAt }.flatMap(\.todos)
+        return todos.last { $0.refs.contains(ref) }?.title
     }
 
     /// 이전 전체 브리핑을 접거나 펼친다.

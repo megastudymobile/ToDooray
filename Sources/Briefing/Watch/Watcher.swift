@@ -245,6 +245,8 @@ public final class Watcher {
 
     private let runner: any BriefingRunning
     private let store: BriefingStore
+    /// 판단 맥락을 읽고, 전체 브리핑의 제안을 보태는 메모리. 없으면 빈 맥락으로 실행하고 보태지 않는다.
+    private let memory: MemoryStore?
     private let cursorFile: BriefingCursorFile
     private let timeZone: TimeZone
     private let clock: () -> Date
@@ -264,9 +266,13 @@ public final class Watcher {
         case full(slot: Date?, read: BriefingCursor, triggered: Set<ItemRef>, mailUnavailable: String?)
     }
 
-    public init(runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, timeZone: TimeZone = .current, clock: @escaping () -> Date) {
+    public init(
+        runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, memory: MemoryStore? = nil,
+        timeZone: TimeZone = .current, clock: @escaping () -> Date
+    ) {
         self.runner = runner
         self.store = store
+        self.memory = memory
         self.cursorFile = cursorFile
         self.timeZone = timeZone
         self.clock = clock
@@ -539,6 +545,7 @@ public final class Watcher {
             nil
         }
 
+        let context = await workContext(settings)
         let refs = machine.start(now: now)
         let batch = buffer
         buffer = WatchBuffer()
@@ -547,7 +554,7 @@ public final class Watcher {
             kind: .realtime,
             now: now,
             timeZone: timeZone,
-            context: workContext(settings),
+            context: context,
             messenger: batch.messengerScan(),
             tasks: batch.taskScan(),
             slack: slack,
@@ -611,6 +618,7 @@ public final class Watcher {
             }
         }
 
+        let context = await workContext(settings)
         let covered = machine.start(now: now, kind: .full)
         let batch = buffer
         buffer = WatchBuffer()
@@ -619,7 +627,7 @@ public final class Watcher {
             kind: .full,
             now: now,
             timeZone: timeZone,
-            context: workContext(settings),
+            context: context,
             messenger: messenger,
             tasks: tasks,
             slack: slack,
@@ -633,9 +641,36 @@ public final class Watcher {
 
     private static let midnight = ClockTime(hour: 0, minute: 0)!
 
-    private func workContext(_ settings: BriefingSettings) -> WorkContext {
-        let name = myName ?? ""
-        return WorkContext(me: name.isEmpty ? nil : WorkContext.Person(name: name), slackWorkspace: settings.slack.workspace)
+    /// 메모리로 만든 판단 맥락. 메모리를 읽지 못하면 내 이름만 넣고 실행한다.
+    private func workContext(_ settings: BriefingSettings) async -> WorkContext {
+        var loaded = Memory()
+        if let memory {
+            do throws(MemoryError) {
+                loaded = try await memory.load()
+            } catch {
+                log.error("cannot read the briefing memory: \(error.message, privacy: .public)")
+            }
+        }
+        return WorkContext(memory: loaded, myName: myName ?? "", slackWorkspace: settings.slack.workspace)
+    }
+
+    /// 전체 브리핑의 메모리 제안을 규칙대로 보태고, 확인 범위에 적을 결과를 돌려준다. 보탠 것도 물은
+    /// 것도 없으면 nil이다. 보태지 못해도 브리핑은 그대로 낸다.
+    private func learn(_ suggestion: MemorySuggestion?) async -> MemoryNote? {
+        guard let memory, let suggestion else { return nil }
+        switch suggestion {
+        case .unreadable:
+            return MemoryNote(refused: "제안의 모양이 다릅니다.")
+        case .proposal(let proposal):
+            guard !proposal.isEmpty else { return nil }
+            do throws(MemoryError) {
+                let note = MemoryNote(try await memory.learn(proposal, myName: myName, now: clock()))
+                return note.learned.isEmpty && note.asked.isEmpty ? nil : note
+            } catch {
+                log.error("memory proposal refused: \(error.message, privacy: .public)")
+                return MemoryNote(refused: error.message)
+            }
+        }
     }
 
     /// 실행기를 백그라운드에서 돌리고, 끝나면 `finish`로 결과를 처리한다.
@@ -665,6 +700,10 @@ public final class Watcher {
             var briefing = report.briefing.recorded(at: now)
             if case .full(_, _, _, let reason?) = job {
                 briefing = briefing.marking(.mail, unavailable: reason)
+            }
+            // 메모리는 전체 브리핑만 보탠다. 실시간 브리핑의 답에는 제안이 없다(`RunReport.memory`).
+            if case .full = job, let note = await learn(report.memory) {
+                briefing = briefing.with(coverage: briefing.coverage.with(memory: note))
             }
             do throws(BriefingStoreError) {
                 try await store.append(briefing)
@@ -773,8 +812,16 @@ extension Briefing {
     func marking(_ source: Source, unavailable reason: String) -> Briefing {
         var unavailable = coverage.unavailable
         unavailable[source] = reason
-        let marked = Coverage(checked: coverage.checked, unavailable: unavailable, partial: coverage.partial)
-        return Briefing(id: id, kind: kind, createdAt: createdAt, runner: runner, todos: todos, handled: handled, digests: digests, coverage: marked)
+        let marked = Coverage(
+            checked: coverage.checked, unavailable: unavailable, partial: coverage.partial,
+            excluded: coverage.excluded, memory: coverage.memory
+        )
+        return with(coverage: marked)
+    }
+
+    /// 같은 브리핑의 확인 범위를 바꾼 것.
+    func with(coverage: Coverage) -> Briefing {
+        Briefing(id: id, kind: kind, createdAt: createdAt, runner: runner, todos: todos, handled: handled, digests: digests, coverage: coverage)
     }
 }
 

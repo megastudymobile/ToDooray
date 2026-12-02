@@ -136,18 +136,92 @@ public struct Digest: Codable, Hashable, Sendable {
 }
 
 /// 실행이 무엇을 봤는지. 짧은 브리핑을 완전한 브리핑으로 착각하지 않게 한다.
-public struct Coverage: Codable, Hashable, Sendable {
+public struct Coverage: Hashable, Sendable {
     /// 출처별로 읽은 항목 수.
     public let checked: [Source: Int]
     /// 전혀 읽지 못한 출처와 보여 줄 이유.
     public let unavailable: [Source: String]
     /// 페이지 한도에서 잘린 방처럼 일부만 읽은 범위.
     public let partial: [String]
+    /// 판단 규칙이 없었다면 할 일이었을 건을 규칙으로 뺀 것. 전체 브리핑에만 있다. 숨기지 않고 알린다.
+    public let excluded: [RuleExclusion]
+    /// 이 브리핑이 메모리에 보탠 것. 전체 브리핑이 제안했을 때만 있다.
+    public let memory: MemoryNote?
 
-    public init(checked: [Source: Int] = [:], unavailable: [Source: String] = [:], partial: [String] = []) {
+    public init(
+        checked: [Source: Int] = [:], unavailable: [Source: String] = [:], partial: [String] = [],
+        excluded: [RuleExclusion] = [], memory: MemoryNote? = nil
+    ) {
         self.checked = checked
         self.unavailable = unavailable
         self.partial = partial
+        self.excluded = excluded
+        self.memory = memory
+    }
+
+    /// 같은 확인 범위에 메모리에 보탠 것을 적은 것.
+    public func with(memory note: MemoryNote?) -> Coverage {
+        Coverage(checked: checked, unavailable: unavailable, partial: partial, excluded: excluded, memory: note)
+    }
+}
+
+extension Coverage: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case checked, unavailable, partial, excluded, memory
+    }
+
+    /// 메모리 전의 기록(`excluded`, `memory`가 없는 파일)도 읽는다.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        checked = try container.decode([Source: Int].self, forKey: .checked)
+        unavailable = try container.decode([Source: String].self, forKey: .unavailable)
+        partial = try container.decode([String].self, forKey: .partial)
+        excluded = try container.decodeIfPresent([RuleExclusion].self, forKey: .excluded) ?? []
+        memory = try container.decodeIfPresent(MemoryNote.self, forKey: .memory)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(checked, forKey: .checked)
+        try container.encode(unavailable, forKey: .unavailable)
+        try container.encode(partial, forKey: .partial)
+        if !excluded.isEmpty { try container.encode(excluded, forKey: .excluded) }
+        try container.encodeIfPresent(memory, forKey: .memory)
+    }
+}
+
+/// 판단 규칙으로 뺀 건 하나. `판단 규칙 2로 제외: 사내 설문 참여 안내`로 보인다.
+public struct RuleExclusion: Codable, Hashable, Sendable {
+    /// 1부터 센 판단 규칙 번호.
+    public let rule: Int
+    public let summary: String
+
+    public init(rule: Int, summary: String) {
+        self.rule = rule
+        self.summary = summary
+    }
+}
+
+/// 전체 브리핑이 메모리에 보탠 결과. 확인 범위에 `메모리에 보탬: 사람 1 · 용어 1`처럼 보인다.
+public struct MemoryNote: Codable, Hashable, Sendable {
+    /// 종류별로 새로 적거나 보탠 항목 수.
+    public let learned: [MemoryKind: Int]
+    /// 이번에 새로 물은 확인 요청의 문장.
+    public let asked: [String]
+    /// 지금 쌓여 있는 확인 요청 수.
+    public let waiting: Int
+    /// 규칙에 맞지 않아 아무것도 보태지 않았으면 그 이유.
+    public let refused: String?
+
+    public init(learned: [MemoryKind: Int] = [:], asked: [String] = [], waiting: Int = 0, refused: String? = nil) {
+        self.learned = learned
+        self.asked = asked
+        self.waiting = waiting
+        self.refused = refused
+    }
+
+    public init(_ result: LearnResult) {
+        self.init(learned: result.learned, asked: result.asked, waiting: result.waiting)
     }
 }
 

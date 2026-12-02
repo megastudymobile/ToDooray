@@ -12,6 +12,17 @@ enum TranscriptAction: Equatable {
     case openSettings
     /// "지금 브리핑": 오늘 전체 브리핑을 지금 실행한다.
     case briefNow
+    /// 확인 요청 버블의 "저장". 적은 값을 직접 입력으로 저장한다.
+    case answerAsk(MemoryTopic, [MemoryField: String])
+    /// 확인 요청 버블의 "묻지 않기".
+    case muteAsk(MemoryTopic)
+    /// 판단 규칙 제안의 문장을 고쳤다.
+    case editRule(String)
+    /// 판단 규칙 제안의 "규칙으로 저장".
+    case saveRule
+    /// 판단 규칙 제안의 "이번만".
+    case dismissRule
+    case openMemory
 }
 
 /// 브리핑 창. `TranscriptView`를 담은 크기 조절 가능한 AppKit 창이며, 설정 창과 같은 방식으로 연다.
@@ -20,15 +31,17 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
     let feed: BriefingFeed
     private let openSettings: () -> Void
     private let briefNow: () -> Void
+    private let openMemory: () -> Void
     private var window: NSWindow?
 
     static let defaultSize = NSSize(width: 460, height: 720)
     static let minimumSize = NSSize(width: 380, height: 420)
 
-    init(feed: BriefingFeed, openSettings: @escaping () -> Void, briefNow: @escaping () -> Void = {}) {
+    init(feed: BriefingFeed, openSettings: @escaping () -> Void, briefNow: @escaping () -> Void = {}, openMemory: @escaping () -> Void = {}) {
         self.feed = feed
         self.openSettings = openSettings
         self.briefNow = briefNow
+        self.openMemory = openMemory
     }
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
@@ -37,6 +50,7 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
     /// 창을 열면 메뉴바의 "새 요청" 표시가 사라진다.
     func show(day: LocalDay? = nil, focus: UUID? = nil) async {
         await feed.show(day ?? feed.today, focus: focus)
+        await feed.memory.reload()
         let window = self.window ?? makeWindow()
         self.window = window
         // 액세서리 앱의 창은 앱이 활성화된 뒤에야 앞으로 나온다.
@@ -62,6 +76,18 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
             openSettings()
         case .briefNow:
             briefNow()
+        case .answerAsk(let topic, let values):
+            Task { await feed.answer(topic, values) }
+        case .muteAsk(let topic):
+            Task { await feed.mute(topic) }
+        case .editRule(let text):
+            feed.editSuggestion(text)
+        case .saveRule:
+            Task { await feed.saveSuggestion() }
+        case .dismissRule:
+            feed.dismissSuggestion()
+        case .openMemory:
+            openMemory()
         }
     }
 

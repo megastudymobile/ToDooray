@@ -77,6 +77,7 @@ struct BriefingSettingsForm: View {
     let openOnboarding: () -> Void
     /// 메일 계정이 저장돼 있어야 실시간 감시의 "메일"을 켤 수 있다.
     let mail: MailConnection
+    var openMemory: () -> Void = {}
 
     private static let claudeModels = ["opus", "sonnet", "haiku", ""]
     private static let cooldownChoices = [3, 5, 10, 15, 30]
@@ -330,6 +331,11 @@ struct BriefingSettingsForm: View {
                 set: { new in Task { await retention.request(new) } }
             )) {
                 ForEach(Retention.allCases, id: \.self) { Text(BriefingText.retentionChoice($0)).tag($0) }
+            }
+            HStack {
+                Text("브리핑 메모리")
+                Spacer()
+                Button(MemoryCopy.open, action: openMemory)
             }
         } header: {
             Text("기록")

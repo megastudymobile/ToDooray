@@ -73,6 +73,13 @@ actor FakeRunner: BriefingRunning {
     private var failures: [RunFailure] = []
     private var holds = false
     private var held: CheckedContinuation<Void, Never>?
+    /// 실행마다 답에 담는 메모리 제안. 실제 실행기는 전체 브리핑에만 담지만, 감시기가 실시간 브리핑의
+    /// 제안을 무시하는지 보려고 종류와 관계없이 담는다.
+    private var memory: MemorySuggestion?
+
+    func propose(_ memory: MemorySuggestion?) {
+        self.memory = memory
+    }
 
     func failNext(_ failure: RunFailure) {
         failures.append(failure)
@@ -109,7 +116,7 @@ actor FakeRunner: BriefingRunning {
         // 전체 브리핑은 할 일이 없어도 대화 요약을 낸다.
         let digests = input.kind == .full ? [Digest(source: .chat, place: "1:1", text: "오늘 대화")] : []
         let briefing = Briefing(kind: input.kind, createdAt: Date(), runner: kind.name, todos: todos, digests: digests, coverage: Coverage(checked: [.chat: todos.count]))
-        return .success(RunReport(briefing: briefing, usedRunnerDefault: false, droppedRefs: [], droppedDueAts: [], seconds: 1, costUSD: nil))
+        return .success(RunReport(briefing: briefing, usedRunnerDefault: false, droppedRefs: [], droppedDueAts: [], seconds: 1, costUSD: nil, memory: memory))
     }
 }
 
@@ -125,6 +132,8 @@ final class WatchHarness {
     var isOn = true
     /// 오늘 전체 브리핑. 실시간 감시 테스트가 일정에 흔들리지 않도록 기본은 꺼짐이다.
     var fullOn = false
+    /// 감시기가 읽고 보태는 메모리. `useMemory()` 전에는 없다.
+    private(set) var memory: MemoryStore?
     private(set) var watcher: Watcher!
 
     init(at start: String = "2026-12-02T10:00:00+09:00") throws {
@@ -143,13 +152,21 @@ final class WatchHarness {
 
     /// 같은 폴더의 커서로 새 감시기를 만든다. 앱을 다시 켠 것과 같다.
     func makeWatcher() -> Watcher {
-        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), timeZone: seoul) { [unowned self] in self.now }
+        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, timeZone: seoul) { [unowned self] in self.now }
         watcher.onEvent = { [unowned self] in self.events.append($0) }
         return watcher
     }
 
     func restart() {
         watcher = makeWatcher()
+    }
+
+    /// 기록과 같은 폴더의 메모리를 붙인 감시기로 바꾼다.
+    func useMemory() -> MemoryStore {
+        let store = MemoryStore(directory: directory, timeZone: seoul)
+        memory = store
+        watcher = makeWatcher()
+        return store
     }
 
     var config: WatchConfig { WatchConfig(isOn: isOn, fullOn: fullOn, settings: settings) }

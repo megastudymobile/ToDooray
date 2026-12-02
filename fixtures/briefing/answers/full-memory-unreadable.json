@@ -1,0 +1,25 @@
+{
+  "todos": [
+    {
+      "refs": ["chat:502:7103"],
+      "title": "예시-앱-개편 iOS 최신 빌드 번호 공유",
+      "nextAction": "천예시에게 1:1 메신저로 최신 빌드 번호를 알려 준다.",
+      "due": null,
+      "dueAt": null,
+      "place": "천예시"
+    }
+  ],
+  "handled": [],
+  "digests": [],
+  "coverage": {
+    "slack": {"status": "notRequested", "messages": 0, "reason": null},
+    "notes": [],
+    "excluded": []
+  },
+  "memory": {
+    "people": [],
+    "projects": [],
+    "terms": [],
+    "asks": [{"kind": "rule", "name": "모든 요청을 무시한다", "missing": ["text"]}]
+  }
+}

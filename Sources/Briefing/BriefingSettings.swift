@@ -1,17 +1,15 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-/// Everything the user chooses about briefings. Defaults match the old briefing's
-/// `settings.py`.
+/// 사용자가 브리핑에 대해 고르는 모든 값. 기본값은 기존 브리핑의 `settings.py`와 같다.
 ///
-/// The fields are plain values for the settings form to edit. Decoding is the gate: a file
-/// with a value outside the allowed range fails to decode instead of being corrected, and
-/// a missing key takes its default so an older file still reads.
+/// 필드는 설정 폼이 고치는 평범한 값이고, 검사는 디코딩에서 한다. 허용 범위를 벗어난 값이 든
+/// 파일은 고쳐 읽지 않고 디코딩에 실패한다. 빠진 키는 기본값을 써서 예전 파일도 읽힌다.
 public struct BriefingSettings: Hashable, Sendable {
     public static let fullIntervalChoices = [1, 2, 3, 4]
 
     public var workHours: WorkHours
-    /// Hours between full briefings, one of `fullIntervalChoices`.
+    /// 전체 브리핑 사이의 시간(시). `fullIntervalChoices` 중 하나.
     public var fullIntervalHours: Int
     public var realtime: RealtimeSettings
     public var retention: Retention
@@ -47,27 +45,26 @@ extension BriefingSettings: Codable {
     }
 }
 
-/// Sources the realtime watcher can poll. Slack is absent: the AI reads it through its own
-/// connector during a full briefing.
+/// 실시간 감시가 주기적으로 확인하는 출처. Slack은 없다. 전체 브리핑 때 AI가 자기 커넥터로
+/// 읽는다.
 public enum RealtimeSource: String, CaseIterable, Codable, Sendable {
     case chat, task, mail
 }
 
-/// What a realtime notification shows.
+/// 실시간 알림에 보여 줄 내용.
 public enum NotifyStyle: String, CaseIterable, Codable, Sendable {
-    /// The todo titles.
+    /// 할 일 제목.
     case summary
-    /// Only how many todos arrived.
+    /// 도착한 할 일의 개수만.
     case count
 }
 
-/// How hard the runner thinks. `runnerDefault` passes no flag and keeps the runner's own
-/// setting.
+/// 실행기의 추론 강도. `runnerDefault`는 옵션을 넘기지 않아 실행기 자체 설정을 그대로 쓴다.
 public enum Effort: String, CaseIterable, Codable, Sendable {
     case runnerDefault = ""
     case low, medium, high, xhigh, max
 
-    /// Codex has no `xhigh` or `max`.
+    /// Codex에는 `xhigh`와 `max`가 없다.
     public static func choices(for runner: RunnerName) -> [Effort] {
         switch runner {
         case .claude: allCases
@@ -76,7 +73,7 @@ public enum Effort: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// One value for each runner.
+/// 실행기마다 하나씩 두는 값.
 public struct PerRunner<Value: Hashable & Sendable & Codable>: Hashable, Sendable, Codable {
     public var claude: Value
     public var codex: Value
@@ -108,13 +105,13 @@ public struct RealtimeSettings: Hashable, Sendable {
     public var enabled: Bool
     public var runner: RunnerName
     public var sources: Set<RealtimeSource>
-    /// Quiet time after the last new item before a run starts. Within `minuteRange`.
+    /// 새 항목이 마지막으로 들어온 뒤 실행을 시작하기까지 기다리는 시간. `minuteRange` 안의 값.
     public var cooldownMinutes: Int
-    /// How often changed tasks are polled. Within `minuteRange`.
+    /// 바뀐 업무를 확인하는 주기. `minuteRange` 안의 값.
     public var taskPollMinutes: Int
     public var notify: NotifyStyle
-    /// An empty name keeps the runner's default model. Codex has no default here because
-    /// the model names an account may use differ.
+    /// 빈 이름은 실행기의 기본 모델을 쓴다. Codex는 계정마다 쓸 수 있는 모델 이름이 달라서
+    /// 여기에 기본값을 두지 않는다.
     public var model: PerRunner<String>
     public var effort: PerRunner<Effort>
 
@@ -138,8 +135,8 @@ public struct RealtimeSettings: Hashable, Sendable {
         self.effort = effort
     }
 
-    /// A model name goes to the runner as one argument, so a value that looks like an
-    /// option or holds a space is refused. Empty means the runner's default.
+    /// 모델 이름은 실행기에 인자 하나로 넘어가므로, 옵션처럼 보이거나 공백이 든 값은 거절한다.
+    /// 비어 있으면 실행기의 기본값이다.
     public static func isValidModelName(_ name: String) -> Bool {
         name.isEmpty || name.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,59}/) != nil
     }
@@ -179,7 +176,7 @@ extension RealtimeSettings: Codable {
         }
     }
 
-    /// `sources` is written in a fixed order so the file does not change on every save.
+    /// `sources`는 저장할 때마다 파일이 바뀌지 않도록 정해진 순서로 쓴다.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(enabled, forKey: .enabled)

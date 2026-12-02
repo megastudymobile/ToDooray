@@ -18,7 +18,7 @@ public actor DoorayClient {
 
     private var memberID: MemberID?
     private var workflowTables: [ProjectID: WorkflowTable] = [:]
-    /// Member names seen in responses or looked up by the scans. Failed lookups are not kept.
+    /// 응답에서 보았거나 수집이 조회한 멤버 이름. 실패한 조회는 남기지 않는다.
     var memberNames: [MemberID: String] = [:]
     /// When any request sees 429, every request waits until this instant.
     private var resumeAt: Date?
@@ -127,7 +127,7 @@ public actor DoorayClient {
         try await collectPages(endpoint).items
     }
 
-    /// `allPages` that also says whether it stopped at `policy.maxPages` with more to read.
+    /// `policy.maxPages`에서 멈췄고 더 읽을 것이 남았는지도 알려 주는 `allPages`.
     func collectPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> (items: [Item], truncated: Bool) {
         var items: [Item] = []
         for index in 0..<policy.maxPages {
@@ -139,7 +139,7 @@ public actor DoorayClient {
         return (items, true)
     }
 
-    /// The paging stop rule of `docs/dooray-api.md`, apart from the page limit.
+    /// `docs/dooray-api.md`의 페이지 넘기기 중단 규칙. 페이지 한도는 따로 본다.
     func isLastPage(_ batchCount: Int, total: Int, _ totalCount: Int?) -> Bool {
         if batchCount == 0 { return true }
         if let totalCount { return total >= totalCount }

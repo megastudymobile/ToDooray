@@ -1,22 +1,22 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-/// Where a briefing item came from.
+/// 브리핑 항목이 온 곳.
 public enum Source: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case slack, chat, mail, task
 }
 
-/// The command-line AI that wrote a briefing.
+/// 브리핑을 쓴 명령줄 AI.
 public enum RunnerName: String, CaseIterable, Codable, CodingKeyRepresentable, Sendable {
     case claude, codex
 }
 
-/// One AI run's answer, after the app has checked it.
+/// AI 실행 한 번의 답. 앱이 검사를 마친 뒤의 값이다.
 public struct Briefing: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        /// A few new items, right after they arrive.
+        /// 새 항목 몇 개. 도착하자마자 낸다.
         case realtime
-        /// Everything since the previous work end, on the work-hours schedule.
+        /// 이전 업무 종료 이후의 모든 것. 업무 시간 일정에 맞춰 낸다.
         case full
     }
 
@@ -25,9 +25,9 @@ public struct Briefing: Codable, Hashable, Identifiable, Sendable {
     public let createdAt: Date
     public let runner: RunnerName
     public let todos: [Todo]
-    /// Items already dealt with. Full briefings only.
+    /// 이미 처리된 항목. 전체 브리핑에만 있다.
     public let handled: [Handled]
-    /// Conversation summaries. Full briefings only.
+    /// 대화 요약. 전체 브리핑에만 있다.
     public let digests: [Digest]
     public let coverage: Coverage
 
@@ -52,21 +52,21 @@ public struct Briefing: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// Something I still have to do. Items merged into one todo keep every reference.
+/// 아직 내가 해야 할 일. 할 일 하나로 합친 항목은 참조를 모두 남긴다.
 public struct Todo: Hashable, Identifiable, Sendable {
-    /// Never empty. The references are the checkpoint and the source of the link.
+    /// 비어 있지 않다. 참조가 확인 지점이자 링크의 출처다.
     public let refs: [ItemRef]
     public let title: String
     public let nextAction: String
-    /// Only when the item states one. Never estimated.
+    /// 항목에 적혀 있을 때만 채운다. 추정하지 않는다.
     public let due: String?
-    /// The project, room or channel the item lives in.
+    /// 항목이 있는 프로젝트, 대화방, 채널.
     public let place: String
     public let receivedAt: Date
 
     public var id: ItemRef { refs[0] }
 
-    /// nil when `refs` is empty.
+    /// `refs`가 비어 있으면 nil.
     public init?(refs: [ItemRef], title: String, nextAction: String, due: String? = nil, place: String, receivedAt: Date) {
         guard !refs.isEmpty else { return nil }
         self.refs = refs
@@ -98,7 +98,7 @@ extension Todo: Codable {
     }
 }
 
-/// An item that needed me but has already been dealt with, and how the AI knows.
+/// 나를 필요로 했지만 이미 처리된 항목과, AI가 그렇게 판단한 근거.
 public struct Handled: Codable, Hashable, Sendable {
     public let refs: [ItemRef]
     public let summary: String
@@ -113,7 +113,7 @@ public struct Handled: Codable, Hashable, Sendable {
     }
 }
 
-/// A summary of one conversation that holds no todo.
+/// 할 일이 없는 대화 하나의 요약.
 public struct Digest: Codable, Hashable, Sendable {
     public let source: Source
     public let place: String
@@ -126,13 +126,13 @@ public struct Digest: Codable, Hashable, Sendable {
     }
 }
 
-/// What a run looked at, so a short briefing is never mistaken for a complete one.
+/// 실행이 무엇을 봤는지. 짧은 브리핑을 완전한 브리핑으로 착각하지 않게 한다.
 public struct Coverage: Codable, Hashable, Sendable {
-    /// Items read per source.
+    /// 출처별로 읽은 항목 수.
     public let checked: [Source: Int]
-    /// Sources that could not be read at all, with the reason to show.
+    /// 전혀 읽지 못한 출처와 보여 줄 이유.
     public let unavailable: [Source: String]
-    /// Ranges read only in part, such as a room cut off at its page limit.
+    /// 페이지 한도에서 잘린 방처럼 일부만 읽은 범위.
     public let partial: [String]
 
     public init(checked: [Source: Int] = [:], unavailable: [Source: String] = [:], partial: [String] = []) {
@@ -142,8 +142,8 @@ public struct Coverage: Codable, Hashable, Sendable {
     }
 }
 
-/// Something I did to a briefing item. Later actions win, so `undo` cancels the action
-/// before it.
+/// 내가 브리핑 항목에 한 행동. 나중 행동이 이기므로 `undo`는 바로 앞의 행동을
+/// 취소한다.
 public struct UserAction: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
         case done(ItemRef)
@@ -167,7 +167,7 @@ public struct UserAction: Hashable, Sendable {
 }
 
 extension UserAction: Codable {
-    /// Stored flat: `{"action": "done", "ref": "task:801", "at": "…"}`.
+    /// 평평하게 저장한다: `{"action": "done", "ref": "task:801", "at": "…"}`.
     private enum CodingKeys: String, CodingKey {
         case action, ref, at
     }
@@ -200,9 +200,9 @@ extension UserAction: Codable {
     }
 }
 
-/// Everything one day file holds, in the order it happened.
+/// 날짜 파일 하나에 든 모든 것. 일어난 순서대로 둔다.
 public struct DayRecord: Hashable, Sendable {
-    /// Bumped only when an older app could misread the file.
+    /// 예전 앱이 파일을 잘못 읽을 수 있을 때만 올린다.
     public static let formatVersion = 1
 
     public let day: LocalDay
@@ -215,8 +215,8 @@ public struct DayRecord: Hashable, Sendable {
         self.actions = actions
     }
 
-    /// Every item reported as a todo that day. "Already reported" is computed from this,
-    /// never stored on its own.
+    /// 그날 할 일로 알린 모든 항목. "이미 알림"은 여기서 계산하고
+    /// 따로 저장하지 않는다.
     public var reportedRefs: Set<ItemRef> {
         Set(briefings.flatMap(\.todos).flatMap(\.refs))
     }

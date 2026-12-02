@@ -2,12 +2,12 @@
 import Foundation
 
 public enum ScheduleError: Error, Sendable, Equatable {
-    /// A schedule needs at least one work day, or there is no previous work end.
+    /// 근무일이 하루는 있어야 한다. 없으면 이전 업무 종료 시각이 없다.
     case noWorkDays
     case endNotAfterStart(start: ClockTime, end: ClockTime)
 }
 
-/// One work day's hours. Both ends belong to work time.
+/// 근무일 하루의 업무 시간. 양 끝 시각도 업무 시간에 든다.
 public struct DayHours: Hashable, Sendable {
     public let start: ClockTime
     public let end: ClockTime
@@ -18,7 +18,7 @@ public struct DayHours: Hashable, Sendable {
         self.end = end
     }
 
-    /// For literals already known to be valid.
+    /// 이미 올바르다고 아는 리터럴에 쓴다.
     fileprivate init(_ start: String, _ end: String) {
         self.start = ClockTime(start)!
         self.end = ClockTime(end)!
@@ -42,12 +42,12 @@ extension DayHours: Codable {
     }
 }
 
-/// Which days I work and when, possibly different for each weekday. Ported from the old
-/// briefing's `settings.py`, which allowed one start and end with per-day overrides.
+/// 내가 일하는 요일과 시간. 요일마다 다를 수 있다. 기존 브리핑의 `settings.py`에서 옮겼고,
+/// 그쪽은 시작·종료 시각 하나에 요일별 예외를 둘 수 있었다.
 ///
-/// Every function takes the time zone the user's wall clock is in.
+/// 모든 함수는 사용자의 벽시계가 따르는 시간대를 받는다.
 public struct WorkHours: Hashable, Sendable {
-    /// A missing weekday is a day off. Never empty.
+    /// 없는 요일은 쉬는 날이다. 비어 있는 일은 없다.
     public let days: [Weekday: DayHours]
 
     public init(days: [Weekday: DayHours]) throws(ScheduleError) {
@@ -55,7 +55,7 @@ public struct WorkHours: Hashable, Sendable {
         self.days = days
     }
 
-    /// Monday to Thursday 09:30–18:30, Friday 09:30–18:00, the old briefing's default.
+    /// 월요일부터 목요일은 09:30–18:30, 금요일은 09:30–18:00. 기존 브리핑의 기본값이다.
     public static let standard = WorkHours(checked: [
         .mon: DayHours("09:30", "18:30"),
         .tue: DayHours("09:30", "18:30"),
@@ -68,20 +68,20 @@ public struct WorkHours: Hashable, Sendable {
         self.days = days
     }
 
-    /// Work start to work end on `day`, both inclusive. nil on a day off.
+    /// `day`의 업무 시작부터 종료까지, 양 끝 포함. 쉬는 날이면 nil.
     public func window(on day: LocalDay, in timeZone: TimeZone) -> ClosedRange<Date>? {
         guard let hours = days[day.weekday] else { return nil }
         return day.date(at: hours.start, in: timeZone)...day.date(at: hours.end, in: timeZone)
     }
 
-    /// True from the start of a work day through its end, the end itself included.
+    /// 근무일의 시작부터 종료까지 true. 종료 시각 자체도 포함한다.
     public func isWorkTime(_ date: Date, in timeZone: TimeZone) -> Bool {
         let today = LocalDay(containing: date, in: timeZone)
         return window(on: today, in: timeZone)?.contains(date) ?? false
     }
 
-    /// The end of the nearest work day before the day that contains `date`. A full briefing
-    /// on Monday reads from Friday's end.
+    /// `date`가 속한 날짜 전의 가장 가까운 근무일의 종료 시각. 월요일 전체 브리핑은 금요일
+    /// 종료 시각부터 읽는다.
     public func previousWorkEnd(before date: Date, in timeZone: TimeZone) -> Date {
         let today = LocalDay(containing: date, in: timeZone)
         for back in 1...7 {
@@ -92,9 +92,9 @@ public struct WorkHours: Hashable, Sendable {
         preconditionFailure("WorkHours always holds at least one work day")
     }
 
-    /// Full briefing times on `weekday`: that day's start, then every `hours`, never after
-    /// that day's end. Empty on a day off. Each weekday gets its own times, unlike the old
-    /// briefing, whose scheduler forced one set of times on every day.
+    /// `weekday`의 전체 브리핑 시각. 그날의 시작 시각부터 `hours`마다 잡고 그날의 종료 시각을
+    /// 넘기지 않는다. 쉬는 날이면 비어 있다. 요일마다 시각을 따로 정한다. 기존 브리핑의
+    /// 스케줄러는 모든 요일에 같은 시각을 강제했다.
     public func fullRunTimes(on weekday: Weekday, every hours: Int) -> [ClockTime] {
         precondition(hours > 0, "The interval must be positive")
         guard let today = days[weekday] else { return [] }

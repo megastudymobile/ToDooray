@@ -1,12 +1,12 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-/// The original item a briefing entry points at. The case is the source, so a link or a
-/// checkpoint is always built from a known shape, never from an address the model wrote.
+/// 브리핑 항목이 가리키는 원래 항목. case가 곧 출처여서 링크나 확인 지점은 언제나 정해진
+/// 모양에서 만들고, 모델이 쓴 주소로는 만들지 않는다.
 ///
-/// Stored as one readable string: `task:801`, `comment:801:901`, `chat:123:456`,
-/// `mail:10:25`, `slack:CEXAMPLE:946859400.000001`. Dooray and mail ids are ASCII digit
-/// strings. They can exceed 2^53, so they are never parsed as numbers.
+/// 읽을 수 있는 문자열 하나로 저장한다: `task:801`, `comment:801:901`, `chat:123:456`,
+/// `mail:10:25`, `slack:CEXAMPLE:946859400.000001`. Dooray와 메일 ID는 ASCII 숫자 문자열이다.
+/// 2^53을 넘을 수 있으므로 숫자로 읽지 않는다.
 public enum ItemRef: Hashable, Sendable {
     case task(postID: String)
     case comment(postID: String, commentID: String)
@@ -14,8 +14,8 @@ public enum ItemRef: Hashable, Sendable {
     case mail(uidValidity: String, uid: String)
     case slack(channelID: String, ts: String)
 
-    /// Parses the stored form. Anything else is nil: an unknown prefix, a missing or extra
-    /// part, or an id outside its pattern.
+    /// 저장 형식을 읽는다. 모르는 접두어, 빠지거나 남는 부분, 패턴에 맞지 않는 ID처럼 그 밖의
+    /// 값은 모두 nil이다.
     public init?(_ text: String) {
         let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         switch (parts.first, parts.count) {
@@ -34,7 +34,7 @@ public enum ItemRef: Hashable, Sendable {
         }
     }
 
-    /// The source this item came from.
+    /// 이 항목이 온 출처.
     public var source: Source {
         switch self {
         case .task, .comment: .task
@@ -58,7 +58,7 @@ public enum ItemRef: Hashable, Sendable {
 }
 
 extension ItemRef: CustomStringConvertible {
-    /// The stored form. `ItemRef(ref.description) == ref` holds for every valid value.
+    /// 저장 형식. 올바른 값이면 언제나 `ItemRef(ref.description) == ref`가 성립한다.
     public var description: String {
         switch self {
         case .task(let postID): "task:\(postID)"
@@ -80,8 +80,8 @@ extension ItemRef: Codable {
         self = ref
     }
 
-    /// Refuses a value built with an id outside its pattern, so a file never holds a
-    /// reference it cannot read back.
+    /// 패턴에 맞지 않는 ID로 만든 값을 거절해, 파일에 다시 읽을 수 없는 참조가 들어가지
+    /// 않게 한다.
     public func encode(to encoder: any Encoder) throws {
         guard ItemRef(description) == self else {
             throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath, debugDescription: "Not an item reference: \(description)"))

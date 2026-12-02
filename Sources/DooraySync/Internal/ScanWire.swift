@@ -1,11 +1,10 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-// Wire shapes that only the briefing scans read. Fields the scans can live without are read
-// leniently with `try?`, so one odd room, message or comment is skipped instead of failing
-// the whole call.
+// 브리핑 수집만 읽는 응답 모양. 수집에 없어도 되는 필드는 `try?`로 너그럽게 읽어서,
+// 이상한 방, 메시지, 댓글 하나 때문에 호출 전체가 실패하지 않고 그것만 건너뛰게 한다.
 
-/// `{ "organizationMemberId": "…", "name": "…" }`. `name` is often absent or null.
+/// `{ "organizationMemberId": "…", "name": "…" }`. `name`은 자주 없거나 null이다.
 struct PersonDTO: Decodable, Sendable {
     let organizationMemberId: MemberID?
     let name: String?
@@ -19,8 +18,8 @@ struct PersonDTO: Decodable, Sendable {
     }
 }
 
-/// `{ "type": "member", "member": { "organizationMemberId": … } }`, the shape of a room's `me`,
-/// a message's `sender` and a comment's `creator`.
+/// `{ "type": "member", "member": { "organizationMemberId": … } }`. 방의 `me`,
+/// 메시지의 `sender`, 댓글의 `creator`가 이 모양이다.
 struct MemberRefDTO: Decodable, Sendable {
     let type: String?
     let member: PersonDTO?
@@ -34,20 +33,20 @@ struct MemberRefDTO: Decodable, Sendable {
     }
 }
 
-// MARK: - Messenger
+// MARK: - 메신저
 
-/// A room worth reading, after archived, hidden and abnormal rooms are dropped.
+/// 보관됨, 숨김, 비정상 방을 뺀 뒤 남은 읽을 만한 방.
 struct Room: Sendable {
     let id: String
     let kind: ChatMessage.RoomKind
     let title: String
     let updatedAt: Date?
-    /// My member id in this room. nil when the room does not say, and then the room counts
-    /// as unidentified.
+    /// 이 방에서 내 멤버 ID. 방이 알려 주지 않으면 nil이고, 그 방은 나를 확인하지 못한
+    /// 방으로 센다.
     let me: MemberID?
 }
 
-/// One entry of `GET /messenger/v1/channels`.
+/// `GET /messenger/v1/channels`의 항목 하나.
 struct ChannelDTO: Sendable {
     let room: Room?
 }
@@ -59,7 +58,7 @@ extension ChannelDTO: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let status = (try? container.decodeIfPresent(String.self, forKey: .status)) ?? "normal"
         let displayed = try? container.decodeIfPresent(Bool.self, forKey: .displayed)
-        // Any present, non-null, non-empty `archivedAt` means archived.
+        // `archivedAt`이 있고 null이 아니며 비어 있지 않으면 보관된 방이다.
         let archivedIsNull = (try? container.decodeNil(forKey: .archivedAt)) ?? true
         let archivedText = try? container.decodeIfPresent(String.self, forKey: .archivedAt)
         let isArchived = !archivedIsNull && archivedText != ""
@@ -83,10 +82,10 @@ extension ChannelDTO: Decodable {
     }
 }
 
-/// One entry of `GET /messenger/v1/channels/{id}/logs`, newest first.
+/// `GET /messenger/v1/channels/{id}/logs`의 항목 하나. 최신순.
 struct ChannelLogDTO: Sendable {
     let id: String?
-    /// nil when missing or unreadable. Such an entry makes the room incomplete.
+    /// 없거나 읽을 수 없으면 nil. 이런 항목이 있으면 그 방은 덜 읽은 방이 된다.
     let sentAt: Date?
     let text: String?
     let sender: MemberRefDTO?
@@ -104,7 +103,7 @@ extension ChannelLogDTO: Decodable {
     }
 }
 
-/// `GET /common/v1/members/{id}`. Only `name` is read.
+/// `GET /common/v1/members/{id}`. `name`만 읽는다.
 struct MemberNameDTO: Decodable, Sendable {
     let name: String?
 
@@ -116,11 +115,11 @@ struct MemberNameDTO: Decodable, Sendable {
     }
 }
 
-// MARK: - Tasks
+// MARK: - 업무
 
-/// One `users.from`, `users.to[]` or `users.cc[]` entry. `type` is not read: a `member`
-/// entry fills `member`, a `group` entry fills `groupMembers`, an `emailUser` entry fills
-/// `emailName`.
+/// `users.from`, `users.to[]`, `users.cc[]`의 항목 하나. `type`은 읽지 않는다. `member`
+/// 항목은 `member`를, `group` 항목은 `groupMembers`를, `emailUser` 항목은 `emailName`을
+/// 채운다.
 struct PostUserDTO: Decodable, Sendable {
     let member: PersonDTO?
     let groupMembers: [PersonDTO]
@@ -143,7 +142,7 @@ struct PostUserDTO: Decodable, Sendable {
         emailName = (try? container.decodeIfPresent(EmailUser.self, forKey: .emailUser))?.name
     }
 
-    /// Everyone this entry names, with the names it carries.
+    /// 이 항목이 가리키는 모든 사람과, 항목에 함께 온 이름.
     var people: [PersonDTO] { (member.map { [$0] } ?? []) + groupMembers }
 
     func includes(_ me: MemberID) -> Bool {
@@ -151,14 +150,14 @@ struct PostUserDTO: Decodable, Sendable {
     }
 }
 
-/// One entry of the changed-posts list. `id`, `subject`, `project`, `number` and `createdAt`
-/// are required, as in the CLI's `Post` type; a post without them fails the page.
+/// 바뀐 업무 목록의 항목 하나. CLI의 `Post` 타입처럼 `id`, `subject`, `project`, `number`,
+/// `createdAt`은 필수다. 이 중 하나라도 없는 업무가 있으면 그 페이지가 실패한다.
 struct ChangedPostDTO: Sendable {
     let id: String
     let subject: String
     let project: ProjectDTO
     let number: Int
-    /// nil when unreadable. Such a post is skipped.
+    /// 읽을 수 없으면 nil. 그런 업무는 건너뛴다.
     let createdAt: Date?
     let updatedAt: Date?
     let dueDate: Date?
@@ -203,7 +202,7 @@ extension ChangedPostDTO: Decodable {
         cc = users?.cc ?? []
     }
 
-    /// My roles on this post. Membership through a group counts.
+    /// 이 업무에서 내 역할. 그룹을 통한 참여도 센다.
     func roles(of me: MemberID) -> Set<TaskRole> {
         var roles = Set<TaskRole>()
         if from?.includes(me) == true { roles.insert(.author) }
@@ -212,12 +211,12 @@ extension ChangedPostDTO: Decodable {
         return roles
     }
 
-    /// Everyone named on the post, for the name cache.
+    /// 업무에 이름이 나온 모든 사람. 이름 캐시에 쓴다.
     var people: [PersonDTO] { (from?.people ?? []) + (to + cc).flatMap(\.people) }
 }
 
-/// One entry of `GET /project/v1/projects/{id}/posts/{postId}/logs`. Both comments and
-/// events come back; only `type == "comment"` is kept.
+/// `GET /project/v1/projects/{id}/posts/{postId}/logs`의 항목 하나. 댓글과 이벤트가 함께
+/// 오고, `type == "comment"`만 남긴다.
 struct CommentDTO: Sendable {
     let id: String?
     let type: String?
@@ -243,7 +242,7 @@ extension CommentDTO: Decodable {
     }
 }
 
-/// `GET /project/v1/projects/{id}/posts/{postId}`. Only `body.content` is read.
+/// `GET /project/v1/projects/{id}/posts/{postId}`. `body.content`만 읽는다.
 struct PostDetailDTO: Decodable, Sendable {
     let content: String?
 

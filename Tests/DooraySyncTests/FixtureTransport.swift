@@ -20,11 +20,11 @@ struct Scenario: Sendable, CustomStringConvertible {
     let runs: Int
     let routes: [Route]
     let expectation: Expectation
-    /// Set for the briefing scan scenarios, which run a scan instead of `fetchOpenTasks`.
+    /// 브리핑 수집 시나리오에서 채운다. 이 시나리오는 `fetchOpenTasks` 대신 수집을 돌린다.
     let scan: Scan?
     let expectFile: URL
 
-    /// The `scan` object of scenario.json.
+    /// scenario.json의 `scan` 객체.
     enum Scan: Sendable {
         case messenger(roomSince: [String: Date], defaultSince: Date)
         case taskChanges(since: Date)
@@ -83,12 +83,12 @@ struct Scenario: Sendable, CustomStringConvertible {
         return calendar
     }
 
-    /// The `fetchOpenTasks` scenarios.
+    /// `fetchOpenTasks` 시나리오.
     static func all() throws -> [Scenario] {
         try everything().filter { $0.scan == nil }
     }
 
-    /// The briefing scan scenarios.
+    /// 브리핑 수집 시나리오.
     static func scans() throws -> [Scenario] {
         try everything().filter { $0.scan != nil }
     }
@@ -168,7 +168,7 @@ struct Scenario: Sendable, CustomStringConvertible {
             )
         }
         expectFile = directory.appending(path: file.expect)
-        // Scan scenarios have their own expected.json shape, read by ScanScenarioTests.
+        // 수집 시나리오는 expected.json 모양이 따로 있고, ScanScenarioTests가 읽는다.
         expectation = try decoder.decode(Expectation.self, from: file.scan == nil ? Data(contentsOf: expectFile) : Data("{}".utf8))
         scan = try file.scan.map { scan throws -> Scan in
             func date(_ text: String?) throws -> Date {
@@ -268,7 +268,7 @@ struct ScenarioHarness {
     let clock: TestClock
     let client: DoorayClient
 
-    /// `token` overrides the scenario's token, so the transport answers 401.
+    /// `token`은 시나리오의 토큰을 덮어써서, 모의 서버가 401로 답하게 한다.
     init(_ scenario: Scenario, maxConcurrentRequests: Int = SyncPolicy.standard.maxConcurrentRequests, token: String? = nil) {
         let clock = TestClock(now: scenario.now)
         let transport = FixtureTransport(scenario)

@@ -263,7 +263,10 @@ struct OnboardingView: View {
                 HStack {
                     Text("Slack")
                     Spacer()
-                    Text("전체 브리핑 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음")
+                    // Codex가 Slack을 읽을 수 있는지는 아직 확인하지 못했다(계획의 P11 첫 확인 항목).
+                    Text(flow.draft.realtime.runner == .claude
+                         ? "브리핑할 때 Claude 계정의 Slack 연결로 읽음"
+                         : "Codex에서 Slack을 읽을 수 있는지 아직 확인하지 못함")
                         .foregroundStyle(.secondary)
                 }
                 HStack {

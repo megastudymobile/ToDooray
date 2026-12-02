@@ -8,12 +8,13 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["refs", "title", "nextAction", "due", "place"],
+        "required": ["refs", "title", "nextAction", "due", "dueAt", "place"],
         "properties": {
           "refs": {"type": "array", "items": {"type": "string"}},
           "title": {"type": "string"},
           "nextAction": {"type": "string"},
           "due": {"type": ["string", "null"]},
+          "dueAt": {"type": ["string", "null"]},
           "place": {"type": "string"}
         }
       }

@@ -10,6 +10,8 @@ struct Answer: Decodable, Hashable {
         let title: String
         let nextAction: String
         let due: String?
+        /// `YYYY-MM-DD`나 `YYYY-MM-DDTHH:MM`(입력의 시간대). 경계에서 `Todo.dueAt`으로 바꾼다.
+        let dueAt: String?
         let place: String
     }
 
@@ -79,15 +81,19 @@ struct CheckedAnswer: Hashable {
     /// 형식이 틀렸거나 입력에 없던 항목을 가리킨 참조. 나온 순서대로. Slack 참조는 AI가 직접
     /// 읽으므로 형식만 맞으면 받아들인다.
     let droppedRefs: [String]
+    /// 형식이 틀렸거나 `due` 없이 온 `dueAt` 값. 나온 순서대로. 그 할 일은 기한 시각 없이 남는다.
+    let droppedDueAts: [String]
 }
 
 extension Answer {
     /// 앱이 보관할 브리핑을 만든다. 참조는 형식이 맞아야 하고, Slack이 아니면 `input`에 있는 항목을
     /// 가리켜야 한다. 참조가 하나도 남지 않은 항목은 버린다. 받은 시각은 답이 아니라 입력에서
     /// 가져온다. 두레이의 확인 범위는 입력으로 세고, Slack의 확인 범위만 답에서 가져온다.
+    /// `dueAt`은 정해진 형식일 때만 입력의 시간대로 읽고, 아니면 버리고 센다.
     func briefing(for input: BriefingInput, runner: RunnerName, createdAt: Date) -> CheckedAnswer {
         let known = input.knownItems
         var dropped: [String] = []
+        var droppedDueAts: [String] = []
 
         func accepted(_ texts: [String]) -> [ItemRef] {
             var refs: [ItemRef] = []
@@ -109,12 +115,24 @@ extension Answer {
             return times.min() ?? input.now
         }
 
+        func checkedDueAt(_ text: String?, due: String?) -> Date? {
+            guard let text else { return nil }
+            guard due != nil, let date = Self.deadline(text, in: input.timeZone) else {
+                droppedDueAts.append(text)
+                return nil
+            }
+            return date
+        }
+
         let todos = self.todos.compactMap { item -> Todo? in
             let refs = accepted(item.refs)
-            let due = item.due?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !refs.isEmpty else { return nil }
+            let trimmed = item.due?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let due = trimmed?.isEmpty == false ? trimmed : nil
             return Todo(
                 refs: refs, title: item.title, nextAction: item.nextAction,
-                due: due?.isEmpty == false ? due : nil, place: item.place, receivedAt: receivedAt(refs)
+                due: due, dueAt: checkedDueAt(item.dueAt, due: due),
+                place: item.place, receivedAt: receivedAt(refs)
             )
         }
         let handled = self.handled.compactMap { item -> Handled? in
@@ -128,8 +146,26 @@ extension Answer {
             todos: todos, handled: handled, digests: digests,
             coverage: checkedCoverage(for: input)
         )
-        return CheckedAnswer(briefing: briefing, droppedRefs: dropped)
+        return CheckedAnswer(briefing: briefing, droppedRefs: dropped, droppedDueAts: droppedDueAts)
     }
+
+    /// 답의 `dueAt`을 기한 지남이 시작되는 시각으로 바꾼다. `YYYY-MM-DD`는 그다음 날 0시,
+    /// `YYYY-MM-DDTHH:MM`은 그 시각이다. 둘 다 `timeZone`의 벽시계로 읽는다. 다른 형식이면 nil.
+    static func deadline(_ text: String, in timeZone: TimeZone) -> Date? {
+        let parts = text.split(separator: "T", omittingEmptySubsequences: false).map(String.init)
+        switch parts.count {
+        case 1:
+            guard let day = LocalDay(parts[0]) else { return nil }
+            return day.adding(days: 1).date(at: midnight, in: timeZone)
+        case 2:
+            guard let day = LocalDay(parts[0]), let time = ClockTime(parts[1]) else { return nil }
+            return day.date(at: time, in: timeZone)
+        default:
+            return nil
+        }
+    }
+
+    private static let midnight = ClockTime(hour: 0, minute: 0)!
 
     private func checkedCoverage(for input: BriefingInput) -> Coverage {
         var checked: [Source: Int] = [:]

@@ -81,7 +81,7 @@ private extension [TranscriptRow] {
         let full = try #require(rows(try record("day-full"), previous: try record("day-basic"), now: Self.fullDayNow).fullBubbles.first)
         #expect(full.cards.map(\.title) == ["앱 버전 확인", "결제 오류 재현 결과 공유", "보안 교육 수료 여부 회신", "배포 일정 회신"])
         #expect(full.cards.map(\.bar) == [.overdue, .due, .due, .due])
-        #expect(full.cards[0].due == "오늘 14:00까지 · 1시간 지남")
+        #expect(full.cards[0].due == "12/3(목) 14:00까지 · 1시간 지남")
         #expect(full.cards[1].due == "12/4(금)까지")
         // 오늘 앞서 또는 전날 알린 것, 아니면 이번 실행에서 새로 알린 것.
         #expect(full.cards.map(\.badge) == [.reportedBefore, .reportedBefore, .new, .new])
@@ -273,9 +273,42 @@ private extension [TranscriptRow] {
         #expect(DateBar.make(shown: days[2], available: days, today: monday).next == monday)
     }
 
-    @Test func dueTextIsShownAsWrittenWhenItIsNoDate() {
-        #expect(DueDate.parse("다음 주 초", in: seoulZone) == .text("다음 주 초"))
-        #expect(DueDate.parse("2026-12-04", in: seoulZone) == .deadline(at("2026-12-05T00:00:00+09:00"), hasTime: false))
-        #expect(BriefingCopy.due("오늘 16:00까지") == "오늘 16:00까지")
+    @Test func dueAtDecidesOverdueAndDueIsShownAsWritten() throws {
+        func todo(_ id: String, due: String?, dueAt: String?) -> Todo {
+            Todo(
+                refs: [ref("task:\(id)")], title: id, nextAction: "답한다.", due: due, dueAt: dueAt.map(at),
+                place: "예시-프로젝트/\(id)", receivedAt: at("2026-12-03T09:00:00+09:00")
+            )!
+        }
+        let briefing = Briefing(
+            kind: .realtime, createdAt: at("2026-12-03T09:30:00+09:00"), runner: .claude,
+            todos: [
+                // 정해진 날짜가 없는 기한은 글로만 보이고 기한 지남이 되지 않는다.
+                todo("1", due: "다음 주 초", dueAt: nil),
+                // `dueAt`이 없는 예전 기록. 날짜처럼 보여도 글로만 본다.
+                todo("2", due: "2026-12-02", dueAt: nil),
+                // 기한 지남은 `dueAt`으로 정하고, 글은 적힌 그대로 둔다.
+                todo("3", due: "내일 09:00", dueAt: "2026-12-03T09:00:00+09:00"),
+                todo("4", due: "12/4(금)", dueAt: "2026-12-05T00:00:00+09:00"),
+                todo("5", due: nil, dueAt: nil),
+            ],
+            coverage: Coverage(checked: [.task: 5])
+        )
+        let record = DayRecord(day: LocalDay("2026-12-03")!, briefings: [briefing])
+        let rows = rows(record, now: "2026-12-03T10:00:00+09:00")
+        guard case .realtime(let bubble) = rows.first(where: { $0.kind == "realtime" }) else {
+            Issue.record("no realtime bubble"); return
+        }
+        let cards = Dictionary(uniqueKeysWithValues: bubble.cards.map { ($0.title, $0) })
+        #expect(cards["1"]?.due == "다음 주 초까지")
+        #expect(cards["1"]?.bar == .due)
+        #expect(cards["2"]?.due == "2026-12-02까지")
+        #expect(cards["2"]?.isOverdue == false)
+        #expect(cards["3"]?.due == "내일 09:00까지 · 1시간 지남")
+        #expect(cards["3"]?.bar == .overdue)
+        #expect(cards["4"]?.due == "12/4(금)까지")
+        #expect(cards["4"]?.bar == .due)
+        #expect(cards["5"]?.due == nil)
+        #expect(cards["5"]?.bar == TodoCard.Bar.none)
     }
 }

@@ -58,8 +58,12 @@ public struct Todo: Hashable, Identifiable, Sendable {
     public let refs: [ItemRef]
     public let title: String
     public let nextAction: String
-    /// 항목에 적혀 있을 때만 채운다. 추정하지 않는다.
+    /// 원문에 적힌 기한을 적힌 그대로 둔 글. 화면에 이대로 보인다. 적혀 있을 때만 채우고
+    /// 추정하지 않는다. 예: `12/7(월)`, `내일 오전`.
     public let due: String?
+    /// 이 시각부터 기한 지남이다. `due`가 달력의 날짜를 분명히 가리킬 때만 있다. 날짜만 적힌
+    /// 기한은 그다음 날 0시다. 이 값이 없는 예전 파일도 읽는다.
+    public let dueAt: Date?
     /// 항목이 있는 프로젝트, 대화방, 채널.
     public let place: String
     public let receivedAt: Date
@@ -67,12 +71,16 @@ public struct Todo: Hashable, Identifiable, Sendable {
     public var id: ItemRef { refs[0] }
 
     /// `refs`가 비어 있으면 nil.
-    public init?(refs: [ItemRef], title: String, nextAction: String, due: String? = nil, place: String, receivedAt: Date) {
+    public init?(
+        refs: [ItemRef], title: String, nextAction: String, due: String? = nil, dueAt: Date? = nil,
+        place: String, receivedAt: Date
+    ) {
         guard !refs.isEmpty else { return nil }
         self.refs = refs
         self.title = title
         self.nextAction = nextAction
         self.due = due
+        self.dueAt = dueAt
         self.place = place
         self.receivedAt = receivedAt
     }
@@ -80,7 +88,7 @@ public struct Todo: Hashable, Identifiable, Sendable {
 
 extension Todo: Codable {
     private enum CodingKeys: String, CodingKey {
-        case refs, title, nextAction, due, place, receivedAt
+        case refs, title, nextAction, due, dueAt, place, receivedAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -93,6 +101,7 @@ extension Todo: Codable {
         self.title = try container.decode(String.self, forKey: .title)
         self.nextAction = try container.decode(String.self, forKey: .nextAction)
         self.due = try container.decodeIfPresent(String.self, forKey: .due)
+        self.dueAt = try container.decodeIfPresent(Date.self, forKey: .dueAt)
         self.place = try container.decode(String.self, forKey: .place)
         self.receivedAt = try container.decode(Date.self, forKey: .receivedAt)
     }

@@ -32,6 +32,7 @@ struct Todo: Codable, Identifiable {
     let title: String
     let nextAction: String
     let due: String?               // 적혀 있을 때만. 추정하지 않음
+    let dueAt: Date?               // due가 날짜를 분명히 가리킬 때만. 이 시각부터 기한 지남
     let place: String
     let receivedAt: Date
 }

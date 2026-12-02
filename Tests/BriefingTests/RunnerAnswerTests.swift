@@ -47,10 +47,48 @@ import Testing
         let input = try Self.basicInput()
         let todos = try Answer.decode(Self.answer("realtime-basic.json")).get()
             .briefing(for: input, runner: .claude, createdAt: input.now).briefing.todos
-        #expect(todos[0].due == nil)
+        #expect(todos[0].due == "다음 주 초")
         #expect(todos[2].due == "12/4(금)")
         #expect(todos[4].due == "12/5(토)")
         #expect(todos[4].nextAction.hasPrefix("해당하면"))
+    }
+
+    @Test func readsDueAtInTheInputTimeZoneAndDropsOtherFormats() throws {
+        let input = try Self.basicInput()
+        let checked = try Answer.decode(Self.answer("realtime-basic.json")).get()
+            .briefing(for: input, runner: .claude, createdAt: input.now)
+        let todos = checked.briefing.todos
+        // 날짜가 정해지지 않은 기한은 글로만 남는다.
+        #expect(todos[0].dueAt == nil)
+        // 날짜만 있으면 그다음 날 0시부터 기한 지남이다.
+        #expect(todos[2].dueAt == at("2026-12-05T00:00:00+09:00"))
+        #expect(todos[3].dueAt == at("2026-12-04T00:00:00+09:00"))
+        // 시각이 있으면 입력의 시간대(Asia/Seoul)로 읽는다.
+        #expect(todos[5].dueAt == at("2026-12-02T17:00:00+09:00"))
+        // `YYYY-MM-DD HH:MM`처럼 정해진 형식이 아니면 버리고 세며, 할 일과 적힌 기한은 남긴다.
+        #expect(todos[1].dueAt == nil)
+        #expect(todos[1].due == "12/4(금) 퇴근 전")
+        #expect(checked.droppedDueAts == ["2026-12-04 18:00"])
+    }
+
+    @Test func dueAtParsesOnlyTheTwoAgreedFormats() {
+        #expect(Answer.deadline("2026-12-31", in: seoul) == at("2027-01-01T00:00:00+09:00"))
+        #expect(Answer.deadline("2026-12-07T15:00", in: seoul) == at("2026-12-07T15:00:00+09:00"))
+        for bad in ["2026-12-07T15:00:00+09:00", "2026-12-07T15:00:00", "2026-12-07 15:00", "2026-12-07T", "2026-02-30",
+                    "2026-12-07T24:00", "12/7(월)", "내일 오전", ""] {
+            #expect(Answer.deadline(bad, in: seoul) == nil, "\(bad)")
+        }
+    }
+
+    @Test func dropsDueAtWithoutAWrittenDue() throws {
+        let input = try Self.basicInput()
+        let json = #"""
+        {"todos": [{"refs": ["task:9001"], "title": "t", "nextAction": "a", "due": null, "dueAt": "2026-12-04", "place": "p"}],
+         "handled": [], "digests": [], "coverage": {"slack": {"status": "notRequested", "messages": 0, "reason": null}, "notes": []}}
+        """#
+        let checked = try Answer.decode(Data(json.utf8)).get().briefing(for: input, runner: .codex, createdAt: input.now)
+        #expect(checked.briefing.todos[0].dueAt == nil)
+        #expect(checked.droppedDueAts == ["2026-12-04"])
     }
 
     @Test func countsDoorayCoverageFromTheInputAndSlackFromTheAnswer() throws {
@@ -139,6 +177,8 @@ import Testing
         #expect(Prompt.instructions(for: .full) == nil)
         let schema = try JSONSerialization.jsonObject(with: Data(contentsOf: #require(Prompt.schemaFile))) as? [String: Any]
         #expect((schema?["required"] as? [String]) == ["todos", "handled", "digests", "coverage"])
+        let todo = ((schema?["properties"] as? [String: Any])?["todos"] as? [String: Any])?["items"] as? [String: Any]
+        #expect((todo?["required"] as? [String])?.contains("dueAt") == true)
     }
 }
 

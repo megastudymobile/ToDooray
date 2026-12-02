@@ -1,0 +1,24 @@
+{
+  "todos": [
+    {
+      "refs": [
+        "chat:2000000000000000902:2100000000000000911"
+      ],
+      "title": "배포 체크리스트 확인",
+      "nextAction": "개발팀 방에서 박팀장에게 체크리스트 확인 결과를 답한다.",
+      "due": "오늘",
+      "dueAt": "2026-12-02",
+      "place": "개발팀"
+    }
+  ],
+  "handled": [],
+  "digests": [],
+  "coverage": {
+    "slack": {
+      "status": "notRequested",
+      "messages": 0,
+      "reason": null
+    },
+    "notes": []
+  }
+}

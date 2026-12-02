@@ -1,0 +1,470 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5100000000000400",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T04:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 20</p>"
+      }
+    },
+    {
+      "id": "5100000000000401",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:50:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 19</p>"
+      }
+    },
+    {
+      "id": "5100000000000402",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 18</p>"
+      }
+    },
+    {
+      "id": "5100000000000403",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:30:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 17</p>"
+      }
+    },
+    {
+      "id": "5100000000000404",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 16</p>"
+      }
+    },
+    {
+      "id": "5100000000000405",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:10:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 15</p>"
+      }
+    },
+    {
+      "id": "5100000000000406",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 14</p>"
+      }
+    },
+    {
+      "id": "5100000000000407",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:50:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 13</p>"
+      }
+    },
+    {
+      "id": "5100000000000408",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 12</p>"
+      }
+    },
+    {
+      "id": "5100000000000409",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:30:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 11</p>"
+      }
+    },
+    {
+      "id": "5100000000000410",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 10</p>"
+      }
+    },
+    {
+      "id": "5100000000000411",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:10:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 9</p>"
+      }
+    },
+    {
+      "id": "5100000000000412",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 8</p>"
+      }
+    },
+    {
+      "id": "5100000000000413",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:50:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 7</p>"
+      }
+    },
+    {
+      "id": "5100000000000414",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:40:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 6</p>"
+      }
+    },
+    {
+      "id": "5100000000000415",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:30:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 5</p>"
+      }
+    },
+    {
+      "id": "5100000000000416",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:20:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 4</p>"
+      }
+    },
+    {
+      "id": "5100000000000417",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:10:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 3</p>"
+      }
+    },
+    {
+      "id": "5100000000000418",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T01:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 2</p>"
+      }
+    },
+    {
+      "id": "5100000000000419",
+      "post": {
+        "id": "5000000000000000301"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T00:50:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>진행 상황 1</p>"
+      }
+    }
+  ],
+  "totalCount": 27
+}

@@ -91,7 +91,7 @@ extension DoorayClient {
             try await self.changedPosts(in: project, updatedSince: updatedSince, since: since)
         }
 
-        var related: [(post: ChangedPostDTO, roles: Set<TaskRole>)] = []
+        var related: [(post: ChangedPostDTO, roles: Set<TaskRole>, updatedAt: Date)] = []
         var elsewhere: [(post: ChangedPostDTO, createdAt: Date)] = []
         var seenPosts = Set<String>()
         for outcome in scanned {
@@ -101,7 +101,7 @@ extension DoorayClient {
                 remember(post.people)
                 let roles = post.roles(of: me)
                 if !roles.isEmpty {
-                    related.append((post, roles))
+                    related.append((post, roles, updatedAt))
                 } else if let createdAt = post.createdAt, createdAt >= since {
                     elsewhere.append((post, createdAt))
                 }
@@ -109,16 +109,17 @@ extension DoorayClient {
         }
 
         let details = try await boundedMap(related, width: policy.maxConcurrentRequests) {
-            (item: (post: ChangedPostDTO, roles: Set<TaskRole>)) async throws(DoorayError) -> TaskOutcome in
+            (item: (post: ChangedPostDTO, roles: Set<TaskRole>, updatedAt: Date)) async throws(DoorayError) -> TaskOutcome in
             try await self.details(of: item.post, since: since)
         }
 
-        var unnamed = (related.map(\.post) + elsewhere.map(\.post)).compactMap { $0.from?.member?.organizationMemberId }
-        unnamed += details.flatMap(\.comments).compactMap { $0.creator?.member?.organizationMemberId }
-        try await learnNames(of: unnamed)
+        let commenters = details.flatMap(\.comments).compactMap { $0.creator?.member }
+        remember(commenters)
+        let authors = (related.map(\.post) + elsewhere.map(\.post)).compactMap { $0.from?.member }
+        try await learnNames(of: (authors + commenters).compactMap(\.organizationMemberId))
 
         var tasks: [TaskChange] = []
-        for ((post, roles), detail) in zip(related, details) {
+        for ((post, roles, updatedAt), detail) in zip(related, details) {
             issues += detail.issues
             let comments = detail.comments.compactMap { comment -> TaskComment? in
                 guard comment.type == "comment", let id = comment.id,
@@ -142,8 +143,7 @@ extension DoorayClient {
                 roles: roles,
                 authorName: post.from.map(authorName) ?? "",
                 isNew: post.isNew(since: since),
-                // Only posts with a readable `updatedAt` reach this point.
-                updatedAt: post.updatedAt ?? since,
+                updatedAt: updatedAt,
                 dueDate: post.dueDate,
                 workflowName: clipped(post.workflowName ?? "", limit: 50),
                 closed: post.closed,

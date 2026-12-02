@@ -16,6 +16,7 @@ struct Scenario: Sendable, CustomStringConvertible {
     let timeZone: TimeZone
     let token: String
     let pageSize: Int?
+    let maxPages: Int?
     let runs: Int
     let routes: [Route]
     let expectation: Expectation
@@ -109,6 +110,7 @@ struct Scenario: Sendable, CustomStringConvertible {
         let timeZone: String
         let token: String
         let pageSize: Int?
+        let maxPages: Int?
         let runs: Int?
         let requests: [FileRoute]
         let expect: String
@@ -149,6 +151,7 @@ struct Scenario: Sendable, CustomStringConvertible {
         self.timeZone = timeZone
         token = file.token
         pageSize = file.pageSize
+        maxPages = file.maxPages
         runs = file.runs ?? 1
         routes = try file.requests.map { route in
             Route(
@@ -165,7 +168,8 @@ struct Scenario: Sendable, CustomStringConvertible {
             )
         }
         expectFile = directory.appending(path: file.expect)
-        expectation = try decoder.decode(Expectation.self, from: Data(contentsOf: expectFile))
+        // Scan scenarios have their own expected.json shape, read by ScanScenarioTests.
+        expectation = try decoder.decode(Expectation.self, from: file.scan == nil ? Data(contentsOf: expectFile) : Data("{}".utf8))
         scan = try file.scan.map { scan throws -> Scan in
             func date(_ text: String?) throws -> Date {
                 guard let text, let date = parseISO8601(text) else { throw Malformed(reason: "scan") }
@@ -270,6 +274,7 @@ struct ScenarioHarness {
         let transport = FixtureTransport(scenario)
         var policy = SyncPolicy.standard
         policy.pageSize = scenario.pageSize ?? policy.pageSize
+        policy.maxPages = scenario.maxPages ?? policy.maxPages
         policy.maxConcurrentRequests = maxConcurrentRequests
         policy.sleep = { clock.sleep($0) }
         policy.now = { clock.now }

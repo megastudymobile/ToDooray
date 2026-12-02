@@ -1,0 +1,53 @@
+{
+  "tasks": [
+    {
+      "id": "5000000000000000351",
+      "key": "OPS-51",
+      "subject": "운영 문서 갱신",
+      "roles": [
+        "cc"
+      ],
+      "author": "박팀장",
+      "isNew": false,
+      "updatedAt": "2026-12-02T13:00:00+09:00",
+      "dueDate": null,
+      "workflow": "할 일",
+      "closed": false,
+      "body": null,
+      "comments": []
+    },
+    {
+      "id": "5000000000000000352",
+      "key": "OPS-52",
+      "subject": "서버 증설 검토",
+      "roles": [
+        "assignee"
+      ],
+      "author": "박팀장",
+      "isNew": true,
+      "updatedAt": "2026-12-02T12:00:00+09:00",
+      "dueDate": null,
+      "workflow": "할 일",
+      "closed": false,
+      "body": null,
+      "comments": []
+    }
+  ],
+  "others": [],
+  "projectCount": 3,
+  "issues": [
+    "projectLimit",
+    "postsFailed:FE",
+    "postLimit:APP",
+    "commentsFailed:OPS-51",
+    "postFailed:OPS-52"
+  ],
+  "requestCounts": {
+    "/project/v1/projects": 1,
+    "/project/v1/projects/3000000000000000001/posts": 1,
+    "/project/v1/projects/3000000000000000002/posts": 5,
+    "/project/v1/projects/3000000000000000003/posts": 1,
+    "/project/v1/projects/3000000000000000003/posts/5000000000000000351": 0
+  },
+  "requestTotal": 12
+}

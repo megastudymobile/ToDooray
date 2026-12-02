@@ -69,10 +69,46 @@ import Testing
         #expect(second == first)
     }
 
+    /// The request budget of docs/briefing-plan.md P5, checked against what the scans sent.
+    @Test func scansStayInsideTheRequestBudget() async throws {
+        let messenger = ScenarioHarness(try Scenario.named("messenger-basic"))
+        guard case .messenger(let chat) = try await messenger.runScan().get() else { return }
+        let chatPaths = await messenger.transport.requests.map(\.url.path)
+        let logReads = chatPaths.filter { $0.hasSuffix("/logs") }
+        let roomsRead = Set(logReads).count
+        let chatLookups = chatPaths.filter { $0.hasPrefix("/common/v1/members/") }.count
+        let senders = Set(chat.messages.compactMap { message -> String? in
+            if case .member(let name, _) = message.sender { return name }
+            return nil
+        })
+        // Archived and unchanged rooms cost nothing; a changed room costs one to three reads.
+        #expect(chat.roomCount == 4 && roomsRead == 3)
+        #expect(logReads.count <= 3 * roomsRead)
+        #expect(chatLookups == senders.count)
+        #expect(chatPaths.count == 1 + logReads.count + chatLookups)
+        #expect(chatPaths.count == 9)
+
+        let changed = ScenarioHarness(try Scenario.named("changed-tasks"))
+        guard case .tasks(let scan) = try await changed.runScan().get() else { return }
+        let taskPaths = await changed.transport.requests.map(\.url.path)
+        let projectPages = taskPaths.count { $0 == "/project/v1/projects" }
+        let postPages = taskPaths.count { $0.hasSuffix("/posts") }
+        let perTask = taskPaths.count { $0.contains("/posts/") }
+        let taskLookups = taskPaths.count { $0.hasPrefix("/common/v1/members/") && $0 != "/common/v1/members/me" }
+        #expect(postPages <= 5 * scan.projectCount)
+        #expect(perTask <= 2 * scan.tasks.count)
+        #expect(taskPaths.count == 1 + projectPages + postPages + perTask + taskLookups)
+        #expect(taskPaths.count == 10)
+    }
+
     @Test func wrongTokenEndsBothScans() async throws {
         let messenger = ScenarioHarness(try Scenario.named("messenger-basic"), token: "wrong-token")
         #expect(await messenger.runScan().failure == .unauthorized)
         #expect(await messenger.transport.requests.count == 1)
+
+        let tasks = ScenarioHarness(try Scenario.named("changed-tasks"), token: "wrong-token")
+        #expect(await tasks.runScan().failure == .unauthorized)
+        #expect(await tasks.transport.requests.count == 1)
     }
 
     @Test func cancelledScanThrowsCancelled() async throws {

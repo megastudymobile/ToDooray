@@ -1,0 +1,102 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5100000000000000104",
+      "post": {
+        "id": "5000000000000000101"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T04:30:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>수정 PR 올렸습니다</p>"
+      }
+    },
+    {
+      "id": "5100000000000000103",
+      "post": {
+        "id": "5000000000000000101"
+      },
+      "type": "event",
+      "subtype": "general",
+      "createdAt": "2026-12-02T03:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "담당자 변경"
+      }
+    },
+    {
+      "id": "5100000000000000102",
+      "post": {
+        "id": "5000000000000000101"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T02:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000004",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>재현 경로 &amp; 로그 첨부합니다</p>\n<p>확인   부탁드려요</p>"
+      }
+    },
+    {
+      "id": "5100000000000000101",
+      "post": {
+        "id": "5000000000000000101"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-01T09:00:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000003",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/html",
+        "content": "<p>어제 남긴 댓글</p>"
+      }
+    }
+  ],
+  "totalCount": 4
+}

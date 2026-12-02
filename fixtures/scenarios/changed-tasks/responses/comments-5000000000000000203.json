@@ -1,0 +1,33 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5100000000000000301",
+      "post": {
+        "id": "5000000000000000203"
+      },
+      "type": "comment",
+      "subtype": "general",
+      "createdAt": "2026-12-02T00:30:00Z",
+      "creator": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002",
+          "name": null
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "body": {
+        "mimeType": "text/x-markdown",
+        "content": "체크리스트 **3번** 완료했습니다"
+      }
+    }
+  ],
+  "totalCount": 1
+}

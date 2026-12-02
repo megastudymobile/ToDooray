@@ -149,6 +149,30 @@ import Testing
         #expect(input.messenger?.messages[3].sender == .bot)
     }
 
+    @Test func reportedMarksRoundTripOnEveryKindOfItem() throws {
+        let full = try BriefingInput.decode(from: Data(contentsOf: fixturesRoot.appending(path: "eval/full.json")))
+        #expect(full.kind == .full)
+        #expect(full.reported == [.chat(roomID: "501", messageID: "7001")])
+        #expect(try BriefingInput.decode(from: full.json()) == full)
+
+        // 메시지·업무·댓글·관계없는 새 업무 모두에 표시가 붙고, 입력에 없는 항목의 표시는 버린다.
+        let base = try RunnerAnswerTests.basicInput()
+        let marked: Set<ItemRef> = [
+            .chat(roomID: "502", messageID: "7103"), .task(postID: "9001"), .comment(postID: "9003", commentID: "9503"),
+            .task(postID: "9005"), .task(postID: "404"), .slack(channelID: "C1", ts: "1.2"),
+        ]
+        let input = BriefingInput(
+            kind: .full, now: base.now, timeZone: base.timeZone, context: base.context,
+            messenger: base.messenger, tasks: base.tasks, slack: nil, reported: marked
+        )
+        #expect(input.reported.count == 4)
+        let text = String(decoding: try input.json(), as: UTF8.self)
+        #expect(text.components(separatedBy: #""reported":true"#).count == 5)
+        #expect(try BriefingInput.decode(from: input.json()) == input)
+        // 실시간 브리핑처럼 표시가 없으면 JSON에 키가 없다.
+        #expect(!String(decoding: try base.json(), as: UTF8.self).contains("reported"))
+    }
+
     @Test func writesReferencesAndLocalTimesForTheAI() throws {
         let text = String(decoding: try RunnerAnswerTests.basicInput().json(), as: UTF8.self)
         #expect(text.contains(#""ref":"comment:9003:9503""#))

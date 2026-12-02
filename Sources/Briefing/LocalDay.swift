@@ -1,15 +1,15 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-/// A calendar day in the user's time zone, written `YYYY-MM-DD`. One briefing file holds
-/// one of these. Day arithmetic ignores time zones, so a daylight saving change never
-/// skips or repeats a day.
+/// 사용자 시간대의 달력 날짜. `YYYY-MM-DD`로 적는다. 브리핑 파일 하나가 날짜 하나를 맡는다.
+/// 날짜 계산은 시간대를 보지 않으므로, 일광 절약 시간이 바뀌어도 날짜를 건너뛰거나
+/// 되풀이하지 않는다.
 public struct LocalDay: Hashable, Comparable, Sendable {
     public let year: Int
     public let month: Int
     public let day: Int
 
-    /// nil for a date that does not exist, such as February 30.
+    /// 2월 30일처럼 없는 날짜면 nil.
     public init?(year: Int, month: Int, day: Int) {
         let components = DateComponents(year: year, month: month, day: day)
         guard (1...9999).contains(year), components.isValidDate(in: Self.utc) else { return nil }
@@ -18,14 +18,14 @@ public struct LocalDay: Hashable, Comparable, Sendable {
         self.day = day
     }
 
-    /// Parses exactly `YYYY-MM-DD` with ASCII digits.
+    /// ASCII 숫자로 된 정확한 `YYYY-MM-DD`만 읽는다.
     public init?(_ text: String) {
         guard let match = text.wholeMatch(of: /([0-9]{4})-([0-9]{2})-([0-9]{2})/),
               let year = Int(match.1), let month = Int(match.2), let day = Int(match.3) else { return nil }
         self.init(year: year, month: month, day: day)
     }
 
-    /// The day that contains `date` on a wall clock in `timeZone`.
+    /// `timeZone`의 벽시계로 `date`가 속한 날짜.
     public init(containing date: Date, in timeZone: TimeZone) {
         let parts = Self.gregorian(in: timeZone).dateComponents([.year, .month, .day], from: date)
         self.year = parts.year!
@@ -33,7 +33,7 @@ public struct LocalDay: Hashable, Comparable, Sendable {
         self.day = parts.day!
     }
 
-    /// `days` may be negative.
+    /// `days`는 음수여도 된다.
     public func adding(days: Int) -> LocalDay {
         let moved = Self.utc.date(byAdding: .day, value: days, to: noonUTC)!
         return LocalDay(containing: moved, in: .gmt)
@@ -43,8 +43,8 @@ public struct LocalDay: Hashable, Comparable, Sendable {
         Weekday(calendarWeekday: Self.utc.component(.weekday, from: noonUTC))
     }
 
-    /// The instant this day shows `time` in `timeZone`. A time skipped by a daylight saving
-    /// change moves forward to the next valid instant.
+    /// 이 날짜에 `timeZone`의 시계가 `time`을 가리키는 순간. 일광 절약 시간 전환으로 건너뛴
+    /// 시각이면 그다음 유효한 순간으로 옮긴다.
     public func date(at time: ClockTime, in timeZone: TimeZone) -> Date {
         let components = DateComponents(year: year, month: month, day: day, hour: time.hour, minute: time.minute)
         return Self.gregorian(in: timeZone).date(from: components)!
@@ -60,8 +60,8 @@ public struct LocalDay: Hashable, Comparable, Sendable {
 
     private static let utc = gregorian(in: .gmt)
 
-    /// Always Gregorian, whatever calendar the user picked, so the stored year is the
-    /// Gregorian year.
+    /// 사용자가 고른 달력과 상관없이 언제나 그레고리력을 써서, 저장한 연도가 그레고리력 연도가
+    /// 되게 한다.
     private static func gregorian(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone

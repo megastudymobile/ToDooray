@@ -1,40 +1,40 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-// What the briefing scans return. `DoorayClient.scanMessenger` and `scanTaskChanges` build
-// these; the public initializers exist so other targets can write rule tests with them.
+// 브리핑 수집이 돌려주는 값. `DoorayClient.scanMessenger`와 `scanTaskChanges`가 만든다.
+// 공개 이니셜라이저는 다른 타깃이 이 값으로 규칙 테스트를 쓸 수 있게 둔다.
 
-// MARK: - Messenger
+// MARK: - 메신저
 
-/// One messenger message inside the scan window. Bot messages appear only when they carry
-/// an urgent word (`ChatMessage.urgentWords`).
+/// 수집 범위 안의 메신저 메시지 하나. 봇 메시지는 급한 단어(`ChatMessage.urgentWords`)가
+/// 들어 있을 때만 나온다.
 public struct ChatMessage: Sendable, Hashable {
     public enum RoomKind: String, Sendable, Hashable {
-        /// A 1:1 room. The API's `type` is `direct`.
+        /// 1:1 방. API의 `type`은 `direct`다.
         case direct
-        /// A group room. The API's `type` is `private`.
+        /// 그룹 방. API의 `type`은 `private`다.
         case group
         case other
     }
 
     public enum Sender: Sendable, Hashable {
-        /// `name` is empty when the member lookup failed.
+        /// 멤버 조회에 실패하면 `name`은 비어 있다.
         case member(name: String, isMe: Bool)
-        /// Any sender whose `type` is not `member`, including a message without a sender.
+        /// `type`이 `member`가 아닌 모든 보낸 사람. 보낸 사람이 없는 메시지도 여기에 든다.
         case bot
     }
 
-    /// Bot messages are kept only when their text contains one of these, case-sensitively.
+    /// 봇 메시지는 텍스트에 이 중 하나가 있을 때만 남긴다. 대소문자를 구분한다.
     public static let urgentWords = ["장애", "긴급", "서비스 중단", "오류 발생", "incident", "critical"]
 
     public let roomID: String
     public let id: String
     public let sentAt: Date
     public let roomKind: RoomKind
-    /// Often empty for direct rooms. At most 100 characters.
+    /// 1:1 방은 자주 비어 있다. 최대 100자.
     public let roomTitle: String
     public let sender: Sender
-    /// As sent, at most 950 characters.
+    /// 보낸 그대로, 최대 950자.
     public let text: String
 
     public init(roomID: String, id: String, sentAt: Date, roomKind: RoomKind, roomTitle: String, sender: Sender, text: String) {
@@ -52,23 +52,22 @@ public struct ChatMessage: Sendable, Hashable {
     }
 }
 
-/// The result of one messenger scan. A room that could not be read completely is counted in
-/// `faults`, `gaps` or `unidentified` and left out of `checked`, so the next scan reads it
-/// again from the same lower bound.
+/// 메신저 수집 한 번의 결과. 끝까지 읽지 못한 방은 `faults`, `gaps`, `unidentified` 중 하나에
+/// 세고 `checked`에서 빼므로, 다음 수집이 같은 하한부터 다시 읽는다.
 public struct MessengerScan: Sendable, Hashable {
-    /// Rooms in order of their last change, newest first; each room's messages oldest first.
+    /// 방은 마지막 변경이 최근인 순, 방마다 메시지는 오래된 순.
     public let messages: [ChatMessage]
-    /// Rooms read completely up to the scan's `now`, keyed by room id. Pass these back as
-    /// `since` next time.
+    /// 수집의 `now`까지 끝까지 읽은 방. 키는 방 ID다. 다음 수집에 `since`로 다시
+    /// 넘긴다.
     public let checked: [String: Date]
-    /// Open rooms in the channel list. Archived, hidden and abnormal rooms are not counted.
+    /// 채널 목록에 있는 열린 방의 수. 보관됨, 숨김, 비정상 방은 세지 않는다.
     public let roomCount: Int
-    /// Log reads that failed. 401 and cancellation throw instead.
+    /// 실패한 메시지 읽기의 수. 401과 취소는 세지 않고 throw한다.
     public let faults: Int
-    /// Rooms whose 50 newest messages were all inside the window, plus rooms with a message
-    /// whose `sentAt` could not be read. Older messages may be missing.
+    /// 최신 메시지 50개가 모두 범위 안에 있던 방과, `sentAt`을 읽을 수 없는 메시지가 있던 방.
+    /// 더 오래된 메시지가 빠졌을 수 있다.
     public let gaps: Int
-    /// Rooms that did not say which member I am. Their messages are left out.
+    /// 내가 어느 멤버인지 알려 주지 않은 방. 이 방의 메시지는 뺀다.
     public let unidentified: Int
 
     public var isComplete: Bool { faults == 0 && gaps == 0 && unidentified == 0 }
@@ -83,9 +82,9 @@ public struct MessengerScan: Sendable, Hashable {
     }
 }
 
-// MARK: - Tasks
+// MARK: - 업무
 
-/// How a task involves me. Membership through a group counts.
+/// 업무가 나와 관련된 방식. 그룹을 통한 참여도 센다.
 public enum TaskRole: String, Sendable, Hashable {
     /// `users.to`
     case assignee
@@ -99,10 +98,10 @@ public struct TaskComment: Sendable, Hashable {
     public let postID: String
     public let id: String
     public let createdAt: Date
-    /// Empty when the member lookup failed.
+    /// 멤버 조회에 실패하면 비어 있다.
     public let authorName: String
     public let isMine: Bool
-    /// Plain text, at most 500 characters.
+    /// 평문, 최대 500자.
     public let text: String
 
     public init(postID: String, id: String, createdAt: Date, authorName: String, isMine: Bool, text: String) {
@@ -115,28 +114,28 @@ public struct TaskComment: Sendable, Hashable {
     }
 }
 
-/// A task that involves me and changed inside the scan window.
+/// 수집 범위 안에서 바뀐, 나와 관련된 업무.
 public struct TaskChange: Sendable, Hashable, Identifiable {
     public let id: String
     public let projectID: String
     public let projectCode: String
     public let number: Int
-    /// At most 200 characters.
+    /// 최대 200자.
     public let subject: String
     public let roles: Set<TaskRole>
     public let authorName: String
-    /// Created inside the window.
+    /// 범위 안에서 만들어졌다.
     public let isNew: Bool
     public let updatedAt: Date
-    /// nil when there is none or it could not be read.
+    /// 없거나 읽을 수 없으면 nil.
     public let dueDate: Date?
-    /// The task's overall workflow name, at most 50 characters.
+    /// 업무 전체의 워크플로 이름, 최대 50자.
     public let workflowName: String
     public let closed: Bool
-    /// The start of the body as plain text, at most 700 characters. Only new tasks carry it;
-    /// nil for the rest and when the read failed.
+    /// 본문 앞부분의 평문, 최대 700자. 새 업무에만 있고,
+    /// 나머지 업무와 읽기에 실패했을 때는 nil이다.
     public let body: String?
-    /// Comments inside the window, oldest first. At most the 20 newest are read.
+    /// 범위 안의 댓글, 오래된 순. 최신 20개까지만 읽는다.
     public let comments: [TaskComment]
 
     public var key: String { "\(projectCode)-\(number)" }
@@ -163,13 +162,13 @@ public struct TaskChange: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A task created inside the window in one of my projects that does not involve me. Kept
-/// for conversation summaries only.
+/// 내 프로젝트에서 범위 안에 만들어졌지만 나와 관련 없는 업무. 대화 요약에만
+/// 쓴다.
 public struct NewTaskElsewhere: Sendable, Hashable, Identifiable {
     public let id: String
     public let projectCode: String
     public let number: Int
-    /// At most 150 characters.
+    /// 최대 150자.
     public let subject: String
     public let authorName: String
     public let createdAt: Date
@@ -186,35 +185,35 @@ public struct NewTaskElsewhere: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Why a task scan is incomplete. Project issues carry the project code, task issues the
-/// task key (`CODE-number`).
+/// 업무 수집이 덜 된 이유. 프로젝트 이슈에는 프로젝트 코드가, 업무 이슈에는 업무 키
+/// (`CODE-number`)가 들어 있다.
 public enum ScanIssue: Sendable, Hashable {
-    /// The project list failed, so no project was read.
+    /// 프로젝트 목록을 읽지 못해 어느 프로젝트도 읽지 않았다.
     case projectsFailed
-    /// The project list was longer than the page limit.
+    /// 프로젝트 목록이 페이지 한도보다 길었다.
     case projectLimit
-    /// A page of the project's changed tasks failed. Pages before it are kept.
+    /// 프로젝트의 바뀐 업무 페이지 하나를 읽지 못했다. 그 앞의 페이지는 남긴다.
     case postsFailed(String)
-    /// Five pages of changes and still more inside the window.
+    /// 바뀐 업무를 다섯 페이지 읽었는데도 범위 안에 더 남았다.
     case postLimit(String)
-    /// The comment read failed, so the task has no comments and no body.
+    /// 댓글을 읽지 못해 이 업무에는 댓글도 본문도 없다.
     case commentsFailed(String)
-    /// The 20 newest comments were all inside the window and more exist.
+    /// 최신 댓글 20개가 모두 범위 안이었고 더 있다.
     case commentLimit(String)
-    /// The body read of a new task failed.
+    /// 새 업무의 본문을 읽지 못했다.
     case postFailed(String)
 }
 
-/// The result of one task scan.
+/// 업무 수집 한 번의 결과.
 public struct TaskScan: Sendable, Hashable {
-    /// Newest change first.
+    /// 최근에 바뀐 순.
     public let tasks: [TaskChange]
-    /// Newest first.
+    /// 최신순.
     public let others: [NewTaskElsewhere]
-    /// Projects in the project list.
+    /// 프로젝트 목록에 있는 프로젝트의 수.
     public let projectCount: Int
     public let issues: [ScanIssue]
-    /// The scan window is `since...checkedAt`.
+    /// 수집 범위는 `since...checkedAt`이다.
     public let since: Date
     public let checkedAt: Date
 

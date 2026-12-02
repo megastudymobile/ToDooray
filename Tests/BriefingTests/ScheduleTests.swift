@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import Briefing
 
-/// `fixtures/briefing/schedule.json`. Expected values come from the old briefing's
-/// behavior, not from this code.
+/// `fixtures/briefing/schedule.json`. 기대값은 이 코드가 아니라 기존 브리핑의
+/// 동작에서 가져왔다.
 private struct ScheduleFixture: Decodable {
     let timeZone: String
     let workHours: [String: WorkHours]
@@ -54,7 +54,7 @@ struct RunTimesCase: Decodable, Sendable, CustomStringConvertible {
     var description: String { name }
 }
 
-/// A work hours object the app must refuse, kept as JSON text.
+/// 앱이 거절해야 하는 업무 시간 객체. JSON 텍스트로 둔다.
 struct RejectedCase: Sendable, CustomStringConvertible {
     let name: String
     let json: Data

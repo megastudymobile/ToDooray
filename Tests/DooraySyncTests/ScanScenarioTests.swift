@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import DooraySync
 
-/// The briefing scan scenarios: every fixtures/scenarios directory whose scenario.json has
-/// a `scan` object. Each scan runs once and is compared with expected.json.
+/// 브리핑 수집 시나리오. fixtures/scenarios 아래에서 scenario.json에 `scan` 객체가 있는
+/// 폴더 전부다. 수집을 한 번씩 돌려 expected.json과 비교한다.
 @Suite struct ScanScenarioTests {
     @Test(arguments: try Scenario.scans())
     func scan(_ scenario: Scenario) async throws {
@@ -69,7 +69,7 @@ import Testing
         #expect(second == first)
     }
 
-    /// The request budget of docs/briefing-plan.md P5, checked against what the scans sent.
+    /// docs/briefing-plan.md P5의 요청 예산을 수집이 실제로 보낸 요청과 비교한다.
     @Test func scansStayInsideTheRequestBudget() async throws {
         let messenger = ScenarioHarness(try Scenario.named("messenger-basic"))
         guard case .messenger(let chat) = try await messenger.runScan().get() else { return }
@@ -81,7 +81,7 @@ import Testing
             if case .member(let name, _) = message.sender { return name }
             return nil
         })
-        // Archived and unchanged rooms cost nothing; a changed room costs one to three reads.
+        // 보관된 방과 바뀌지 않은 방은 요청이 없고, 바뀐 방은 읽기 한 번에서 세 번이 든다.
         #expect(chat.roomCount == 4 && roomsRead == 3)
         #expect(logReads.count <= 3 * roomsRead)
         #expect(chatLookups == senders.count)
@@ -126,7 +126,7 @@ extension ScenarioHarness {
         case tasks(TaskScan)
     }
 
-    /// Runs the scenario's `scan` once.
+    /// 시나리오의 `scan`을 한 번 돌린다.
     func runScan() async -> Result<ScanOutcome, DoorayError> {
         do {
             switch scenario.scan {
@@ -164,7 +164,7 @@ struct RequestBudget: Decodable {
 
 struct ExpectedMessengerScan: Decodable {
     let messages: [MessageRow]
-    /// Room ids. Every checked room is checked at the scenario's `now`.
+    /// 방 ID. 확인한 방은 모두 시나리오의 `now`에 확인한 것이다.
     let checked: [String]
     let roomCount: Int
     let faults: Int
@@ -186,7 +186,7 @@ struct ExpectedMessengerScan: Decodable {
     }
 }
 
-/// `sender` is `member:<name>`, `me:<name>` or `bot`.
+/// `sender`는 `member:<이름>`, `me:<이름>`, `bot` 중 하나다.
 struct MessageRow: Decodable, Equatable, CustomStringConvertible {
     let room: String
     let id: String
@@ -216,7 +216,7 @@ struct ExpectedTaskScan: Decodable {
     let tasks: [TaskRow]
     let others: [OtherRow]
     let projectCount: Int
-    /// `ScanIssue.fixtureName` values, in order.
+    /// `ScanIssue.fixtureName` 값, 생긴 순서대로.
     let issues: [String]
     let budget: RequestBudget
 
@@ -236,7 +236,7 @@ struct TaskRow: Decodable, Equatable, CustomStringConvertible {
     let id: String
     let key: String
     let subject: String
-    /// Sorted `TaskRole` raw values.
+    /// 정렬한 `TaskRole` raw value.
     let roles: [String]
     let author: String
     let isNew: Bool
@@ -298,7 +298,7 @@ struct OtherRow: Decodable, Equatable {
 }
 
 extension ScanIssue {
-    /// How expected.json writes the issue: the case name, then `:` and its argument.
+    /// expected.json이 이슈를 적는 방식: case 이름, 그다음 `:`와 인자.
     var fixtureName: String {
         switch self {
         case .projectsFailed: "projectsFailed"
@@ -312,7 +312,7 @@ extension ScanIssue {
     }
 }
 
-/// An ISO 8601 string in expected.json, compared as an instant.
+/// expected.json의 ISO 8601 문자열. 시각으로 비교한다.
 @propertyWrapper
 struct ISODate: Decodable, Equatable {
     var wrappedValue: Date
@@ -353,7 +353,7 @@ struct OptionalISODate: Decodable, Equatable {
 }
 
 extension KeyedDecodingContainer {
-    /// A missing `dueDate` key reads as nil, like an explicit null.
+    /// `dueDate` 키가 없으면 명시적인 null처럼 nil로 읽는다.
     func decode(_ type: OptionalISODate.Type, forKey key: Key) throws -> OptionalISODate {
         try decodeIfPresent(type, forKey: key) ?? OptionalISODate(wrappedValue: nil)
     }

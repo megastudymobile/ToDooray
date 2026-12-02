@@ -116,6 +116,24 @@ import Testing
         #expect(text.contains(#""version":1"#))
     }
 
+    @Test func aTodoKeepsItsWrittenDueAndItsDeadline() throws {
+        let todo = try #require(Todo(
+            refs: [.task(postID: "801")], title: "검토", nextAction: "답장", due: "12/3(목) 14:00",
+            dueAt: at("2026-12-03T14:00:00+09:00"), place: "FE", receivedAt: at("2026-12-02T10:00:00+09:00")
+        ))
+        let json = try encodeJSON(todo)
+        #expect(String(decoding: json, as: UTF8.self).contains(#""dueAt":"2026-12-03T05:00:00Z""#))
+        #expect(try decodeJSON(Todo.self, from: json) == todo)
+    }
+
+    @Test func aTodoWrittenBeforeDueAtStillLoads() throws {
+        // `dueAt`이 생기기 전의 파일. 기한은 글로만 남고 기한 시각은 없다.
+        let old = #"{"refs":["task:801"],"title":"t","nextAction":"a","due":"2026-12-03","place":"p","receivedAt":"2026-12-02T01:00:00Z"}"#
+        let todo = try decodeJSON(Todo.self, from: old)
+        #expect(todo.due == "2026-12-03")
+        #expect(todo.dueAt == nil)
+    }
+
     @Test func reportedRefsAreEveryTodoReferenceOfTheDay() {
         let record = DayRecord(day: day("2026-12-02"), briefings: [
             briefing([todo(.task(postID: "1"), .comment(postID: "1", commentID: "2"))]),

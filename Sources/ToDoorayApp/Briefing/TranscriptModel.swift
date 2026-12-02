@@ -244,7 +244,7 @@ struct TodoCard: Equatable, Identifiable {
     /// `업무`, `메신저`. 참조 순서대로 출처마다 하나.
     var sources: [String]
     var title: String
-    /// `12/3(목)까지`, `오늘 16:00까지 · 1시간 지남`. 적힌 기한이 없으면 nil.
+    /// 적힌 기한에 `까지`를 붙인 글. `12/3(목)까지`, `12/3(목) 14:00까지 · 1시간 지남`. 적힌 기한이 없으면 nil.
     var due: String?
     var nextAction: String
     /// `예시-프로젝트/12 · 14:02`
@@ -343,27 +343,6 @@ enum TodoMerge {
         }
         return kept
     }
-}
-
-/// 할 일의 기한. `due`는 원문에 기한이 있을 때만 적힌다. 앱은 `YYYY-MM-DD`와 ISO 8601 일시를 읽고,
-/// 그 밖의 글은 적힌 그대로 보여 주며 기한 지남으로 보지 않는다.
-enum DueDate: Equatable {
-    case deadline(Date, hasTime: Bool)
-    case text(String)
-
-    static func parse(_ text: String, in timeZone: TimeZone) -> DueDate {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if let day = LocalDay(trimmed) {
-            // 그날 하루 전체가 기한이다. 다음 날 0시부터 기한 지남.
-            return .deadline(day.adding(days: 1).date(at: midnight, in: timeZone), hasTime: false)
-        }
-        if let date = try? Date.ISO8601FormatStyle().parse(trimmed) {
-            return .deadline(date, hasTime: true)
-        }
-        return .text(trimmed)
-    }
-
-    private static let midnight = ClockTime(hour: 0, minute: 0)!
 }
 
 // MARK: - 모델
@@ -752,12 +731,12 @@ private struct CardBuilder {
 
     func card(_ todo: Todo, in scope: String, badge: TodoCard.Badge?, compact: Bool) -> TodoCard {
         let state = ledger.state(of: todo.refs)
-        let due = todo.due.map { DueDate.parse($0, in: timeZone) }
-        let isOverdue = if case .deadline(let deadline, _) = due { deadline <= now } else { false }
+        // 기한 지남은 답이 정한 `dueAt`으로만 판단한다. 적힌 기한(`due`)은 글로만 보여 준다.
+        let isOverdue = state == .open && todo.dueAt.map { $0 <= now } == true
+        let hasDue = todo.due != nil || todo.dueAt != nil
 
-        let bar: TodoCard.Bar = switch (state, due) {
-        case (.open, nil): .none
-        case (.open, _): isOverdue ? .overdue : .due
+        let bar: TodoCard.Bar = switch state {
+        case .open: isOverdue ? .overdue : (hasDue ? .due : .none)
         default: .none
         }
         let stateText: String? = switch state {
@@ -771,7 +750,7 @@ private struct CardBuilder {
             ref: todo.id,
             sources: TranscriptModel.sourceNames(todo.refs),
             title: todo.title,
-            due: due.map { dueText($0, overdue: isOverdue && state == .open) },
+            due: todo.due.map { dueText($0, overdue: isOverdue ? todo.dueAt : nil) },
             nextAction: todo.nextAction,
             origin: "\(todo.place) · \(BriefingFormat.time(todo.receivedAt, on: shownDay, in: timeZone))",
             links: links(todo.refs),
@@ -784,20 +763,12 @@ private struct CardBuilder {
         )
     }
 
-    private func dueText(_ due: DueDate, overdue: Bool) -> String {
-        switch due {
-        case .text(let text):
-            return BriefingCopy.due(text)
-        case .deadline(let deadline, let hasTime):
-            let today = LocalDay(containing: now, in: timeZone)
-            // 날짜만 있는 기한은 다음 날 0시이므로, 마감되는 그날의 이름을 쓴다.
-            let day = LocalDay(containing: hasTime ? deadline : deadline.addingTimeInterval(-1), in: timeZone)
-            // 기존 브리핑처럼 오늘만 상대적으로 부른다: `오늘 16:00까지`, `12/3(목)까지`.
-            var when = day == today ? BriefingCopy.today : BriefingFormat.shortDay(day)
-            if hasTime { when += " \(BriefingFormat.time(deadline, in: timeZone))" }
-            let text = BriefingCopy.due(when)
-            return overdue ? BriefingCopy.overdue(text, elapsed: BriefingFormat.elapsed(now.timeIntervalSince(deadline))) : text
-        }
+    /// 적힌 기한 뒤에 `까지`를 붙인다. 기한이 지났으면 `deadline`부터 지난 시간을 덧붙인다:
+    /// `12/3(목) 14:00까지 · 1시간 지남`.
+    private func dueText(_ due: String, overdue deadline: Date?) -> String {
+        let text = BriefingCopy.due(due)
+        guard let deadline else { return text }
+        return BriefingCopy.overdue(text, elapsed: BriefingFormat.elapsed(now.timeIntervalSince(deadline)))
     }
 
     /// ID로 만드는 Dooray 업무 링크. 참조에 프로젝트 ID가 없으므로 테넌트의 프로젝트 없는 업무

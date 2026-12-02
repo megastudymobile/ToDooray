@@ -13,7 +13,7 @@ import DooraySync
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
-///     settings <tab>   the same, with the window switched to `connect` or `filter`
+///     settings <tab>   위와 같고, 창을 `connect` 또는 `filter` 탭으로 바꾼다
 ///     now <ISO 8601>   {"type":"ok"}, and the render clock is frozen there
 ///     filter <json>    {"type":"ok"}, and the task filter is set; `filter null` clears it.
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group

@@ -28,7 +28,7 @@ struct EnvelopeStatus: Decodable {
 struct Envelope<Payload: Decodable>: Decodable {
     let result: Payload?
     let totalCount: Int?
-    /// Only the messenger log call sends it, next to `result`. True when older messages exist.
+    /// 메신저 메시지 읽기 호출만 `result` 옆에 보낸다. 더 오래된 메시지가 있으면 true.
     let hasMore: Bool?
 }
 
@@ -247,9 +247,9 @@ enum Endpoint: Sendable {
     case member(MemberID)
     case channels
     case channelLogs(String, size: Int)
-    /// Newest change first. `updatedSince` is the ISO 8601 text of the lower bound.
+    /// 최근에 바뀐 순. `updatedSince`는 하한의 ISO 8601 텍스트다.
     case changedPosts(ProjectID, updatedSince: String)
-    /// Newest comment first. The page carries the size.
+    /// 최신 댓글 순. 크기는 페이지 값이 정한다.
     case comments(ProjectID, postID: String)
     case post(ProjectID, postID: String)
 
@@ -295,8 +295,8 @@ enum Endpoint: Sendable {
         let url = base.appending(path: path)
         guard !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         components.queryItems = query
-        // Foundation leaves "+" as is, and servers read it as a space. A time zone offset
-        // such as "+09:00" has to arrive intact.
+        // Foundation은 "+"를 그대로 두는데, 서버는 이를 공백으로 읽는다. "+09:00" 같은
+        // 시간대 오프셋이 그대로 도착해야 한다.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url ?? url
     }

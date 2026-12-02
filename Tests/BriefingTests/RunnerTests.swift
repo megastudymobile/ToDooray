@@ -62,6 +62,7 @@ import Testing
         #expect(report.briefing.runner == kind.name)
         #expect(report.briefing.todos.count == 6)
         #expect(report.droppedRefs == ["task:777", "mail:10:31", "nonsense"])
+        #expect(report.droppedDueAts == ["2026-12-04 18:00"])
         #expect(report.usedRunnerDefault == false)
         #expect(report.costUSD == (kind.name == .claude ? 0.25 : nil))
 

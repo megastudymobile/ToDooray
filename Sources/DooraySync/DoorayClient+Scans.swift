@@ -1,30 +1,30 @@
 // Author: JunyoungJung · 2026-12-02
 import Foundation
 
-// The briefing scans, ported from collect_dooray.py's `chat` and `task` modes.
+// 브리핑 수집. collect_dooray.py의 `chat`, `task` 모드를 옮겼다.
 //
-// Unlike `fetchOpenTasks`, a scan is not all or nothing. 401 and cancellation still throw;
-// every other failure of one room, project or task is recorded in the result and the rest
-// of the scan goes on, so the caller can say what it could not read.
+// `fetchOpenTasks`와 달리 수집은 전부 아니면 전무가 아니다. 401과 취소는 그대로 throw하지만,
+// 방, 프로젝트, 업무 하나에서 난 다른 실패는 결과에 기록하고 나머지 수집을 이어 간다. 그래서
+// 호출하는 쪽이 무엇을 읽지 못했는지 말할 수 있다.
 
 extension DoorayClient {
-    /// New messages in every open room since that room's lower bound.
+    /// 열린 모든 방에서 방별 하한 이후에 온 새 메시지.
     ///
     /// - Parameters:
-    ///   - since: Each room's lower bound, usually the `checked` of the previous scan.
-    ///   - defaultSince: The lower bound of a room missing from `since`.
-    ///   - now: The upper bound. Rooms read completely are marked checked at this instant.
+    ///   - since: 방마다의 하한. 보통 이전 수집의 `checked`다.
+    ///   - defaultSince: `since`에 없는 방의 하한.
+    ///   - now: 상한. 끝까지 읽은 방은 이 시각에 확인한 것으로 표시한다.
     ///
-    /// Requests: one channel list, one to three log reads (1, 10, then 50 messages) per room
-    /// that changed since its lower bound, and one lookup per sender whose name is not yet
-    /// known. Throws only when the channel list fails, on 401, or when cancelled.
+    /// 요청: 채널 목록 한 번, 하한 이후 바뀐 방마다 메시지 읽기 한 번에서 세 번(1개, 10개, 50개),
+    /// 이름을 아직 모르는 보낸 사람마다 조회 한 번. 채널 목록을 읽지 못했거나 401이거나
+    /// 취소됐을 때만 throw한다.
     public func scanMessenger(since: [String: Date], defaultSince: Date, now: Date) async throws(DoorayError) -> MessengerScan {
         let listed: [ChannelDTO] = try await one(.channels)
         var seen = Set<String>()
         let rooms = listed
             .compactMap(\.room)
             .filter { seen.insert($0.id).inserted }
-            // The most recently changed rooms first, so a partial result covers the busy ones.
+            // 최근에 바뀐 방부터 읽어, 일부만 읽은 결과도 바쁜 방을 담게 한다.
             .sorted { ($0.updatedAt ?? .distantPast, $1.id) > ($1.updatedAt ?? .distantPast, $0.id) }
 
         let outcomes = try await boundedMap(rooms, width: policy.maxConcurrentRequests) {
@@ -61,13 +61,12 @@ extension DoorayClient {
         )
     }
 
-    /// Tasks in my projects that changed since `since` and involve me, with their recent
-    /// comments, plus new tasks that do not involve me.
+    /// 내 프로젝트에서 `since` 이후 바뀌었고 나와 관련된 업무와 그 최근 댓글, 그리고 나와
+    /// 관련 없는 새 업무.
     ///
-    /// Requests: my member id once per client, the project list pages, up to five pages of
-    /// changed tasks per project, then per related task one comment read and, for a new
-    /// task, one body read, and one lookup per author whose name is not yet known. Throws
-    /// only when my member id cannot be read, on 401, or when cancelled.
+    /// 요청: 클라이언트마다 내 멤버 ID 한 번, 프로젝트 목록 페이지, 프로젝트마다 바뀐 업무 최대
+    /// 다섯 페이지, 관련 업무마다 댓글 읽기 한 번과 새 업무면 본문 읽기 한 번, 이름을 아직 모르는
+    /// 작성자마다 조회 한 번. 내 멤버 ID를 읽지 못했거나 401이거나 취소됐을 때만 throw한다.
     public func scanTaskChanges(since: Date, now: Date) async throws(DoorayError) -> TaskScan {
         let me = try await member()
         var issues: [ScanIssue] = []
@@ -148,7 +147,7 @@ extension DoorayClient {
                 workflowName: clipped(post.workflowName ?? "", limit: 50),
                 closed: post.closed,
                 body: detail.body,
-                // The API returns the newest first.
+                // API는 최신순으로 준다.
                 comments: comments.reversed()
             ))
         }
@@ -173,12 +172,12 @@ extension DoorayClient {
         )
     }
 
-    // MARK: - Messenger steps
+    // MARK: - 메신저 단계
 
-    /// One room, read with 1, then 10, then 50 messages while older ones remain, exactly as
-    /// collect_dooray.py's `scan_room`.
+    /// 방 하나를 읽는다. 더 오래된 메시지가 남아 있는 동안 1개, 10개, 50개 순으로 늘려 읽는다.
+    /// collect_dooray.py의 `scan_room`과 똑같다.
     private func scanRoom(_ room: Room, after lower: Date, now: Date) async throws(DoorayError) -> RoomOutcome {
-        // A room unchanged since its lower bound cannot hold a newer message.
+        // 하한 이후 바뀌지 않은 방에는 더 새로운 메시지가 있을 수 없다.
         if let updatedAt = room.updatedAt, updatedAt < lower { return RoomOutcome(isChecked: true) }
 
         guard var logs = try await recoverableLogs(room.id, size: 1) else { return RoomOutcome(faults: 1) }
@@ -218,7 +217,7 @@ extension DoorayClient {
         return RoomOutcome(picked: picked, gaps: gaps, isChecked: gaps == 0)
     }
 
-    /// nil when the read failed for a reason that only affects this room.
+    /// 이 방에만 영향을 주는 이유로 읽기에 실패하면 nil.
     private func recoverableLogs(_ room: String, size: Int) async throws(DoorayError) -> RoomLogs? {
         switch await recoverable({ () async throws(DoorayError) -> Envelope<[ChannelLogDTO]> in
             try await self.send(.channelLogs(room, size: size), page: nil)
@@ -231,13 +230,13 @@ extension DoorayClient {
         }
     }
 
-    // MARK: - Task steps
+    // MARK: - 업무 단계
 
     private static let maxChangedPostPages = 5
     private static let commentCount = 20
 
-    /// Up to five pages of the project's changes, newest first. A failed page keeps the
-    /// pages before it.
+    /// 프로젝트의 바뀐 업무를 최신순으로 최대 다섯 페이지 읽는다. 페이지 하나가 실패하면 그
+    /// 앞의 페이지는 남긴다.
     private func changedPosts(in project: ProjectDTO, updatedSince: String, since: Date) async throws(DoorayError) -> ProjectOutcome {
         var posts: [ChangedPostDTO] = []
         for index in 0..<Self.maxChangedPostPages {
@@ -254,8 +253,8 @@ extension DoorayClient {
             }
             let batch = envelope.result ?? []
             posts += batch
-            // The server filters by day only, and the list is newest first, so a page that
-            // ends before `since` is the last one needed.
+            // 서버는 날짜 단위로만 거르고 목록은 최신순이므로, `since` 전에서 끝나는 페이지가
+            // 마지막으로 필요한 페이지다.
             let reachedOlder = batch.last?.updatedAt.map { $0 < since } ?? false
             if reachedOlder || isLastPage(batch.count, total: posts.count, envelope.totalCount) {
                 return ProjectOutcome(posts: posts, issue: nil)
@@ -264,7 +263,7 @@ extension DoorayClient {
         return ProjectOutcome(posts: posts, issue: .postLimit(project.code))
     }
 
-    /// The task's 20 newest comments and, for a new task, its body.
+    /// 업무의 최신 댓글 20개와, 새 업무면 본문.
     private func details(of post: ChangedPostDTO, since: Date) async throws(DoorayError) -> TaskOutcome {
         let page = Page(index: 0, size: Self.commentCount)
         let comments: [CommentDTO]
@@ -280,7 +279,7 @@ extension DoorayClient {
             }
         case .failure(let error):
             if error.endsScan { throw error }
-            // As collect_dooray.py: without comments the body is not read either.
+            // collect_dooray.py처럼 댓글을 읽지 못하면 본문도 읽지 않는다.
             return TaskOutcome(comments: [], body: nil, issues: [.commentsFailed(post.key)])
         }
 
@@ -296,10 +295,10 @@ extension DoorayClient {
         }
     }
 
-    // MARK: - Names
+    // MARK: - 이름
 
-    /// Looks up every member id whose name is not known yet, each once, four at a time. A
-    /// failed lookup leaves the name empty and is tried again by the next scan.
+    /// 이름을 아직 모르는 멤버 ID를 하나에 한 번씩, 네 개씩 동시에 조회한다. 실패한 조회는
+    /// 이름을 비워 두고 다음 수집에서 다시 시도한다.
     private func learnNames(of ids: [MemberID]) async throws(DoorayError) {
         let missing = Set(ids).subtracting(memberNames.keys).sorted()
         let names = try await boundedMap(missing, width: policy.maxConcurrentRequests) {
@@ -321,7 +320,7 @@ extension DoorayClient {
         }
     }
 
-    /// Keeps the names a response carries, so they need no lookup.
+    /// 응답에 함께 온 이름을 저장해, 따로 조회하지 않아도 되게 한다.
     private func remember(_ people: [PersonDTO]) {
         for person in people {
             if let id = person.organizationMemberId, let name = person.name, !name.isEmpty {
@@ -344,7 +343,7 @@ extension DoorayClient {
         return clipped(user.emailName ?? "", limit: 100)
     }
 
-    /// Runs one read and returns its failure instead of throwing it.
+    /// 읽기 하나를 실행하고, 실패를 throw하지 않고 돌려준다.
     private func recoverable<Output>(
         _ operation: () async throws(DoorayError) -> Output
     ) async -> Result<Output, DoorayError> {
@@ -357,8 +356,8 @@ extension DoorayClient {
 }
 
 extension DoorayError {
-    /// Failures that end a scan instead of being recorded: the token is wrong, or the caller
-    /// gave up.
+    /// 기록하지 않고 수집을 끝내는 실패. 토큰이 틀렸거나 호출한 쪽이
+    /// 포기했다.
     var endsScan: Bool { self == .unauthorized || self == .cancelled }
 }
 
@@ -368,30 +367,30 @@ extension ChangedPostDTO {
     }
 }
 
-// MARK: - Intermediate results
+// MARK: - 중간 결과
 
 private struct RoomLogs {
     let entries: [ChannelLogDTO]
     let hasMore: Bool
 
-    /// True when some message is older than `lower`, so the window is covered.
+    /// `lower`보다 오래된 메시지가 있어 범위를 다 덮었으면 true.
     func reaches(before lower: Date) -> Bool {
         entries.contains { ($0.sentAt ?? .distantFuture) < lower }
     }
 }
 
-/// A message kept from a room, before sender names are known.
+/// 보낸 사람 이름을 알기 전, 방에서 남긴 메시지.
 struct PickedMessage: Sendable {
     let id: String
     let sentAt: Date
     let text: String
-    /// nil for a bot.
+    /// 봇이면 nil.
     let senderID: MemberID?
     let isMine: Bool
 }
 
 struct RoomOutcome: Sendable {
-    /// Newest first, as the API returns them.
+    /// API가 주는 대로 최신순.
     var picked: [PickedMessage] = []
     var faults = 0
     var gaps = 0

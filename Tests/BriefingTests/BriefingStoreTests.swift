@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Briefing
 
-/// A store in a fresh folder under `$TMPDIR`, removed afterwards.
+/// `$TMPDIR` 아래 새 폴더에 만든 저장소. 끝나면 지운다.
 private func withStore(_ body: (BriefingStore, URL) async throws -> Void) async throws {
     let root = URL.temporaryDirectory.appending(path: "BriefingStoreTests-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -11,7 +11,7 @@ private func withStore(_ body: (BriefingStore, URL) async throws -> Void) async 
     try await body(BriefingStore(directory: directory, timeZone: seoul), directory)
 }
 
-/// One action at noon, Seoul time, so `day` gets a file.
+/// 서울 시각 정오의 행동 하나. `day`에 파일이 생긴다.
 private func touch(_ store: BriefingStore, _ day: LocalDay) async throws {
     try await store.append(UserAction(.done(.task(postID: "1")), at: day.date(at: ClockTime("12:00")!, in: seoul)))
 }
@@ -41,7 +41,7 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
 
             #expect(try await store.record(for: today) == DayRecord(day: today, briefings: [morning], actions: [done]))
             #expect(try await store.availableDays() == [today])
-            // A second store on the same folder, as after a relaunch, reads the same day.
+            // 다시 실행한 뒤처럼 같은 폴더를 쓰는 두 번째 저장소도 같은 날짜를 읽는다.
             let relaunched = BriefingStore(directory: directory, timeZone: seoul)
             #expect(try await relaunched.record(for: today).briefings == [morning])
         }
@@ -49,7 +49,7 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
 
     @Test func filesByTheDayInTheStoreTimeZone() async throws {
         try await withStore { store, _ in
-            // 00:30 on December 2 in Seoul is still December 1 in UTC.
+            // 서울의 12월 2일 00:30은 UTC로는 아직 12월 1일이다.
             try await store.append(briefing([todo(.task(postID: "1"))], at: "2026-12-01T15:30:00Z"))
             #expect(try await store.availableDays() == [today])
         }
@@ -73,7 +73,7 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
             #expect(try permissions(directory) == 0o700)
             #expect(try isExcludedFromBackup(file))
             #expect(try isExcludedFromBackup(directory))
-            // The temporary file of each write is gone.
+            // 쓰기마다 만든 임시 파일이 남아 있지 않다.
             #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["2026-12-02.json"])
         }
     }
@@ -85,7 +85,7 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
             for name in ["notes.txt", "2026-02-30.json", "2026-12-01.json.bak", "2026-12-1.json"] {
                 try Data("x".utf8).write(to: directory.appending(path: name))
             }
-            // An unreadable file with a day name is still listed. Opening it is the caller's step.
+            // 읽을 수 없는 파일도 이름이 날짜면 목록에 나온다. 여는 것은 호출하는 쪽의 일이다.
             try Data("{".utf8).write(to: directory.appending(path: "2026-12-01.json"))
             #expect(try await store.availableDays() == [day("2026-11-30"), day("2026-12-01"), today])
         }
@@ -100,8 +100,8 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
         }
     }
 
-    /// The last day each retention keeps, counted back from today. From the requirement:
-    /// 30 days keeps the file from 30 days ago and deletes the one from 31 days ago.
+    /// 보관 기간마다 오늘부터 거꾸로 세어 남는 마지막 날짜. 요구 사항대로
+    /// 30일은 30일 전 파일을 남기고 31일 전 파일을 지운다.
     @Test(arguments: [(Retention.today, 0), (.days7, 7), (.days30, 30), (.days90, 90), (.year1, 365)])
     func retentionKeepsItsBoundaryDay(_ retention: Retention, _ daysBack: Int) async throws {
         try await withStore { store, _ in
@@ -164,7 +164,7 @@ private func isCorrupt(_ error: BriefingStoreError?, day expected: LocalDay) -> 
             await #expect(throws: BriefingStoreError.self) { try await store.reportedRefs(on: today) }
 
             #expect(try Data(contentsOf: file) == garbage)
-            // Other days are unaffected.
+            // 다른 날짜는 그대로다.
             #expect(try await store.record(for: day("2026-12-01")).actions.count == 1)
         }
     }

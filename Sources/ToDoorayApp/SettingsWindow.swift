@@ -2,13 +2,13 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// The settings tabs. The raw values are the names the Debug console takes.
+/// 설정 탭. raw value는 디버그 콘솔이 받는 이름이다.
 enum SettingsTab: String {
     case connect
     case filter
 }
 
-/// Which settings tab is selected. It lives outside the view so `show(tab:)` can switch it.
+/// 어느 설정 탭을 골랐는지. `show(tab:)`이 바꿀 수 있도록 뷰 밖에 둔다.
 @MainActor
 @Observable
 final class SettingsTabSelection {
@@ -27,7 +27,7 @@ final class SettingsWindowController {
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
 
-    /// Opens the window on `tab`, or on the tab it showed last when `tab` is nil.
+    /// `tab`으로 창을 연다. `tab`이 nil이면 마지막에 보던 탭으로 연다.
     func show(tab: SettingsTab? = nil) {
         if let tab { selection.tab = tab }
         model.reloadMilestones()
@@ -40,7 +40,7 @@ final class SettingsWindowController {
 
     private func makeWindow() -> NSWindow {
         let content = NSHostingController(rootView: SettingsView(model: model, selection: selection))
-        // Follows the selected tab, so the window shrinks as well as grows when the tab changes.
+        // 고른 탭을 따라가므로, 탭이 바뀌면 창이 커질 뿐 아니라 작아지기도 한다.
         content.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable]

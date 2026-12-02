@@ -41,6 +41,8 @@ public struct RunReport: Hashable, Sendable {
     public let usedRunnerDefault: Bool
     /// 답에 있었지만 입력에 없던 참조. 브리핑에는 넣지 않았다.
     public let droppedRefs: [String]
+    /// 답에 있었지만 형식이 틀려 버린 기한 시각(`dueAt`). 그 할 일은 기한 시각 없이 남는다.
+    public let droppedDueAts: [String]
     /// 브리핑을 낸 실행에 걸린 시간(초).
     public let seconds: Double
     /// 실행기가 알려 준 비용(달러). 알려 주는 실행기(Claude)만 있다.
@@ -156,6 +158,7 @@ public struct Runner: Sendable {
                 let checked = decoded.briefing(for: input, runner: kind.name, createdAt: Date())
                 return RunReport(
                     briefing: checked.briefing, usedRunnerDefault: usedRunnerDefault, droppedRefs: checked.droppedRefs,
+                    droppedDueAts: checked.droppedDueAts,
                     seconds: Double(result.elapsed.components.seconds) + Double(result.elapsed.components.attoseconds) / 1e18,
                     costUSD: answer.cost
                 )

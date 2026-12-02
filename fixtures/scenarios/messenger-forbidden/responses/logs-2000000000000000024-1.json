@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000901",
+      "seq": 901,
+      "sentAt": "2026-12-02T04:10:00Z",
+      "text": "재현 영상 첨부합니다",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": true
+}

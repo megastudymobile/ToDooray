@@ -1,0 +1,75 @@
+{
+  "messages": [
+    {
+      "room": "2000000000000000002",
+      "id": "2100000000000000203",
+      "sentAt": "2026-12-02T13:00:00+09:00",
+      "roomKind": "group",
+      "roomTitle": "앱 배포",
+      "sender": "member:박팀장",
+      "text": "@김담당 배포 승인 부탁드립니다"
+    },
+    {
+      "room": "2000000000000000002",
+      "id": "2100000000000000205",
+      "sentAt": "2026-12-02T13:50:00+09:00",
+      "roomKind": "group",
+      "roomTitle": "앱 배포",
+      "sender": "bot",
+      "text": "[긴급] 결제 API 오류 발생"
+    },
+    {
+      "room": "2000000000000000001",
+      "id": "2100000000000000101",
+      "sentAt": "2026-12-02T10:00:00+09:00",
+      "roomKind": "direct",
+      "roomTitle": "",
+      "sender": "member:이동료",
+      "text": "김담당님 잠깐 통화 가능하세요?"
+    },
+    {
+      "room": "2000000000000000001",
+      "id": "2100000000000000102",
+      "sentAt": "2026-12-02T11:00:00+09:00",
+      "roomKind": "direct",
+      "roomTitle": "",
+      "sender": "me:김담당",
+      "text": "네 확인해 볼게요"
+    },
+    {
+      "room": "2000000000000000001",
+      "id": "2100000000000000103",
+      "sentAt": "2026-12-02T13:30:00+09:00",
+      "roomKind": "direct",
+      "roomTitle": "",
+      "sender": "member:이동료",
+      "text": "내일 오전까지 로그인 오류 확인 부탁드려요"
+    }
+  ],
+  "checked": [
+    "2000000000000000001",
+    "2000000000000000002",
+    "2000000000000000004",
+    "2000000000000000005"
+  ],
+  "roomCount": 4,
+  "faults": 0,
+  "gaps": 0,
+  "unidentified": 0,
+  "requestCounts": {
+    "/messenger/v1/channels": 1,
+    "/messenger/v1/channels/2000000000000000001/logs": 2,
+    "/messenger/v1/channels/2000000000000000002/logs": 2,
+    "/messenger/v1/channels/2000000000000000003/logs": 0,
+    "/messenger/v1/channels/2000000000000000004/logs": 0,
+    "/messenger/v1/channels/2000000000000000005/logs": 1,
+    "/common/v1/members/1000000000000000001": 1,
+    "/common/v1/members/1000000000000000002": 1,
+    "/common/v1/members/1000000000000000003": 1
+  },
+  "requestTotal": 9,
+  "notes": {
+    "order": "방은 수정 시각이 최근인 순, 방 안의 메시지는 오래된 순이다.",
+    "requests": "방 목록 1 + 읽은 방 세 곳의 로그 5 + 보낸 사람 이름 3. 보관된 방과 바뀌지 않은 방은 요청하지 않는다."
+  }
+}

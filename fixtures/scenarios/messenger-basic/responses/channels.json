@@ -1,0 +1,207 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2000000000000000001",
+      "title": "",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "direct",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T04:30:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000004",
+      "title": "주간 회의",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000003",
+      "title": "지난 프로젝트",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": "2026-11-30T00:00:00Z",
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T04:55:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000002",
+      "title": "앱 배포",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T04:50:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000005",
+      "title": "",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "direct",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T01:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    }
+  ],
+  "totalCount": 5
+}

@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000501",
+      "seq": 501,
+      "sentAt": "2026-12-01T23:30:00Z",
+      "text": "출근 전 메시지",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000003"
+        }
+      }
+    }
+  ],
+  "hasMore": true
+}

@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000001001",
+      "seq": 1001,
+      "sentAt": "2026-12-02T04:40:00Z",
+      "text": "확인 부탁드립니다",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}

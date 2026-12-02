@@ -1,0 +1,90 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2000000000000000011",
+      "title": "장애 대응",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T04:59:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000012",
+      "title": "",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "direct",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T03:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    }
+  ],
+  "totalCount": 2
+}

@@ -19,6 +19,15 @@ struct Scenario: Sendable, CustomStringConvertible {
     let runs: Int
     let routes: [Route]
     let expectation: Expectation
+    /// Set for the briefing scan scenarios, which run a scan instead of `fetchOpenTasks`.
+    let scan: Scan?
+    let expectFile: URL
+
+    /// The `scan` object of scenario.json.
+    enum Scan: Sendable {
+        case messenger(roomSince: [String: Date], defaultSince: Date)
+        case taskChanges(since: Date)
+    }
 
     struct Route: Sendable {
         let path: String
@@ -73,7 +82,17 @@ struct Scenario: Sendable, CustomStringConvertible {
         return calendar
     }
 
+    /// The `fetchOpenTasks` scenarios.
     static func all() throws -> [Scenario] {
+        try everything().filter { $0.scan == nil }
+    }
+
+    /// The briefing scan scenarios.
+    static func scans() throws -> [Scenario] {
+        try everything().filter { $0.scan != nil }
+    }
+
+    private static func everything() throws -> [Scenario] {
         let root = fixturesRoot.appending(path: "scenarios")
         return try FileManager.default.contentsOfDirectory(atPath: root.path)
             .filter { !$0.hasPrefix(".") }
@@ -93,6 +112,14 @@ struct Scenario: Sendable, CustomStringConvertible {
         let runs: Int?
         let requests: [FileRoute]
         let expect: String
+        let scan: FileScan?
+    }
+
+    private struct FileScan: Decodable {
+        let kind: String
+        let defaultSince: String?
+        let roomSince: [String: String]?
+        let since: String?
     }
 
     private struct FileRoute: Decodable {
@@ -137,10 +164,25 @@ struct Scenario: Sendable, CustomStringConvertible {
                 }
             )
         }
-        expectation = try decoder.decode(
-            Expectation.self,
-            from: Data(contentsOf: directory.appending(path: file.expect))
-        )
+        expectFile = directory.appending(path: file.expect)
+        expectation = try decoder.decode(Expectation.self, from: Data(contentsOf: expectFile))
+        scan = try file.scan.map { scan throws -> Scan in
+            func date(_ text: String?) throws -> Date {
+                guard let text, let date = parseISO8601(text) else { throw Malformed(reason: "scan") }
+                return date
+            }
+            switch scan.kind {
+            case "messenger":
+                return .messenger(
+                    roomSince: try (scan.roomSince ?? [:]).mapValues { try date($0) },
+                    defaultSince: try date(scan.defaultSince)
+                )
+            case "taskChanges":
+                return .taskChanges(since: try date(scan.since))
+            default:
+                throw Malformed(reason: "scan.kind")
+            }
+        }
     }
 }
 
@@ -222,7 +264,8 @@ struct ScenarioHarness {
     let clock: TestClock
     let client: DoorayClient
 
-    init(_ scenario: Scenario, maxConcurrentRequests: Int = SyncPolicy.standard.maxConcurrentRequests) {
+    /// `token` overrides the scenario's token, so the transport answers 401.
+    init(_ scenario: Scenario, maxConcurrentRequests: Int = SyncPolicy.standard.maxConcurrentRequests, token: String? = nil) {
         let clock = TestClock(now: scenario.now)
         let transport = FixtureTransport(scenario)
         var policy = SyncPolicy.standard
@@ -230,12 +273,13 @@ struct ScenarioHarness {
         policy.maxConcurrentRequests = maxConcurrentRequests
         policy.sleep = { clock.sleep($0) }
         policy.now = { clock.now }
+        policy.timeZone = scenario.timeZone
         self.scenario = scenario
         self.transport = transport
         self.clock = clock
         client = DoorayClient(
             apiBase: URL(string: "https://api.test")!,
-            token: APIToken(scenario.token)!,
+            token: APIToken(token ?? scenario.token)!,
             transport: transport,
             policy: policy
         )

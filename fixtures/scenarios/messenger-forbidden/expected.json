@@ -1,0 +1,29 @@
+{
+  "messages": [
+    {
+      "room": "2000000000000000022",
+      "id": "2100000000000000701",
+      "sentAt": "2026-12-02T13:30:00+09:00",
+      "roomKind": "group",
+      "roomTitle": "디자인 리뷰",
+      "sender": "member:이동료",
+      "text": "시안 올렸습니다"
+    }
+  ],
+  "checked": [
+    "2000000000000000022"
+  ],
+  "roomCount": 4,
+  "faults": 2,
+  "gaps": 0,
+  "unidentified": 1,
+  "requestCounts": {
+    "/messenger/v1/channels": 1,
+    "/messenger/v1/channels/2000000000000000021/logs": 1,
+    "/messenger/v1/channels/2000000000000000022/logs": 1,
+    "/messenger/v1/channels/2000000000000000023/logs": 1,
+    "/messenger/v1/channels/2000000000000000024/logs": 2,
+    "/common/v1/members/1000000000000000002": 1
+  },
+  "requestTotal": 7
+}

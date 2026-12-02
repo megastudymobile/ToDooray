@@ -66,7 +66,7 @@ actor FakeDooray: WatchSources {
     func myName() async throws(DoorayError) -> String { "김담당" }
 }
 
-/// 입력의 메신저 메시지와 새 업무를 하나씩 할 일로 고르는 실행기. 브리핑 종류는 입력을 따른다.
+/// 입력의 메신저 메시지, 새 업무, 메일을 하나씩 할 일로 고르는 실행기. 브리핑 종류는 입력을 따른다.
 /// 실패를 차례로 지정하거나 실행을 붙잡아 둘 수 있다.
 actor FakeRunner: BriefingRunning {
     private(set) var inputs: [BriefingInput] = []
@@ -102,6 +102,9 @@ actor FakeRunner: BriefingRunning {
         }
         for task in input.tasks?.tasks ?? [] where task.isNew {
             todos.append(Todo(refs: [.task(postID: task.id)], title: task.subject, nextAction: "확인", place: "FE", receivedAt: task.updatedAt)!)
+        }
+        for message in input.mail?.messages ?? [] {
+            todos.append(Todo(refs: [.mail(uidValidity: message.uidValidity, uid: message.uid)], title: message.subject, nextAction: "회신", place: message.from, receivedAt: message.receivedAt)!)
         }
         // 전체 브리핑은 할 일이 없어도 대화 요약을 낸다.
         let digests = input.kind == .full ? [Digest(source: .chat, place: "1:1", text: "오늘 대화")] : []

@@ -34,6 +34,8 @@ struct BriefingTabContext {
     let openOnboarding: () -> Void
     /// 연결 탭의 Slack 상태.
     let slack: SlackConnection
+    /// 연결 탭의 메일 계정. 브리핑 탭의 실시간 감시 "메일"도 이것을 본다.
+    let mail: MailConnection
 }
 
 @MainActor
@@ -110,7 +112,8 @@ struct SettingsView: View {
                     accounts: briefing.accounts,
                     retention: briefing.retention,
                     selection: selection,
-                    openOnboarding: briefing.openOnboarding
+                    openOnboarding: briefing.openOnboarding,
+                    mail: briefing.mail
                 )
                 .tabItem { Text("브리핑") }
                 .tag(SettingsTab.briefing)
@@ -124,7 +127,7 @@ struct SettingsView: View {
 
     private var connectForm: some View {
         Form {
-            ReadSourcesSection(model: model, slack: briefing.slack)
+            ReadSourcesSection(model: model, slack: briefing.slack, mail: briefing.mail)
 
             Section {
                 SecureField(
@@ -162,6 +165,8 @@ struct SettingsView: View {
                     Button("저장", action: save).keyboardShortcut(.defaultAction)
                 }
             }
+
+            MailSection(mail: briefing.mail)
 
             SlackSection(model: model, slack: briefing.slack)
         }

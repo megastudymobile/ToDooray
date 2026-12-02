@@ -10,6 +10,8 @@ import SwiftUI
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private let model: AppModel
     let accounts: RunnerAccounts
+    /// 메일 계정이 저장돼 있고 브리핑에 포함하면 메일 줄을 켤 수 있다. 없으면 메일 줄은 잠긴다.
+    private let mail: MailConnection?
     private let requestNotifications: @MainActor () async -> Bool
     private var window: NSWindow?
     /// 열려 있는 창의 값. 디버그 콘솔이 읽는다.
@@ -20,10 +22,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     init(
         model: AppModel,
         accounts: RunnerAccounts,
+        mail: MailConnection? = nil,
         requestNotifications: @escaping @MainActor () async -> Bool = { false }
     ) {
         self.model = model
         self.accounts = accounts
+        self.mail = mail
         self.requestNotifications = requestNotifications
     }
 
@@ -36,13 +40,15 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let flow = OnboardingFlow(current: model.briefing, legacy: model.briefing.onboarded ? .none : LegacyBriefing.read())
+        let mailReady = mail?.isActive ?? false
+        let flow = OnboardingFlow(current: model.briefing, legacy: model.briefing.onboarded ? .none : LegacyBriefing.read(), mailReady: mailReady)
         self.flow = flow
         accounts.refresh()
         let view = OnboardingView(
             flow: flow,
             accounts: accounts,
             connected: model.settings.isComplete,
+            mailReady: mailReady,
             requestNotifications: requestNotifications,
             finish: { [weak self] in self?.start() },
             cancel: { [weak self] in self?.window?.close() }
@@ -104,15 +110,16 @@ final class OnboardingFlow {
     let legacyNote: String?
 
     /// 처음 켜기를 마치지 않았고 기존 설정 파일이 있으면 그 값으로 채운다 (정한 것 2). 보관 기간은
-    /// 기존 파일에 없어 지금 값을 둔다. 메일은 연결 탭에서 계정을 넣기 전까지 켤 수 없어 뺀다.
-    init(current: BriefingPreferences, legacy: LegacyBriefing.ReadResult) {
+    /// 기존 파일에 없어 지금 값을 둔다. 메일은 연결 탭에서 계정을 저장하기 전까지(`mailReady`가
+    /// false면) 켤 수 없어 뺀다.
+    init(current: BriefingPreferences, legacy: LegacyBriefing.ReadResult, mailReady: Bool = false) {
         switch legacy {
         case .none:
             draft = current.settings
             legacyNote = nil
         case .imported(var settings):
             settings.retention = current.settings.retention
-            settings.realtime.sources.remove(.mail)
+            if !mailReady { settings.realtime.sources.remove(.mail) }
             draft = settings
             legacyNote = "기존 브리핑 설정 파일에서 값을 가져왔습니다."
         case .ignored(let reason):
@@ -144,6 +151,8 @@ struct OnboardingView: View {
     let accounts: RunnerAccounts
     /// Dooray 토큰과 웹 주소가 있는지.
     let connected: Bool
+    /// 연결 탭에 메일 계정이 저장돼 있고 브리핑에 포함하는지.
+    let mailReady: Bool
     let requestNotifications: @MainActor () async -> Bool
     let finish: () -> Void
     let cancel: () -> Void
@@ -271,9 +280,13 @@ struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack {
-                    Toggle("Dooray 메일", isOn: .constant(false)).disabled(true)
+                    if mailReady {
+                        Toggle("Dooray 메일", isOn: sourceBinding(.mail))
+                    } else {
+                        Toggle("Dooray 메일", isOn: .constant(false)).disabled(true)
+                    }
                     Spacer()
-                    Text("연결 탭에서 메일 계정 필요").foregroundStyle(.secondary)
+                    Text(mailReady ? "연결 탭의 메일 계정으로 읽음" : "연결 탭에서 메일 계정 필요").foregroundStyle(.secondary)
                 }
             }
             .toggleStyle(.checkbox)
@@ -282,14 +295,18 @@ struct OnboardingView: View {
         }
     }
 
+    private func sourceBinding(_ source: RealtimeSource) -> Binding<Bool> {
+        Binding(
+            get: { flow.draft.realtime.sources.contains(source) },
+            set: { on in
+                if on { flow.draft.realtime.sources.insert(source) } else { flow.draft.realtime.sources.remove(source) }
+            }
+        )
+    }
+
     private func sourceRow(_ title: String, _ source: RealtimeSource) -> some View {
         HStack {
-            Toggle(title, isOn: Binding(
-                get: { flow.draft.realtime.sources.contains(source) },
-                set: { on in
-                    if on { flow.draft.realtime.sources.insert(source) } else { flow.draft.realtime.sources.remove(source) }
-                }
-            ))
+            Toggle(title, isOn: sourceBinding(source))
             Spacer()
             Text(connected ? "연결됨" : "연결 탭에서 토큰 필요").foregroundStyle(.secondary)
         }

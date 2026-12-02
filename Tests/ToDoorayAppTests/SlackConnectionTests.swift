@@ -91,7 +91,7 @@ private func slackBriefing(_ runner: RunnerName, at time: String, read: Bool) ->
     @Test func summaryBadges() {
         #expect(ConnectionText.dooray(.needsSetup) == .init(label: "설정 필요", settled: false))
         #expect(ConnectionText.dooray(.authFailed) == .init(label: "인증 실패", settled: false))
-        #expect(ConnectionText.mail == .init(label: "설정 필요", settled: false))
+        #expect(ConnectionText.mail(hasAccount: false, enabled: true, status: nil, checking: false) == .init(label: "설정 필요", settled: false))
         let on = SlackSettings()
         #expect(ConnectionText.slackSummary(on, status: nil, checking: false) == .init(label: "확인 전", settled: false))
         #expect(ConnectionText.slackSummary(on, status: nil, checking: true) == .init(label: "확인 중", settled: true))

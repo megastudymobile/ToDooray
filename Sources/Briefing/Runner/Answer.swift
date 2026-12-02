@@ -182,6 +182,10 @@ extension Answer {
             checked[.task] = tasks.tasks.count + tasks.tasks.reduce(0) { $0 + $1.comments.count }
             partial += tasks.issues.map(Self.describe)
         }
+        if let mail = input.mail {
+            checked[.mail] = mail.messages.count
+            if !mail.complete { partial.append("메일: 새 메일이 많아 최근 \(MailClient.scanLimit)통만 확인") }
+        }
         if input.slack != nil {
             let slack = coverage.slack
             switch slack.status {

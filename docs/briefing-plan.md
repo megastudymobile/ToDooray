@@ -67,6 +67,7 @@ enum UserAction { case done(ItemRef), notTodo(ItemRef), ruleSaved(String), askAn
 | P8 | 병합 | 단위 테스트, 화면 이미지, 보관 기간 30→7일 실제 삭제 확인 |
 | P11 | 병합 | Slack 확인 실행 4회. Codex는 ChatGPT 앱 커넥터로 Slack을 읽고 쓰기 도구까지 노출됨. 이 Mac의 claude.ai Slack 커넥터는 재인증 필요 |
 | P6 | 병합 | 실행기 테스트, 실제 평가 4회 통과(claude opus medium 13~14초·회당 약 $0.34, codex 55초) |
+| P12 | 브랜치 `briefing/p12-dooray-mail` | 단위 테스트(IMAP 대화 fixture 5개, MIME fixture 5개, 키체인 왕복, 메일 감시·입력·연결 탭 상태), e2e 6개, 화면 이미지(연결 탭 4상태, 브리핑 탭, 처음 켜기). 실제 계정: 연결, `[READ-ONLY]` 확인, 직전 퇴근 뒤 11통 검색, 본문 5통 해석(건수만 확인). 안 읽은 메일이 없어 본문 읽기 뒤 `\Seen` 유지는 미확인. Release 앱 15,012KB → 16,108KB(+1.1MB) |
 | P7 | 브랜치 `briefing/p7-realtime-watch` | 단위 테스트(규칙 표 23개, 감시기 16개, 커서), e2e `watch-realtime`(60분 틱에서 브리핑 1건). 모의 서버 1시간 요청 수: 브리핑 끔 76, 켬 168(+92, 계획 식 +98 이내). 실제 계정과 앱 CPU는 미확인 |
 | P9 | 브랜치 `briefing/p9-full-briefing` | 단위 테스트(일정 10개, 감시기 전체 브리핑 10개, 입력 표시), e2e `watch-full`(10:10 슬롯 전체 브리핑 1건, 뒤 실시간 틱은 새 요청만, `briefing full`). 모의 서버에서 전체 브리핑 1회 요청 +14건(채널 1, 방 기록 4, 이름 2, 업무 7). 실제 평가 `eval/full.json` claude opus medium 2회 통과(각 19초·약 $0.37). 실제 계정·Slack 포함 실행 시간과 실제 배너는 미확인 |
 
@@ -106,7 +107,7 @@ P1, P2, P5는 서로 독립이라 trunk에서 함께 시작한다. P3와 P6는 P
 | P9 | `Sources/Briefing/Watch/FullSchedule.swift`, `Sources/Briefing/Prompts/full.md`, `AppModel.swift` |
 | P10 | `Sources/Briefing/Memory/*`, `Sources/ToDoorayApp/Briefing/Memory*.swift` |
 | P11 | `Sources/ToDoorayApp/SettingsWindow.swift`, `Sources/Briefing/Runner/SlackProbe.swift` |
-| P12 | `Package.swift`, `Sources/DooraySync/Mail/*`, 연결 탭 |
+| P12 | `Sources/DooraySync/Mail/*`, 연결 탭(`SettingsMail.swift`, `Briefing/MailConnection.swift`), `BriefingInput.mail`, `Watch/MailSource.swift` |
 
 ## 정한 것
 
@@ -114,7 +115,7 @@ P1, P2, P5는 서로 독립이라 trunk에서 함께 시작한다. P3와 P6는 P
 
 1. **브리핑 기록 보관.** 기본 30일이고, 사용자가 설정에서 오늘만 · 7일 · 30일 · 90일 · 1년 중에서 고른다. 기간을 줄이면 지난 기록을 바로 지운다. 파일은 `~/Library/Application Support/ToDooray/briefings/<날짜>.json` 하나에 하루치이고, 권한은 600, iCloud 백업에서 뺀다. 무기한은 두지 않는다. 회사 메시지 요약이 끝없이 쌓이기 때문이다. P2와 P8이 이 결정을 쓴다.
 2. **기존 파이프라인과의 관계.** `~/.config/dooray/briefing.json`과 `briefing-memory.json`은 처음 켤 때 한 번 가져오고, 그 뒤로는 앱 파일만 쓴다. 기존 체크포인트와 감시 상태 파일은 읽지도 쓰지도 않는다. 기존 LaunchAgent(`net.megastudy.dooray-briefing.watch`)가 있으면 설정 창에 "같은 건을 두 번 알릴 수 있음" 안내와 끄는 명령을 보여 준다. P8과 P10이 이 결정을 쓴다.
-3. **메일 구현 방식.** Apple이 관리하는 `swift-nio-imap`으로 IMAP 응답을 파싱하고, TLS 연결은 Network.framework를 쓰는 `swift-nio-transport-services`로 한다. 직접 만든 파서는 리터럴과 중첩 괄호 같은 응답 문법에서 틀리기 쉽다. 메일 본문의 MIME 해석(문자 집합, quoted-printable, base64, 인코딩된 제목)은 앱이 직접 한다. 받은편지함은 `EXAMINE`으로 읽기 전용으로 열고, 본문은 `BODY.PEEK`로 읽어 읽음 상태를 바꾸지 않는다. 이 PR이 ToDooray의 첫 외부 의존성이다. P12가 이 결정을 쓴다.
+3. **메일 구현 방식.** 처음에는 Apple의 `swift-nio-imap`과 `swift-nio-transport-services`를 쓰려 했으나 P12 첫 상자에서 바꿨다. `swift-nio-imap`의 최신 태그가 0.5.0(2026-11-13)이라 정식 버전이 아니고, README가 아직 운영 환경용이 아니라고 적고 있으며, macOS 15 이상을 요구해 macOS 14 앱에 넣을 수 없다(`swift-nio-transport-services`는 1.28.0, 둘 다 Apache-2.0). 그래서 Network.framework의 `NWConnection`(TLS 1.2 이상) 위에 필요한 명령만 쓰는 작은 IMAP 클라이언트를 직접 만들었다: `LOGIN`, `EXAMINE`, `UID SEARCH SINCE`, `UID FETCH`(`UID INTERNALDATE FLAGS ENVELOPE`, `BODY.PEEK[]<0.262144>`), `LOGOUT`. 리터럴과 중첩 괄호는 응답을 리터럴까지 포함해 떼어 낸 뒤 값 나무로 읽어 처리하고, 저장한 응답 fixture로 확인한다. 메일 본문의 MIME 해석(문자 집합, quoted-printable, base64, 인코딩된 제목)은 앱이 직접 한다. 받은편지함은 `EXAMINE`으로 읽기 전용으로 열고, 본문은 `BODY.PEEK`로 읽어 읽음 상태를 바꾸지 않는다. 외부 의존성은 없다. P12가 이 결정을 쓴다.
 
 ## P1 · 설정 창 탭 분리
 
@@ -231,7 +232,7 @@ P1, P2, P5는 서로 독립이라 trunk에서 함께 시작한다. P3와 P6는 P
 ## P12 · Dooray 메일
 
 - [ ] 의존: P5, P8. 정한 것 3.
-- [ ] 파일: `Package.swift`(`swift-nio-imap`, `swift-nio-transport-services`), `Sources/DooraySync/Mail/MailClient.swift`, `MIMEText.swift`, `Tests/DooraySyncTests/Mail*`, `fixtures/mail/*`, 연결 탭
+- [ ] 파일: `Sources/DooraySync/Mail/MailClient.swift`, `IMAPSession.swift`, `IMAPResponse.swift`, `NetworkLink.swift`, `MIMEText.swift`, `MailPasswordStore.swift`, `Tests/DooraySyncTests/Mail*`, `fixtures/mail/*`, 연결 탭. 외부 패키지는 쓰지 않는다(정한 것 3)
 - [ ] 변경: 와이어프레임 6번 메일 구획과 14번의 메일 인증 실패. IMAP 비밀번호는 키체인에만 저장한다. 연결 확인, `EXAMINE INBOX`, 직전 근무일 퇴근 이후 `UID SEARCH`, 제목·보낸 사람·받은 시각, 직접 대응이 필요한 메일만 `BODY.PEEK`로 본문 2,800자까지. HTML 본문은 보이는 글자만 남기고 링크 주소는 버린다. 메일 ID는 기존과 같은 `UIDVALIDITY:UID`.
 - [ ] 첫 상자: 두 패키지의 최신 태그와 라이선스, 앱 크기 증가를 확인한다. 정식 버전이 아니거나 앱이 5MB 넘게 커지면 계획을 다시 검토한다.
 - [ ] 검증(단위): 저장해 둔 IMAP 응답과 MIME 메일(EUC-KR 제목, quoted-printable 본문, HTML만 있는 메일, 첨부가 섞인 multipart)을 fixture로 파싱한다.

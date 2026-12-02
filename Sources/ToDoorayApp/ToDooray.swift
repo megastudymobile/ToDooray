@@ -33,7 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = Self.makeMainMenu()
 
         let notifier = Notifier.system()
-        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), notifier: notifier)
+        let store = SettingsStore()
+        let model = AppModel(store: store, feed: ReleaseFeed(), notifier: notifier)
+        let mail = MailConnection(store: store)
         #if DEBUG
         if let frozen = Self.frozenNow() { model.freezeClock(at: frozen) }
         #endif
@@ -41,7 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let briefingStore = BriefingStore(directory: briefingDirectory)
         model.attachWatcher(runner: Runner(directory: Self.runnerDirectory()), store: briefingStore, directory: briefingDirectory)
         let accounts = RunnerAccounts()
-        let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts) {
+        // 감시기는 메일 계정이 저장돼 있고 브리핑에 포함할 때만 메일을 읽는다. 메일 설정이 바뀔 때마다 바꾼다.
+        rerunOnChange { [weak model, weak mail] in
+            model?.watcher?.mailSource = mail?.source()
+        }
+        let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts, mail: mail) {
             (try? await notifier.requestAuthorization()) ?? false
         }
         let briefingFeed = BriefingFeed(store: briefingStore, model: model)
@@ -56,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await briefingFeed?.reload()
             },
             openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() },
-            slack: slack
+            slack: slack,
+            mail: mail
         ))
         let briefingWindow = BriefingWindowController(
             feed: briefingFeed,

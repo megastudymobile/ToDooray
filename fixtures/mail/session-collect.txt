@@ -1,0 +1,69 @@
+S: * OK [CAPABILITY IMAP4rev1 LITERAL+ AUTH=PLAIN] Dooray IMAP ready
+C: T1 LOGIN "me@example.com" "fixture-pass\"word"
+S: T1 OK [CAPABILITY IMAP4rev1] LOGIN completed
+C: T2 EXAMINE INBOX
+S: * FLAGS (\Answered \Flagged \Deleted \Seen \Draft)
+S: * OK [PERMANENTFLAGS ()] No permanent flags permitted
+S: * 172 EXISTS
+S: * 0 RECENT
+S: * OK [UIDVALIDITY 1700000001] UIDs valid
+S: * OK [UIDNEXT 905] Predicted next UID
+S: T2 OK [READ-ONLY] EXAMINE completed
+C: T3 UID SEARCH SINCE 30-Nov-2026
+S: * SEARCH 904
+S: T3 OK SEARCH completed
+C: T4 UID FETCH 904 (UID INTERNALDATE FLAGS ENVELOPE)
+S: * 172 FETCH (UID 904 INTERNALDATE "02-Dec-2026 09:41:07 +0900" FLAGS () ENVELOPE (NIL "subject" ((NIL NIL "qa" "example.com")) NIL NIL NIL NIL NIL NIL NIL))
+S: T4 OK FETCH completed
+C: T5 UID FETCH 904 (UID BODY.PEEK[]<0.262144>)
+S: * 172 FETCH (UID 904 BODY[]<0> {1984}
+S: From: =?utf-8?B?7J207JiI7Iuc?= <qa@example.com>
+S: Subject: =?utf-8?B?7J6s7ZiEIOqysOqzvCDqs7XsnKA=?=
+S: MIME-Version: 1.0
+S: Content-Type: multipart/mixed; boundary="outer-boundary"
+S: 
+S: This is a multi-part message in MIME format.
+S: --outer-boundary
+S: Content-Type: multipart/alternative; boundary=inner
+S: 
+S: --inner
+S: Content-Type: text/plain; charset=utf-8
+S: Content-Transfer-Encoding: 8bit
+S: 
+S: 재현 결과를 공유드립니다.
+S: 로그인 화면에서 두 번째 시도에 오류가 납니다.
+S: --inner
+S: Content-Type: text/html; charset=utf-8
+S: 
+S: <p>HTML 파트는 일반 텍스트가 있으면 쓰지 않습니다.</p>
+S: --inner--
+S: --outer-boundary
+S: Content-Type: application/pdf; name="report.pdf"
+S: Content-Disposition: attachment; filename="report.pdf"
+S: Content-Transfer-Encoding: base64
+S: 
+S: JVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0
+S: dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0x
+S: LjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1l
+S: bnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3lu
+S: dGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0
+S: ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGlj
+S: IGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBE
+S: Ri0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFj
+S: aG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQg
+S: c3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQg
+S: Ynl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhl
+S: dGljIGF0dGFjaG1lbnQgYnl0ZXMgJVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMg
+S: JVBERi0xLjQgc3ludGhldGljIGF0dGFjaG1lbnQgYnl0ZXMg
+S: --outer-boundary
+S: Content-Type: text/plain; charset=utf-8; name="log.txt"
+S: Content-Disposition: attachment; filename="log.txt"
+S: 
+S: 첨부한 텍스트 파일 내용은 본문이 아닙니다.
+S: --outer-boundary--
+S: 
+S: )
+S: T5 OK FETCH completed
+C: T6 LOGOUT
+S: * BYE Logging out
+S: T6 OK LOGOUT completed

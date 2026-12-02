@@ -34,7 +34,17 @@ struct WatchBuffer: Sendable {
     private var taskSince: Date?
     private var taskCheckedAt: Date?
 
-    var isEmpty: Bool { !messengerPolled && !tasksPolled }
+    // MARK: 메일
+
+    private(set) var mailPolled = false
+    private var mails: [ItemRef: MailMessage] = [:]
+    private var mailUIDValidity = ""
+    /// 확인마다 모은다. 한 번이라도 다 보지 못했으면 false.
+    private var mailComplete = true
+    private var mailSince: Date?
+    private var mailCheckedAt: Date?
+
+    var isEmpty: Bool { !messengerPolled && !tasksPolled && !mailPolled }
     var messageCount: Int { messages.count }
     var taskCount: Int { tasks.count }
 
@@ -67,6 +77,19 @@ struct WatchBuffer: Sendable {
         taskCheckedAt = max(taskCheckedAt ?? scan.checkedAt, scan.checkedAt)
     }
 
+    mutating func add(_ scan: MailScan) {
+        mailPolled = true
+        for message in scan.messages {
+            let ref = ItemRef.mail(uidValidity: message.uidValidity, uid: message.uid)
+            // 앞서 본문까지 읽은 메일을 목록 정보만으로 덮지 않는다.
+            mails[ref] = message.body == nil ? message.with(body: mails[ref]?.body) : message
+        }
+        mailUIDValidity = scan.uidValidity
+        mailComplete = mailComplete && scan.complete
+        mailSince = min(mailSince ?? scan.since, scan.since)
+        mailCheckedAt = max(mailCheckedAt ?? scan.checkedAt, scan.checkedAt)
+    }
+
     /// 실패한 실행의 버퍼(`self`)에 그 뒤에 모은 버퍼를 더한다. 다음 실행이 둘을 함께 본다.
     func merged(with newer: WatchBuffer) -> WatchBuffer {
         var result = self
@@ -92,6 +115,12 @@ struct WatchBuffer: Sendable {
             result.retriedIssues = newer.retriedIssues
             result.taskSince = [result.taskSince, newer.taskSince].compactMap { $0 }.min()
             result.taskCheckedAt = [result.taskCheckedAt, newer.taskCheckedAt].compactMap { $0 }.max()
+        }
+        if newer.mailPolled, let since = newer.mailSince, let checkedAt = newer.mailCheckedAt {
+            result.add(MailScan(
+                uidValidity: newer.mailUIDValidity, messages: Array(newer.mails.values),
+                complete: newer.mailComplete, since: since, checkedAt: checkedAt
+            ))
         }
         return result
     }
@@ -124,6 +153,20 @@ struct WatchBuffer: Sendable {
             issues: lastingIssues + retriedIssues,
             since: taskSince,
             checkedAt: taskCheckedAt
+        )
+    }
+}
+
+extension WatchBuffer {
+    /// 입력의 메일 부분. 최근에 받은 순이다.
+    func mailScan() -> MailScan? {
+        guard mailPolled, let mailSince, let mailCheckedAt else { return nil }
+        return MailScan(
+            uidValidity: mailUIDValidity,
+            messages: mails.values.sorted { ($0.receivedAt, UInt32($0.uid) ?? 0) > ($1.receivedAt, UInt32($1.uid) ?? 0) },
+            complete: mailComplete,
+            since: mailSince,
+            checkedAt: mailCheckedAt
         )
     }
 }

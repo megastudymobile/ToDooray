@@ -90,6 +90,12 @@ import DooraySync
 ///                      돌린다. 실행기에 묻는 것은 채널 목록 한 번이고, 상태에는 워크스페이스 이름과
 ///                      채널 수만 담긴다. 메시지 글은 나오지 않는다
 ///
+///     mail             {"type":"mail","hasAccount":…,"enabled":…,"active":…,"status":…,"checking":…,
+///                      "watcherReadsMail":…}: 연결 탭의 메일 계정 상태와 감시기가 메일을 읽을 수 있는지.
+///                      주소와 비밀번호는 담지 않는다
+///     mail force connected|authFailed|unreachable|failed|none
+///                      위와 같고, 그 전에 상태를 바로 넣는다. 화면 캡처용이다
+///
 ///     snapshot settings|briefing|panel|onboarding|sheet <png path>
 ///                                      {"type":"snapshot","name":…,"path":…,"size":[w,h]}: 열린
 ///                                      창을 cacheDisplay(in:to:)로 그려 PNG로 저장한다. `sheet`는
@@ -249,6 +255,8 @@ final class DebugConsole {
             await handleOnboarding(words.count == 2 ? words[1] : "")
         case "slack":
             await handleSlack(words.count == 2 ? words[1] : "")
+        case "mail":
+            handleMail(words.count == 2 ? words[1] : "")
         case "now":
             guard words.count == 2, let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
                 emit(Reply(type: "error", message: "usage: now <ISO 8601>"))
@@ -501,6 +509,23 @@ final class DebugConsole {
             return
         }
         emit(SlackEvent(slack))
+    }
+
+    private func handleMail(_ argument: String) {
+        let mail = settingsWindow.briefing.mail
+        let now = model.currentTime
+        switch argument {
+        case "": break
+        case "force connected": mail.force(.connected(at: now))
+        case "force authFailed": mail.force(.authFailed(at: now))
+        case "force unreachable": mail.force(.unreachable(at: now))
+        case "force failed": mail.force(.failed(at: now))
+        case "force none": mail.force(nil)
+        default:
+            emit(Reply(type: "error", message: "usage: mail | mail force connected|authFailed|unreachable|failed|none"))
+            return
+        }
+        emit(MailLine(mail, watcherReadsMail: model.watcher?.mailSource != nil))
     }
 
     private func handleOnboarding(_ argument: String) async {
@@ -816,6 +841,35 @@ private func targetName(_ target: NotificationTarget) -> String? {
     switch target {
     case .briefing(let id, let day): "briefing:\(id.uuidString)@\(day)"
     case .settings: "settings"
+    }
+}
+
+/// 연결 탭의 메일 계정 상태. 주소와 비밀번호는 담지 않는다.
+private struct MailLine: Encodable {
+    let type = "mail"
+    let hasAccount: Bool
+    let enabled: Bool
+    let active: Bool
+    let status: String
+    let checkedAt: Date?
+    let checking: Bool
+    let watcherReadsMail: Bool
+
+    @MainActor
+    init(_ mail: MailConnection, watcherReadsMail: Bool) {
+        self.watcherReadsMail = watcherReadsMail
+        hasAccount = mail.hasAccount
+        enabled = mail.settings.enabled
+        active = mail.isActive
+        checking = mail.checking
+        checkedAt = mail.status?.checkedAt
+        status = switch mail.status {
+        case nil: "unchecked"
+        case .connected: "connected"
+        case .authFailed: "authFailed"
+        case .unreachable: "unreachable"
+        case .failed: "failed"
+        }
     }
 }
 

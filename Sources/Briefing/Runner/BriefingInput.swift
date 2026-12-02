@@ -23,6 +23,8 @@ public struct BriefingInput: Codable, Hashable, Sendable {
     /// 입력의 두레이 항목 가운데 오늘 이미 할 일로 알린 것. 전체 브리핑만 채운다. JSON에서는 그
     /// 항목에 `reported: true`로 붙는다. Slack 항목은 `slack.reported`에 있다.
     public let reported: Set<ItemRef>
+    /// 이번 실행에서 메일을 수집하지 않았으면 nil. 메일 계정이 없거나 꺼져 있어도 nil이다.
+    public let mail: MailScan?
 
     public init(
         kind: Briefing.Kind,
@@ -32,7 +34,8 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         messenger: MessengerScan?,
         tasks: TaskScan?,
         slack: SlackCheckpoint?,
-        reported: Set<ItemRef> = []
+        reported: Set<ItemRef> = [],
+        mail: MailScan? = nil
     ) {
         self.kind = kind
         self.now = now
@@ -41,16 +44,17 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         self.messenger = messenger
         self.tasks = tasks
         self.slack = slack
+        self.mail = mail
         // 입력에 없는 항목의 표시는 JSON에 실을 곳이 없으므로 처음부터 뺀다.
-        self.reported = reported.filter { Self.items(messenger: messenger, tasks: tasks)[$0] != nil }
+        self.reported = reported.filter { Self.items(messenger: messenger, tasks: tasks, mail: mail)[$0] != nil }
     }
 
     /// 입력에 든 두레이 항목과 받은 시각. 답은 이 항목과, AI가 직접 읽는 Slack만 가리킬 수 있다.
     var knownItems: [ItemRef: Date] {
-        Self.items(messenger: messenger, tasks: tasks)
+        Self.items(messenger: messenger, tasks: tasks, mail: mail)
     }
 
-    private static func items(messenger: MessengerScan?, tasks: TaskScan?) -> [ItemRef: Date] {
+    private static func items(messenger: MessengerScan?, tasks: TaskScan?, mail: MailScan?) -> [ItemRef: Date] {
         var items: [ItemRef: Date] = [:]
         for message in messenger?.messages ?? [] {
             items[.chat(roomID: message.roomID, messageID: message.id)] = message.sentAt
@@ -63,6 +67,9 @@ public struct BriefingInput: Codable, Hashable, Sendable {
         }
         for other in tasks?.others ?? [] {
             items[.task(postID: other.id)] = other.createdAt
+        }
+        for message in mail?.messages ?? [] {
+            items[.mail(uidValidity: message.uidValidity, uid: message.uid)] = message.receivedAt
         }
         return items
     }
@@ -129,7 +136,7 @@ public struct SlackCheckpoint: Codable, Hashable, Sendable {
 
 extension BriefingInput {
     private enum CodingKeys: String, CodingKey {
-        case kind, now, timeZone, context, messenger, tasks, slack
+        case kind, now, timeZone, context, messenger, tasks, slack, mail
     }
 
     public init(from decoder: any Decoder) throws {
@@ -147,7 +154,11 @@ extension BriefingInput {
         messenger = try messengerWire?.scan()
         tasks = try tasksWire?.scan()
         slack = try container.decodeIfPresent(SlackCheckpoint.self, forKey: .slack)
-        reported = (messengerWire?.reportedRefs ?? []).union(tasksWire?.reportedRefs ?? [])
+        let mailWire = try container.decodeIfPresent(MailWire.self, forKey: .mail)
+        mail = try mailWire?.scan()
+        reported = (messengerWire?.reportedRefs ?? [])
+            .union(tasksWire?.reportedRefs ?? [])
+            .union(mailWire?.reportedRefs ?? [])
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -159,6 +170,7 @@ extension BriefingInput {
         try container.encode(messenger.map { MessengerWire($0, reported: reported) }, forKey: .messenger)
         try container.encode(tasks.map { TaskScanWire($0, reported: reported) }, forKey: .tasks)
         try container.encode(slack, forKey: .slack)
+        try container.encode(mail.map { MailWire($0, reported: reported) }, forKey: .mail)
     }
 
     /// 실행기가 읽는 JSON. 시각은 입력의 시간대 오프셋으로 쓰고, 같은 입력이 늘 같은 글이 되게
@@ -392,6 +404,63 @@ private struct TaskScanWire: Codable {
         case "postFailed": .postFailed(issue.target)
         default: throw WireError.unknownValue(issue.issue)
         }
+    }
+}
+
+/// 입력의 메일 부분. 메일마다 `mail:<UIDVALIDITY>:<UID>` 참조를 붙인다. 본문은 앱이 읽은 최근
+/// 메일에만 있다.
+private struct MailWire: Codable {
+    struct Message: Codable {
+        let ref: ItemRef
+        let from: String
+        let subject: String
+        let at: Date
+        let seen: Bool
+        let body: String?
+        let bodyFromHTML: Bool?
+        let bodyTruncated: Bool?
+        /// 오늘 이미 할 일로 알린 메일이면 true. 아니면 키가 없다.
+        let reported: Bool?
+    }
+
+    let messages: [Message]
+    let complete: Bool
+    let since: Date
+    let checkedAt: Date
+    let uidValidity: String
+
+    init(_ scan: MailScan, reported: Set<ItemRef>) {
+        messages = scan.messages.map { message in
+            let ref = ItemRef.mail(uidValidity: message.uidValidity, uid: message.uid)
+            return Message(
+                ref: ref,
+                from: message.from, subject: message.subject, at: message.receivedAt, seen: message.seen,
+                body: message.body?.text, bodyFromHTML: message.body?.fromHTML, bodyTruncated: message.body?.truncated,
+                reported: reported.contains(ref) ? true : nil
+            )
+        }
+        complete = scan.complete
+        since = scan.since
+        checkedAt = scan.checkedAt
+        uidValidity = scan.uidValidity
+    }
+
+    var reportedRefs: Set<ItemRef> {
+        Set(messages.filter { $0.reported == true }.map(\.ref))
+    }
+
+    func scan() throws -> MailScan {
+        let rebuilt = try messages.map { message in
+            guard case .mail(let uidValidity, let uid) = message.ref else { throw WireError.unexpectedRef(message.ref.description) }
+            let body = message.body.map { text in
+                MailBody(uid: uid, text: text, fromHTML: message.bodyFromHTML ?? false, truncated: message.bodyTruncated ?? false)
+            }
+            return MailMessage(
+                uidValidity: uidValidity, uid: uid, receivedAt: message.at, from: message.from,
+                subject: message.subject, seen: message.seen, body: body
+            )
+        }
+        return MailScan(uidValidity: uidValidity, messages: rebuilt, complete: complete, since: since, checkedAt: checkedAt)
     }
 }
 

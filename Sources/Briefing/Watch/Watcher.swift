@@ -221,6 +221,11 @@ public final class Watcher {
     public var bufferCounts: (messages: Int, tasks: Int) { (buffer.messageCount, buffer.taskCount) }
     /// 마지막 업무 확인 시각. 실패한 확인도 센다. 커서의 `taskCheckedAt`과 달리 다음 확인 시각만 정한다.
     public private(set) var taskPolledAt: Date?
+    /// 메일을 읽는 길. 메일 계정이 없거나 꺼져 있으면 nil이고, 그러면 실시간 감시할 곳에 메일이 있어도
+    /// 읽지 않는다. 앱이 메일 설정이 바뀔 때마다 바꾼다.
+    public var mailSource: (any MailSource)?
+    /// 마지막 메일 확인 시각. 업무와 같은 주기로 확인한다.
+    public private(set) var mailPolledAt: Date?
 
     /// 감시기가 보내는 일. 앱이 상태와 알림으로 바꾼다.
     public var onEvent: (WatchEvent) -> Void = { _ in }
@@ -255,7 +260,8 @@ public final class Watcher {
     private enum Job {
         case realtime
         /// `read`는 전체 브리핑이 읽은 범위, `triggered`는 그 가운데 규칙에 걸리는 항목이다.
-        case full(slot: Date?, read: BriefingCursor, triggered: Set<ItemRef>)
+        /// `mailUnavailable`은 메일을 읽지 못했을 때 확인 범위에 적을 이유다.
+        case full(slot: Date?, read: BriefingCursor, triggered: Set<ItemRef>, mailUnavailable: String?)
     }
 
     public init(runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, timeZone: TimeZone = .current, clock: @escaping () -> Date) {
@@ -389,6 +395,10 @@ public final class Watcher {
             // 네트워크, 429, 서버 오류. 상태를 바꾸지 않고 다음 틱에 다시 읽는다. 읽은 만큼은 아래에서 판단한다.
             log.error("watch poll failed: \(String(describing: error), privacy: .public)")
         }
+        if realtime.sources.contains(.mail), let mailSource, force || isMailPollDue(now: now, every: realtime.taskPollMinutes) {
+            found += await pollMail(mailSource, now: now)
+            polled = true
+        }
 
         let added = await addPending(found, now: now, cooldown: cooldown)
         settleIfQuiet(now: now)
@@ -419,6 +429,7 @@ public final class Watcher {
         buffer = WatchBuffer()
         live = saved
         taskPolledAt = nil
+        mailPolledAt = nil
     }
 
     // MARK: 확인
@@ -464,6 +475,34 @@ public final class Watcher {
         if !scan.issues.contains(where: \.isRetried) { live.taskCheckedAt = now }
         buffer.add(scan)
         return Triggers.refs(in: scan, myName: myName ?? "")
+    }
+
+    private func isMailPollDue(now: Date, every minutes: Int) -> Bool {
+        guard let mailPolledAt else { return true }
+        return now.timeIntervalSince(mailPolledAt) >= TimeInterval(minutes * 60)
+    }
+
+    /// 메일 서버와 이 Mac의 시계가 조금 달라도 놓치지 않게, 지난 확인보다 이만큼 앞부터 다시 읽는다.
+    /// 다시 읽은 메일은 대기 중이거나 오늘 실행한 요청과 겹쳐 다시 실행되지 않는다.
+    static let mailOverlap: TimeInterval = 2 * 60
+
+    /// 지난 확인 뒤에 받은 메일을 읽는다. 처음이면 기준 시각만 잡는다. 실패하면 커서를 그대로 두어
+    /// 다음 확인이 같은 하한부터 읽는다. 메일 오류는 두레이 상태를 바꾸지 않는다.
+    private func pollMail(_ source: any MailSource, now: Date) async -> [ItemRef] {
+        mailPolledAt = now
+        guard let since = live.mailCheckedAt else {
+            live.mailCheckedAt = now
+            return []
+        }
+        do throws(MailError) {
+            let scan = try await source.scanMail(since: since.addingTimeInterval(-Self.mailOverlap), now: now)
+            live.mailCheckedAt = now
+            buffer.add(scan)
+            return Triggers.refs(in: scan)
+        } catch {
+            log.error("mail poll failed: \(error.name, privacy: .public)")
+            return []
+        }
     }
 
     /// 이미 알렸거나 오늘 실행한 요청을 빼고 대기 목록에 넣는다.
@@ -513,23 +552,26 @@ public final class Watcher {
             tasks: batch.taskScan(),
             slack: slack,
             // 대기 목록에는 알리지 않은 요청만 있지만, 함께 모아 둔 항목에는 이미 알린 것이 섞일 수 있다.
-            reported: reported
+            reported: reported,
+            mail: batch.mailScan()
         )
         onEvent(.runStarted(count: refs.count, at: now))
         launch(.realtime, input: input, settings: settings, batch: batch, readUpTo: readUpTo)
     }
 
-    /// 오늘 전체 브리핑. 메신저는 오늘 00:00부터 방마다, 업무는 직전 근무일 퇴근 시각부터 다시 읽고,
-    /// 오늘 이미 알린 항목에 표시를 붙여 실행한다. 수집이 실패하면 실행하지 않고 일정에 실패로 알린다.
+    /// 오늘 전체 브리핑. 메신저는 오늘 00:00부터 방마다, 업무와 메일은 직전 근무일 퇴근 시각부터 다시
+    /// 읽고, 오늘 이미 알린 항목에 표시를 붙여 실행한다. 두레이 수집이 실패하면 실행하지 않고 일정에
+    /// 실패로 알린다. 메일은 읽지 못해도 실행하고, 확인 범위에 메일을 읽지 못했다고 적는다.
     private func startFull(slot: Date?, config: WatchConfig, sources: any WatchSources, now: Date) async {
         let settings = config.settings
         let today = LocalDay(containing: now, in: timeZone)
+        let previousWorkEnd = settings.workHours.previousWorkEnd(before: now, in: timeZone)
         let messenger: MessengerScan
         let tasks: TaskScan
         do throws(DoorayError) {
             if myName == nil { myName = try await sources.myName() }
             messenger = try await sources.scanMessenger(since: [:], defaultSince: today.date(at: Self.midnight, in: timeZone), now: now)
-            tasks = try await sources.scanTaskChanges(since: settings.workHours.previousWorkEnd(before: now, in: timeZone), now: now)
+            tasks = try await sources.scanTaskChanges(since: previousWorkEnd, now: now)
         } catch .unauthorized {
             fullSchedule.fail(slot: slot, now: now)
             onEvent(.doorayUnauthorized(pending: machine.pending.count))
@@ -551,7 +593,23 @@ public final class Watcher {
         var read = Self.readRange(of: messenger, now: now)
         if !tasks.issues.contains(where: \.isRetried) { read.taskCheckedAt = now }
         let name = myName ?? ""
-        let triggered = Set(Triggers.refs(in: messenger, myName: name) + Triggers.refs(in: tasks, myName: name))
+        var triggered = Set(Triggers.refs(in: messenger, myName: name) + Triggers.refs(in: tasks, myName: name))
+
+        // 메일 계정이 없거나 브리핑에 넣지 않았으면 메일 없이 실행한다.
+        var mail: MailScan?
+        var mailUnavailable: String?
+        if let mailSource {
+            do throws(MailError) {
+                let scan = try await mailSource.scanMail(since: previousWorkEnd, now: now)
+                mail = scan
+                read.mailCheckedAt = now
+                triggered.formUnion(Triggers.refs(in: scan))
+            } catch {
+                // 메일 오류는 두레이 수집과 일정을 바꾸지 않는다. 메일 커서도 그대로 둔다.
+                log.error("full briefing mail scan failed: \(error.name, privacy: .public)")
+                mailUnavailable = error.unavailableReason
+            }
+        }
 
         let covered = machine.start(now: now, kind: .full)
         let batch = buffer
@@ -565,11 +623,12 @@ public final class Watcher {
             messenger: messenger,
             tasks: tasks,
             slack: slack,
-            reported: reported
+            reported: reported,
+            mail: mail
         )
         log.info("full briefing started with \(covered.count, privacy: .public) pending requests covered")
         onEvent(.fullStarted(at: now, slot: slot))
-        launch(.full(slot: slot, read: read, triggered: triggered), input: input, settings: settings, batch: batch, readUpTo: readUpTo)
+        launch(.full(slot: slot, read: read, triggered: triggered, mailUnavailable: mailUnavailable), input: input, settings: settings, batch: batch, readUpTo: readUpTo)
     }
 
     private static let midnight = ClockTime(hour: 0, minute: 0)!
@@ -603,7 +662,10 @@ public final class Watcher {
         switch result {
         case .success(let report):
             // 기록 시각은 앱 시계를 따른다. 디버그 콘솔이 멈춘 시계도 같은 날짜 파일에 들어간다.
-            let briefing = report.briefing.recorded(at: now)
+            var briefing = report.briefing.recorded(at: now)
+            if case .full(_, _, _, let reason?) = job {
+                briefing = briefing.marking(.mail, unavailable: reason)
+            }
             do throws(BriefingStoreError) {
                 try await store.append(briefing)
             } catch {
@@ -611,7 +673,7 @@ public final class Watcher {
             }
             var done = machine.inFlight.union(briefing.todos.flatMap(\.refs))
             var readUpTo = readUpTo
-            if case .full(_, let read, let triggered) = job {
+            if case .full(_, let read, let triggered, _) = job {
                 // 전체 브리핑이 읽은 범위는 처리한 것이다. 바로 뒤의 실시간 확인이 다시 읽지 않는다.
                 done.formUnion(triggered)
                 live = live.merging(read)
@@ -645,7 +707,7 @@ public final class Watcher {
         case .failure(let failure):
             buffer = batch.merged(with: buffer)
             machine.fail(failure, now: now, cooldown: cooldown)
-            if case .full(let slot, _, _) = job { fullSchedule.fail(slot: slot, now: now) }
+            if case .full(let slot, _, _, _) = job { fullSchedule.fail(slot: slot, now: now) }
             guard isOn else { return }
             onEvent(.runFailed(failure, runner: runner, pending: machine.pending.count))
         }
@@ -705,6 +767,26 @@ extension Briefing {
     /// 같은 브리핑을 `date`에 만든 것으로.
     func recorded(at date: Date) -> Briefing {
         Briefing(id: id, kind: kind, createdAt: date, runner: runner, todos: todos, handled: handled, digests: digests, coverage: coverage)
+    }
+
+    /// 같은 브리핑의 확인 범위에 `source`를 읽지 못했다고 적은 것.
+    func marking(_ source: Source, unavailable reason: String) -> Briefing {
+        var unavailable = coverage.unavailable
+        unavailable[source] = reason
+        let marked = Coverage(checked: coverage.checked, unavailable: unavailable, partial: coverage.partial)
+        return Briefing(id: id, kind: kind, createdAt: createdAt, runner: runner, todos: todos, handled: handled, digests: digests, coverage: marked)
+    }
+}
+
+extension MailError {
+    /// 브리핑의 확인 범위에 보일 한국어 이유.
+    var unavailableReason: String {
+        switch self {
+        case .authFailed: "메일 서버가 로그인을 받지 않음"
+        case .unreachable: "메일 서버에 연결하지 못함"
+        case .timedOut: "메일 서버가 응답하지 않음"
+        case .refused, .malformed, .staleUIDValidity, .cancelled: "메일을 읽지 못함"
+        }
     }
 }
 

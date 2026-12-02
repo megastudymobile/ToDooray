@@ -139,3 +139,22 @@ GitHub `GET /repos/megastudymobile/ToDooray/releases/latest`의 응답과 같은
 모의 서버는 시나리오와 상관없이 `GET /releases/latest`에 `latest.json`을 준다. 이 요청은 `Authorization`을 보지 않고 시나리오의 요청 기록에도 들어가지 않는다. 받은 요청의 `User-Agent`와 `Accept`는 `GET /__mock/releases`로 본다.
 
 Debug 앱의 업데이트 확인을 이 주소로 돌리려면 `TODOORAY_RELEASES_URL`이나 `TODOORAY_CONFIG` 파일의 `releasesURL`을 쓴다. `TODOORAY_CONFIG`를 쓰면서 둘 다 없으면 업데이트를 확인하지 않는다. `TODOORAY_VERSION`은 앱 버전을 고정한다.
+
+## 메일: `mail/`
+
+Dooray 메일 IMAP 클라이언트(`Sources/DooraySync/Mail/`)의 테스트 자료다. 주소, 이름, 제목, 본문은 모두 지어낸 것이다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `session-search.txt` | 로그인부터 로그아웃까지의 대화. EUC-KR 인코딩 낱말 제목(한 글자가 두 낱말에 나뉨), 리터럴 제목, 그룹 주소, 따옴표 이스케이프, 요청하지 않은 FETCH, `since`보다 오래된 메일에서 멈추기 |
+| `session-collect.txt` | 목록 뒤에 최근 메일 본문을 `BODY.PEEK[]<0.262144>`로 받는다. 본문은 `multipart-attachment.eml` |
+| `session-auth-failed.txt` | `LOGIN`에 `NO [AUTHENTICATIONFAILED]` |
+| `session-many.txt` | 150통이 모두 `since` 뒤. 35통씩 네 번 받고 확인 범위가 불완전하다 |
+| `session-stale.txt` | UIDVALIDITY가 바뀐 받은편지함 |
+| `euckr-subject.eml` | EUC-KR 제목과 보낸 사람 이름, EUC-KR base64 본문 |
+| `quoted-printable.eml` | UTF-8 quoted-printable 본문, 접힌 `Content-Type` |
+| `html-only.eml` | HTML만 있는 메일. 스크립트, 스타일, 주석, 링크 주소는 본문에 남지 않는다 |
+| `multipart-attachment.eml` | `multipart/mixed` 안의 `multipart/alternative`와 첨부 두 개 |
+| `euckr-8bit.eml` | 인코딩 없이 8비트로 온 EUC-KR 본문(`ks_c_5601-1987`) |
+
+대화 파일의 `S: `줄은 서버가 보내는 바이트이고 줄마다 CRLF가 붙는다. `C: `줄은 앱이 보내야 하는 명령 한 줄이다. 리터럴 `{n}`의 길이는 뒤따르는 `S: `줄을 CRLF로 이은 바이트 수다.

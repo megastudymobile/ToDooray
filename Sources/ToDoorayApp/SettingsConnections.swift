@@ -6,6 +6,7 @@ import SwiftUI
 struct ReadSourcesSection: View {
     let model: AppModel
     let slack: SlackConnection
+    let mail: MailConnection
 
     var body: some View {
         let settings = model.briefing.settings
@@ -14,7 +15,9 @@ struct ReadSourcesSection: View {
         Section("브리핑이 읽는 곳") {
             row("업무", "Dooray API 토큰", dooray)
             row("메신저", "Dooray API 토큰", dooray)
-            row("메일", "Dooray 메일 IMAP 계정", ConnectionText.mail)
+            row("메일", "Dooray 메일 IMAP 계정", ConnectionText.mail(
+                hasAccount: mail.hasAccount, enabled: mail.settings.enabled, status: mail.status, checking: mail.checking
+            ))
             row("Slack", "AI 계정의 Slack 연결", ConnectionText.slackSummary(
                 settings.slack, status: slack.status(runner), checking: slack.checking.contains(runner)
             ))

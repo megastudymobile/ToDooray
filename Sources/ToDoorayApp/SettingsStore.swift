@@ -11,6 +11,8 @@ struct KeychainError: Error, Equatable {
 /// The only reader and writer of persisted settings. The token lives in the Keychain, and
 /// the two addresses and the task filter in UserDefaults. The token never enters
 /// UserDefaults or a log line. 브리핑 설정도 업무 필터처럼 UserDefaults에 JSON으로 둔다.
+/// 메일 계정은 주소·서버·포트·포함 여부를 UserDefaults에, IMAP 비밀번호를 토큰 옆의 별도 키체인
+/// 항목(`MailPasswordStore`)에 둔다.
 @MainActor
 final class SettingsStore {
     private enum Backend {
@@ -24,11 +26,14 @@ final class SettingsStore {
         var settings: Settings
         var filter: TaskFilter
         var briefing: BriefingPreferences
+        var mail: MailAccountSettings
+        var mailPassword: MailPassword?
     }
 
     private static let account = "dooray-api-token"
     private static let filterKey = "taskFilter"
     private static let briefingKey = "briefing"
+    private static let mailKey = "mailAccount"
     private static let log = Logger(subsystem: "ToDooray", category: "settings")
     private var backend: Backend
 
@@ -126,6 +131,53 @@ final class SettingsStore {
         }
     }
 
+    /// 저장한 적이 없거나 읽을 수 없으면 비어 있는 기본값(서버와 포트는 Dooray 값).
+    func loadMailAccount() -> MailAccountSettings {
+        switch backend {
+        case .memory(let values):
+            return values.mail
+        case .system(let defaults, _):
+            guard let data = defaults.data(forKey: Self.mailKey) else { return MailAccountSettings() }
+            do {
+                return try JSONDecoder().decode(MailAccountSettings.self, from: data)
+            } catch {
+                Self.log.error("Ignoring unreadable mail settings: \(error)")
+                return MailAccountSettings()
+            }
+        }
+    }
+
+    func saveMailAccount(_ account: MailAccountSettings) {
+        switch backend {
+        case .memory(var values):
+            values.mail = account
+            backend = .memory(values)
+        case .system(let defaults, _):
+            defaults.set(try? JSONEncoder().encode(account), forKey: Self.mailKey)
+        }
+    }
+
+    func loadMailPassword() -> MailPassword? {
+        switch backend {
+        case .memory(let values): values.mailPassword
+        case .system(_, let service): MailPasswordStore(service: service).read()
+        }
+    }
+
+    func saveMailPassword(_ password: MailPassword) throws(KeychainError) {
+        switch backend {
+        case .memory(var values):
+            values.mailPassword = password
+            backend = .memory(values)
+        case .system(_, let service):
+            do {
+                try MailPasswordStore(service: service).save(password)
+            } catch {
+                throw KeychainError(status: error.status)
+            }
+        }
+    }
+
     private static func itemQuery(service: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -169,19 +221,25 @@ final class SettingsStore {
         let filter: TaskFilter?
         /// 브리핑 탭의 값. 콘솔 `briefing settings`와 같은 JSON이다.
         let briefing: BriefingPreferences?
+        /// 연결 탭의 메일 계정. 비밀번호는 `mailPassword`에 따로 둔다. 둘 다 지어낸 값만 쓴다.
+        let mail: MailAccountSettings?
+        let mailPassword: String?
     }
 
     private static func config(at path: String) -> MemoryValues {
         guard let data = FileManager.default.contents(atPath: path),
               let file = try? JSONDecoder().decode(ConfigFile.self, from: data) else {
-            return MemoryValues(settings: .empty, filter: .showAll, briefing: .off)
+            return MemoryValues(settings: .empty, filter: .showAll, briefing: .off, mail: MailAccountSettings(), mailPassword: nil)
         }
         let settings = Settings(
             apiBase: file.apiBase.flatMap(Settings.parseAPIBase) ?? Settings.defaultAPIBase,
             webBase: file.webBase.flatMap(Settings.parseWebBase),
             token: file.token.flatMap { APIToken($0) }
         )
-        return MemoryValues(settings: settings, filter: file.filter ?? .showAll, briefing: file.briefing ?? .off)
+        return MemoryValues(
+            settings: settings, filter: file.filter ?? .showAll, briefing: file.briefing ?? .off,
+            mail: file.mail ?? MailAccountSettings(), mailPassword: file.mailPassword.flatMap(MailPassword.init)
+        )
     }
     #endif
 }

@@ -155,6 +155,7 @@ enum ConnectionText {
     }
 
     static let probeNote = "참여 중인 채널 목록을 읽기 전용으로 한 번 조회해 확인합니다. 메시지는 읽지 않습니다."
+    static let codexWriteWarning = "Codex의 Slack 연결에는 메시지 보내기·수정·삭제 도구도 열려 있고, 앱이 읽기 도구만 남길 수 없습니다. 쓰지 않게 막는 것은 브리핑 지시문뿐입니다."
     static let tokenNote = "앱은 Slack 토큰을 저장하지 않습니다. 브리핑에 쓰는 AI 계정의 Slack 연결로 읽고, 연결은 그 서비스의 커넥터 설정에서 합니다."
     static let disconnectNote = "연결이 끊기면 브리핑에 \"확인 못 함 · Slack\"이 나오고 이 탭의 상태가 \"인증 필요\"로 바뀝니다."
 

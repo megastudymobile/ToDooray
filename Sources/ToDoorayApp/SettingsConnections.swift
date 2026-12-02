@@ -53,6 +53,11 @@ struct SlackSection: View {
             ForEach(RunnerName.allCases, id: \.self) { name in
                 runnerRow(name)
             }
+            Toggle(isOn: Binding(get: { settings.slack.allowCodex }, set: { on in update { $0.slack.allowCodex = on } })) {
+                Text("Codex로 실행할 때도 Slack 읽기")
+                Text(ConnectionText.codexWriteWarning)
+            }
+            .disabled(!settings.slack.enabled)
             HStack {
                 Text(ConnectionText.probeNote).font(.callout).foregroundStyle(.secondary)
                 Spacer()

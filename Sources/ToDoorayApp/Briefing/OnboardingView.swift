@@ -265,7 +265,9 @@ struct OnboardingView: View {
                     Spacer()
                     // 두 실행기 모두 자기 계정의 Slack 연결로 읽는다(2026-12-02 확인). Codex는 ChatGPT
                     // 계정에 연결한 Slack 앱을 쓴다. 연결 여부는 연결 탭의 "지금 확인"이 실제로 묻는다.
-                    Text("브리핑할 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음")
+                    Text(flow.draft.slack.reads(with: flow.draft.realtime.runner)
+                         ? "브리핑할 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음"
+                         : "Codex로는 읽지 않음 · 연결 탭에서 켤 수 있음")
                         .foregroundStyle(.secondary)
                 }
                 HStack {

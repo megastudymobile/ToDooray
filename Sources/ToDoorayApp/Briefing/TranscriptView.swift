@@ -11,7 +11,7 @@ struct TranscriptView: View {
         VStack(spacing: 0) {
             DateRow(bar: feed.dateBar, filter: feed.options.filter, perform: perform)
             Divider()
-            TranscriptList(rows: feed.rows, day: feed.shownDay, perform: perform)
+            TranscriptList(rows: feed.rows, day: feed.shownDay, focus: feed.focus, perform: perform)
             Divider()
             FooterRow(footer: feed.footer)
         }
@@ -70,6 +70,7 @@ private struct DateRow: View {
 private struct TranscriptList: View {
     let rows: [TranscriptRow]
     let day: LocalDay
+    let focus: BriefingFocus?
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
@@ -83,15 +84,21 @@ private struct TranscriptList: View {
                 .padding(14)
             }
             // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 창을 열거나 날짜를 바꾸면 맨 아래로 간다.
-            // 내용이 짧으면 위에서부터 채운다.
-            .onAppear { scrollToEnd(proxy) }
-            .onChange(of: day) { scrollToEnd(proxy) }
+            // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다. 내용이 짧으면 위에서부터 채운다.
+            .onAppear { scroll(proxy) }
+            .onChange(of: day) { scroll(proxy) }
+            .onChange(of: focus) { scroll(proxy) }
         }
     }
 }
 
 private extension TranscriptList {
-    func scrollToEnd(_ proxy: ScrollViewProxy) {
+    func scroll(_ proxy: ScrollViewProxy) {
+        // "미처리만"으로 숨겨진 브리핑이면 맨 아래로 간다.
+        if let focus, rows.contains(where: { $0.id == focus.rowID }) {
+            proxy.scrollTo(focus.rowID, anchor: .top)
+            return
+        }
         guard let last = rows.last?.id else { return }
         proxy.scrollTo(last, anchor: .bottom)
     }

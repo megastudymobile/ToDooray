@@ -17,6 +17,7 @@ struct PanelView: View {
         VStack(spacing: 10) {
             HeaderCard(header: content.header)
             BodyCard(content: content.body, footer: content.footer, filterNote: content.filterNote, perform: perform)
+            BriefingLine(model: model, perform: perform)
             BottomBar(isSyncing: model.isSyncing, canRefresh: model.canRefresh, update: model.update.release, perform: perform)
         }
         .padding(12)
@@ -252,6 +253,96 @@ private struct SetupNotice: View {
         VStack(alignment: .leading, spacing: 10) {
             Notice(symbol: "key", message: message)
             Button(Copy.openSettings) { perform(.openSettings) }
+        }
+    }
+}
+
+/// 패널의 브리핑 줄. 확인 중에는 경과 시간을 매초 앱 시계로 다시 계산한다. 디버그 실행에서 시계를
+/// 멈추면 경과 시간도 멈춘다.
+private struct BriefingLine: View {
+    let model: AppModel
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        let state = model.briefing
+        let dismissed = model.briefingPromoDismissed
+        if let row = BriefingRow.make(state, promoDismissed: dismissed, now: model.now, calendar: .current) {
+            if row.ticksEverySecond {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    BriefingRowView(
+                        row: BriefingRow.make(state, promoDismissed: dismissed, now: model.currentTime, calendar: .current) ?? row,
+                        perform: perform
+                    )
+                }
+            } else {
+                BriefingRowView(row: row, perform: perform)
+            }
+        }
+    }
+}
+
+private struct BriefingRowView: View {
+    let row: BriefingRow
+    let perform: (PanelAction) -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { perform(row.action) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.title).font(.system(size: 13, weight: .semibold))
+                    if row.showsProgress {
+                        ProgressView().progressViewStyle(.linear).controlSize(.small)
+                    }
+                    if let detail = row.detail {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if let button = row.button {
+                Button(button.title) { perform(button.action) }
+                    .controlSize(.small)
+                    .disabled(!button.isEnabled)
+            }
+            if row.style == .promo {
+                Button { perform(.dismissBriefingPromo) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(Copy.briefingDismiss)
+                .accessibilityLabel(Copy.briefingDismiss)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            Color(nsColor: .controlBackgroundColor).opacity(hovering ? 0.9 : 0.72),
+            in: .rect(cornerRadius: 18)
+        )
+        .overlay(border)
+        .onHover { hovering = $0 }
+    }
+
+    /// 와이어프레임 7번: 읽지 않은 브리핑은 강조색 점선, 브리핑이 멈춘 문제는 점선.
+    @ViewBuilder private var border: some View {
+        let shape = RoundedRectangle(cornerRadius: 18)
+        switch row.style {
+        case .unread:
+            shape.strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+        case .problem:
+            shape.strokeBorder(Color.primary.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+        case .plain, .promo:
+            EmptyView()
         }
     }
 }

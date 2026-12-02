@@ -29,14 +29,16 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
 
-    /// `day`(nil이면 오늘)를 읽은 뒤 그 날짜로 창을 연다.
-    func show(day: LocalDay? = nil) async {
-        await feed.show(day ?? feed.today)
+    /// `day`(nil이면 오늘)를 읽은 뒤 그 날짜로 창을 연다. `focus`를 주면 그 브리핑으로 스크롤한다.
+    /// 창을 열면 메뉴바의 "새 요청" 표시가 사라진다.
+    func show(day: LocalDay? = nil, focus: UUID? = nil) async {
+        await feed.show(day ?? feed.today, focus: focus)
         let window = self.window ?? makeWindow()
         self.window = window
         // 액세서리 앱의 창은 앱이 활성화된 뒤에야 앞으로 나온다.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        feed.opened()
     }
 
     func perform(_ action: TranscriptAction) {

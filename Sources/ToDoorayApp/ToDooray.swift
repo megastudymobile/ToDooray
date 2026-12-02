@@ -31,7 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
 
-        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), clock: Self.clock())
+        let notifier = Notifier.system()
+        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), notifier: notifier, clock: Self.clock())
         let settingsWindow = SettingsWindowController(model: model)
         let briefingWindow = BriefingWindowController(
             feed: BriefingFeed(store: BriefingStore(directory: Self.briefingDirectory()), model: model),
@@ -46,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             perform: { [weak self] in self?.perform($0) }
         )
         panel.onVisibilityChange = { [weak statusItem] in statusItem?.setHighlighted($0) }
+        notifier.onOpen = { [weak self] target in self?.open(target) }
 
         self.model = model
         self.settingsWindow = settingsWindow
@@ -86,8 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func perform(_ action: PanelAction) {
-        // Refreshing keeps the panel open so the user sees the list update.
-        if action != .refresh {
+        // Refreshing keeps the panel open so the user sees the list update. 브리핑 안내를 닫을
+        // 때도 패널은 그대로 둔다.
+        if action != .refresh, action != .dismissBriefingPromo {
             panel?.close()
         }
         switch action {
@@ -100,11 +103,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openSettings:
             settingsWindow?.show()
         case .openBriefing:
-            Task { await briefingWindow?.show() }
+            // 읽지 않은 브리핑이 있으면 그 브리핑으로 스크롤한다.
+            if case .unread(let unread) = model?.briefing, let id = unread.briefingID {
+                Task { await briefingWindow?.show(day: unread.day, focus: id) }
+            } else {
+                Task { await briefingWindow?.show() }
+            }
+        case .briefNow:
+            // 감시기(P7)가 대기 중인 요청을 바로 실행한다. 그 전까지 패널은 이 버튼을 꺼 둔다.
+            break
+        case .dismissBriefingPromo:
+            model?.dismissBriefingPromo()
         case .update:
             if let release = model?.update.release { NSWorkspace.shared.open(release.downloadURL) }
         case .quit:
             NSApp.terminate(nil)
+        }
+    }
+
+    /// 사용자가 누른 알림이 가리키는 곳을 연다.
+    private func open(_ target: NotificationTarget) {
+        panel?.close()
+        switch target {
+        case .briefing(let id, let day):
+            Task { await briefingWindow?.show(day: day, focus: id) }
+        case .settings:
+            settingsWindow?.show()
         }
     }
 

@@ -7,6 +7,10 @@ enum PanelAction: Equatable {
     case openDooray
     case openSettings
     case openBriefing
+    /// 대기 중인 요청을 기다리지 않고 지금 확인한다.
+    case briefNow
+    /// 꺼짐 상태의 브리핑 켜기 안내를 닫는다.
+    case dismissBriefingPromo
     case refresh
     case update
     case quit

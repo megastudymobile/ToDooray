@@ -69,14 +69,17 @@ enum TranscriptRow: Equatable, Identifiable {
         }
     }
 
+    /// 브리핑 버블 줄의 `id`. 알림을 눌러 창을 열 때 이 줄로 스크롤한다.
+    static func briefingRowID(_ id: UUID) -> String { "briefing-\(id)" }
+
     var id: String {
         switch self {
         case .dayHeader: "dayHeader"
         case .previousDay: "previousDay"
         case .carriedOver: "carriedOver"
-        case .collapsedFull(let row): "briefing-\(row.id)"
-        case .realtime(let bubble): "briefing-\(bubble.id)"
-        case .full(let bubble): "briefing-\(bubble.id)"
+        case .collapsedFull(let row): Self.briefingRowID(row.id)
+        case .realtime(let bubble): Self.briefingRowID(bubble.id)
+        case .full(let bubble): Self.briefingRowID(bubble.id)
         case .action(let bubble): "action-\(bubble.index)"
         case .newMarker: "newMarker"
         case .quietRun(let text): "quiet-\(text)"

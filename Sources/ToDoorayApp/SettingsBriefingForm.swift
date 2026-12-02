@@ -75,6 +75,8 @@ struct BriefingSettingsForm: View {
     let retention: RetentionEditor
     @Bindable var selection: SettingsTabSelection
     let openOnboarding: () -> Void
+    /// 메일 계정이 저장돼 있어야 실시간 감시의 "메일"을 켤 수 있다.
+    let mail: MailConnection
 
     private static let claudeModels = ["opus", "sonnet", "haiku", ""]
     private static let cooldownChoices = [3, 5, 10, 15, 30]
@@ -255,9 +257,13 @@ struct BriefingSettingsForm: View {
                 Spacer()
                 sourceToggle("메신저", .chat)
                 sourceToggle("업무", .task)
-                Toggle("메일", isOn: .constant(false))
-                    .disabled(true)
-                    .help("연결 탭에서 메일 계정 필요")
+                if mail.isActive {
+                    sourceToggle("메일", .mail)
+                } else {
+                    Toggle("메일", isOn: .constant(false))
+                        .disabled(true)
+                        .help(mail.hasAccount ? "연결 탭에서 메일을 브리핑에 포함해야 함" : "연결 탭에서 메일 계정 필요")
+                }
             }
             .toggleStyle(.checkbox)
             HStack(spacing: 16) {
@@ -267,7 +273,9 @@ struct BriefingSettingsForm: View {
         } header: {
             Text("실시간 브리핑")
         } footer: {
-            Text("Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일 감시는 연결 탭에서 메일 계정 필요.")
+            Text(mail.isActive
+                 ? "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일은 업무 확인 주기마다 확인하고 새 메일마다 브리핑합니다."
+                 : "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일 감시는 연결 탭에서 메일 계정 필요.")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

@@ -104,9 +104,6 @@ enum ConnectionText {
         }
     }
 
-    /// 메일은 P12 전까지 늘 설정 필요다.
-    static let mail = Badge(label: "설정 필요", settled: false)
-
     static func slack(_ status: SlackStatus?, checking: Bool) -> Badge {
         if checking { return Badge(label: "확인 중", settled: true) }
         return switch status {

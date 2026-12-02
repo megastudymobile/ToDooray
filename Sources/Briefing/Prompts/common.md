@@ -19,6 +19,7 @@ ToDooray 앱이 맡긴 브리핑 판단이다. 앱이 두레이 메신저와 업
 - `messenger`가 null이면 이번에 메신저를 수집하지 않은 것이다. 있으면 `messages`의 각 메시지에 `ref`, 방 종류 `roomKind`(`direct`는 1:1, `group`은 그룹 방), 방 이름 `room`(1:1 방은 비어 있을 수 있다), 보낸 사람 `from`, 내가 보낸 메시지면 `mine: true`, 봇이면 `bot: true`, 보낸 시각 `at`, 본문 `text`가 있다. `faults`·`gaps`·`unidentified`는 끝까지 읽지 못한 방의 수다.
 - `tasks`가 null이면 이번에 업무를 수집하지 않은 것이다. 있으면 `tasks`는 내가 담당(`assignee`, 그룹 담당 포함)·참조(`cc`)·등록(`author`)한 업무 가운데 `since` 이후 바뀐 것이다. `new: true`는 새로 등록된 업무이고 `body`에 본문 앞부분이 있다. `due`는 업무 만기일, `workflow`는 상태 이름, `closed: true`는 완료다. `comments`는 그 업무에 새로 달린 댓글이고, `mine: true`는 내가 쓴 댓글이다. `others`는 나와 관계없이 새로 등록된 업무로, 할 일이 아니라 대화 요약에만 쓴다. `issues`는 일부만 읽은 범위다.
 - `slack`이 null이면 이번 실행에서 Slack을 읽지 않는다. 있으면 3절대로 읽는다.
+- 두레이 항목에 `reported: true`가 있으면 오늘 이미 할 일로 알린 항목이다. 다루는 방법은 브리핑 지시문이 정한다. 없으면 아직 알리지 않은 항목이다.
 
 ## 3. Slack
 

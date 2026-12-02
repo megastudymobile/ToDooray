@@ -88,8 +88,12 @@ enum NotificationCopy {
     }
 
     /// 요약: `새 할 일 2건: 업무 · 결제 오류 재현 결과 공유`. 건수만: `새 요청 2건을 감지했습니다.`
+    /// 오늘 전체 브리핑은 두 방식 모두 `미처리 2건 · 처리 1건`이다.
     static func briefingBody(_ briefing: Briefing, style: NotifyStyle) -> String {
         let count = briefing.todos.count
+        if briefing.kind == .full {
+            return "미처리 \(count)건 · 처리 \(briefing.handled.count)건"
+        }
         switch style {
         case .count:
             return "새 요청 \(count)건을 감지했습니다."

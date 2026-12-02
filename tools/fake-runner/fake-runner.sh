@@ -8,6 +8,8 @@
 #   FAKE_RUNNER_MODE       success | empty | invalid | sleep | fallback | fail   (기본 success)
 #                          fallback은 모델·추론 강도 옵션이 있으면 바로 실패하고, 없으면 success처럼 답한다.
 #   FAKE_RUNNER_ANSWER     success가 출력할 답 JSON 파일
+#   FAKE_RUNNER_FULL_ANSWER 입력이 오늘 전체 브리핑(`"kind":"full"`)일 때 대신 출력할 답 JSON 파일. 없으면
+#                          FAKE_RUNNER_ANSWER를 쓴다.
 #   FAKE_RUNNER_LOG        폴더. 호출마다 인자를 `args`에 한 줄씩 덧붙이고(끝에 `--` 줄), 표준 입력을
 #                          `stdin`에 복사한다. sleep은 자기 자식 프로세스의 pid를 `child.pid`에 쓴다.
 #   FAKE_RUNNER_LOGGED_IN  yes | no. `auth status`와 `login status`의 답(기본 yes)
@@ -45,11 +47,16 @@ for argument in "$@"; do
     previous=$argument
 done
 
+stdin_copy=$(mktemp "${TMPDIR:-/tmp}/fake-runner.XXXXXX")
+trap 'rm -f "$stdin_copy"' EXIT
+cat >"$stdin_copy"
 if [ -n "${FAKE_RUNNER_LOG:-}" ]; then
     printf '%s\n' "$@" -- >>"$FAKE_RUNNER_LOG/args"
-    cat >"$FAKE_RUNNER_LOG/stdin"
-else
-    cat >/dev/null
+    cp "$stdin_copy" "$FAKE_RUNNER_LOG/stdin"
+fi
+answer=${FAKE_RUNNER_ANSWER:-}
+if [ -n "${FAKE_RUNNER_FULL_ANSWER:-}" ] && grep -q '"kind":"full"' "$stdin_copy"; then
+    answer=$FAKE_RUNNER_FULL_ANSWER
 fi
 
 mode=${FAKE_RUNNER_MODE:-success}
@@ -74,7 +81,7 @@ sleep)
     ;;
 empty) payload="" ;;
 invalid) payload='{"todos":"not a list","handled":[],"digests":[],"coverage":{"slack":{"status":"notRequested","messages":0,"reason":null},"notes":[]}}' ;;
-*) payload=$(cat "$FAKE_RUNNER_ANSWER") ;;
+*) payload=$(cat "$answer") ;;
 esac
 
 if [ "$style" = codex ]; then

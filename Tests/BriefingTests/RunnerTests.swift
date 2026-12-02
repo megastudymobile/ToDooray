@@ -158,12 +158,20 @@ import Testing
         #expect(await runner.loginStatus(.claude) == .notInstalled)
     }
 
-    @Test func fullBriefingWaitsForItsInstructions() async throws {
+    @Test func fullBriefingSendsItsInstructionsAndTheReportedMarks() async throws {
         let base = try RunnerAnswerTests.basicInput()
-        let full = BriefingInput(kind: .full, now: base.now, timeZone: base.timeZone, context: base.context, messenger: base.messenger, tasks: base.tasks, slack: nil)
+        let full = BriefingInput(
+            kind: .full, now: base.now, timeZone: base.timeZone, context: base.context, messenger: base.messenger, tasks: base.tasks,
+            slack: nil, reported: [.chat(roomID: "501", messageID: "7001")]
+        )
         let sandbox = try Sandbox()
         let result = await sandbox.runner(mode: "success").run(kind: .claude, input: full, settings: .runnerDefault)
-        #expect(result.failure == .missingInstructions)
+        #expect(result.failure == nil)
+        #expect(try result.get().briefing.kind == .full)
+        let stdin = try String(contentsOf: sandbox.log.appending(path: "stdin"), encoding: .utf8)
+        #expect(stdin.contains("# 오늘 전체 브리핑"))
+        #expect(stdin.contains(#""kind":"full""#))
+        #expect(stdin.components(separatedBy: #""reported":true"#).count == 2)
     }
 
     // MARK: - 로그인 상태

@@ -14,6 +14,10 @@ A scenario in WATCH runs the realtime briefing instead: the console's `briefing 
 frozen clock one minute at a time, so an hour of polling takes seconds. The AI is
 tools/fake-runner/fake-runner.sh. The scenario runs twice, once with briefings off (the trunk
 baseline: only the five-minute task sync) and once on, and the run prints the request counts.
+With briefings on, the full briefing ("오늘 전체 브리핑") is on too. `seedFull` stores a full briefing
+that already ran today, so the hour starts with no catch-up run; `fullAt` names the slot the hour
+crosses, and the run checks that one full briefing fires there and the realtime ticks after it
+announce only what arrived later.
 
 The app gets a fake token through TODOORAY_CONFIG, which keeps its settings in memory, so
 a run never reads or writes the Keychain or the saved addresses. The same file points the
@@ -104,6 +108,23 @@ WATCH = {
         "newSenders": 2,
         "projects": 4,
         "taskPollMinutes": 10,
+        # 오늘 09:30 전체 브리핑은 이미 돌았다. 다음 슬롯(11:30)은 이 한 시간 뒤다.
+        "seedFull": "2026-12-02T09:36:00+09:00",
+    },
+    "watch-full": {
+        "start": "2026-12-02T10:00:00+09:00",
+        "ticks": 40,
+        "answer": ROOT / "fixtures" / "briefing" / "answers" / "watch-full-realtime.json",
+        "fullAnswer": ROOT / "fixtures" / "briefing" / "answers" / "watch-full.json",
+        # 수요일 업무 시작을 08:10으로 옮겨 슬롯을 08:10, 10:10, 12:10으로 만든다.
+        "settings": {"workHours": {"days": {day: {"start": "08:10", "end": "18:30"} for day in ["mon", "tue", "wed", "thu", "fri"]}}},
+        "seedFull": "2026-12-02T08:16:00+09:00",
+        "fullAt": "2026-12-02T10:10:00+09:00",
+        "fullRefs": ["chat:2000000000000000901:2100000000000000901", "task:5000000000000000901"],
+        "refs": ["chat:2000000000000000902:2100000000000000911"],
+        "deliveredAt": "2026-12-02T10:30:00+09:00",
+        # 한 시간 뒤에 콘솔의 `briefing full`(브리핑 창의 "지금 브리핑")로 전체 브리핑을 한 번 더 돌린다.
+        "fullNow": True,
     },
 }
 
@@ -361,8 +382,11 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         config = work / "config.json"
-        briefing = {"enabled": briefing_on, "onboarded": briefing_on,
-                    "settings": {"realtime": {"enabled": briefing_on, "runner": "claude"}, "slack": {"enabled": False}}}
+        settings = {"realtime": {"enabled": briefing_on, "runner": "claude"}, "slack": {"enabled": False}}
+        settings.update(case.get("settings", {}))
+        briefing = {"enabled": briefing_on, "onboarded": briefing_on, "settings": settings}
+        if "seedFull" in case:
+            seed_full(work / "briefings", case["seedFull"])
         config.write_text(json.dumps({
             "apiBase": f"http://127.0.0.1:{server.port}",
             "webBase": "https://example.dooray.com",
@@ -375,6 +399,8 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
                    TZ=spec["timeZone"], TODOORAY_VERSION=DEFAULT_VERSION, TODOORAY_BRIEFINGS=str(work / "briefings"),
                    TODOORAY_CLAUDE=str(FAKE_RUNNER), FAKE_RUNNER_MODE="success",
                    FAKE_RUNNER_ANSWER=str(case["answer"]), FAKE_RUNNER_LOG=str(runner_log))
+        if "fullAnswer" in case:
+            env["FAKE_RUNNER_FULL_ANSWER"] = str(case["fullAnswer"])
         env.pop("TODOORAY_RELEASES_URL", None)
         try:
             with open(work / "stderr.log", "w+") as stderr:
@@ -384,11 +410,15 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
                 expect(state["kind"] == "loaded", f"kind is {state['kind']}, expected loaded")
                 start = datetime.fromisoformat(case["start"])
                 ticks = []
+                served = []
                 for minute in range(case["ticks"]):
                     at = (start + timedelta(minutes=minute)).isoformat()
                     began = time.monotonic()
                     ticks.append(app.ask(f"briefing tick {at}", "tick", timeout=30))
                     ticks[-1]["elapsed"] = time.monotonic() - began
+                    # 틱마다 그때까지 모의 서버가 받은 요청 수. 틱 하나의 요청을 세는 데 쓴다.
+                    served.append(len(server.get("/__mock/requests")))
+                full_now = app.ask("briefing full", "ok", timeout=30) if case.get("fullNow") else None
                 watch = app.ask("briefing watch", "watch")
                 requests = server.get("/__mock/requests")
                 expect(server.get("/__mock/unmatched") == [], "the app sent a request no route matches")
@@ -400,6 +430,8 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
             briefings = []
             for day_file in sorted((work / "briefings").glob("????-??-??.json")):
                 briefings += json.loads(day_file.read_text())["briefings"]
+            # 미리 넣어 둔 전체 브리핑은 이 실행이 만든 것이 아니다.
+            briefings = [briefing for briefing in briefings if briefing["id"].lower() != SEEDED_FULL_ID]
             args = (runner_log / "args").read_text() if (runner_log / "args").exists() else ""
             return {
                 "requests": requests,
@@ -407,6 +439,9 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
                 "briefings": briefings,
                 "runnerCalls": sum(1 for line in args.splitlines() if line == "--"),
                 "watch": watch,
+                "ticks": ticks,
+                "served": served,
+                "fullNow": full_now,
                 "slowestTick": max(tick["elapsed"] for tick in ticks),
             }
         finally:
@@ -415,8 +450,33 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
             server.stop()
 
 
+SEEDED_FULL_ID = "00000000-0000-0000-0000-00000000f011"
+
+
+def seed_full(directory: Path, created_at: str):
+    """Stores a full briefing with nothing to do at `created_at`, as if today's earlier slot ran."""
+    directory.mkdir(parents=True, exist_ok=True)
+    record = {
+        "version": 1, "day": created_at[:10], "actions": [],
+        "briefings": [{
+            "id": SEEDED_FULL_ID, "kind": "full", "createdAt": created_at, "runner": "claude",
+            "todos": [], "handled": [], "digests": [],
+            "coverage": {"checked": {}, "unavailable": {}, "partial": []},
+        }],
+    }
+    (directory / f"{created_at[:10]}.json").write_text(json.dumps(record))
+
+
+def tick_requests(run: dict, index: int) -> list:
+    """The requests the mock server got during tick `index`."""
+    begin = run["served"][index - 1] if index > 0 else 0
+    return run["requests"][begin:run["served"][index]]
+
+
 def run_watch(bundle: Path, directory: Path, spec: dict) -> str:
     case = WATCH[directory.name]
+    if "fullAt" in case:
+        return run_watch_full(bundle, directory, spec, case)
     off = run_watch_once(bundle, directory, spec, case, briefing_on=False)
     expect(off["events"] == [], f"the watcher acted while briefings were off: {off['events']}")
     expect(off["briefings"] == [], "a briefing was stored while briefings were off")
@@ -450,6 +510,59 @@ def run_watch(bundle: Path, directory: Path, spec: dict) -> str:
     print(f"      requests by kind (off→on): {json.dumps(table, ensure_ascii=False)}", flush=True)
     return (f"one briefing at {case['deliveredAt'][11:16]} with {len(stored)} refs; requests {len(off['requests'])} off, "
             f"{len(on['requests'])} on (+{extra}, budget +{budget}); slowest tick {on['slowestTick']:.2f}s")
+
+
+def run_watch_full(bundle: Path, directory: Path, spec: dict, case: dict) -> str:
+    off = run_watch_once(bundle, directory, spec, case, briefing_on=False)
+    expect(off["events"] == [], f"the watcher acted while briefings were off: {off['events']}")
+    expect(off["briefings"] == [], "a briefing was stored while briefings were off")
+    expect(off["fullNow"] == {"type": "ok", "accepted": False}, f"`briefing full` with briefings off answered {off['fullNow']}")
+    on = run_watch_once(bundle, directory, spec, case, briefing_on=True)
+    expect(on["fullNow"] == {"type": "ok", "accepted": True}, f"`briefing full` answered {on['fullNow']}")
+
+    def when(text):
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+    full_at = datetime.fromisoformat(case["fullAt"])
+    started = [event for event in on["events"] if event["event"] == "fullStarted"]
+    expect(len(started) == 2, f"{len(started)} full runs, expected the scheduled one and `briefing full`: {on['events']}")
+    expect("slot" not in started[1], f"`briefing full` started for a slot: {started[1]}")
+    expect(when(started[0]["at"]) == full_at and when(started[0]["slot"]) == full_at,
+           f"the full run started at {started[0]['at']} for slot {started[0].get('slot')}, expected {case['fullAt']}")
+    index = next(i for i, tick in enumerate(on["ticks"]) if when(tick["at"]) == full_at)
+    expect(on["ticks"][index]["started"] == ["full"], f"the {case['fullAt'][11:16]} tick started {on['ticks'][index]['started']}")
+
+    delivered = [event for event in on["events"] if event["event"] == "delivered"]
+    expect([event["kind"] for event in delivered] == ["full", "realtime", "full"],
+           f"deliveries {[(event['kind'], event['at']) for event in delivered]}, expected full, realtime, then `briefing full`")
+    full, realtime, _ = delivered
+    expect(when(full["at"]) == full_at, f"the full briefing was stored at {full['at']}")
+    expect(sorted(full["refs"]) == sorted(case["fullRefs"]), f"the full briefing names {full['refs']}")
+    expect(full["digests"] > 0, "the full briefing has no digests")
+    expect(when(realtime["at"]) == datetime.fromisoformat(case["deliveredAt"]),
+           f"the realtime briefing came at {realtime['at']}, expected {case['deliveredAt']}")
+    expect(sorted(realtime["refs"]) == sorted(case["refs"]), f"the realtime briefing names {realtime['refs']}")
+    repeated = set(realtime["refs"]) & set(case["fullRefs"])
+    expect(not repeated, f"the realtime briefing announced again {repeated}")
+    expect(on["runnerCalls"] == 3, f"the fake runner ran {on['runnerCalls']} times, expected two full runs and one realtime run")
+    expect([briefing["kind"] for briefing in on["briefings"]] == ["full", "realtime", "full"],
+           f"stored {[briefing['kind'] for briefing in on['briefings']]}")
+    failed = [event for event in on["events"] if event["event"] == "failed"]
+    expect(failed == [], f"the watcher reported failures: {failed}")
+    expect(on["watch"]["phase"] == "idle" and on["watch"]["pending"] == 0, f"the watcher ended as {on['watch']}")
+    last_tick = when(on["ticks"][-1]["at"])
+    expect(when(on["watch"]["lastFullAt"]) == last_tick, f"lastFullAt is {on['watch']['lastFullAt']}, expected the `briefing full` run")
+
+    # 전체 브리핑 틱의 요청: 같은 틱의 꺼짐 실행(작업 목록 동기화만)보다 늘어난 수.
+    full_requests = tick_requests(on, index)
+    full_extra = len(full_requests) - len(tick_requests(off, index))
+    kinds = Counter(request_kind(request["path"]) for request in full_requests)
+    expect(full_extra <= 20, f"the full run sent {full_extra} requests over the baseline")
+    print(f"      full-run tick requests by kind: {json.dumps(dict(sorted(kinds.items())), ensure_ascii=False)}", flush=True)
+    extra = len(on["requests"]) - len(off["requests"])
+    return (f"one full briefing at {case['fullAt'][11:16]} ({len(full['refs'])} refs, +{full_extra} requests in that tick), "
+            f"then one realtime briefing at {case['deliveredAt'][11:16]} with only the later request, then `briefing full`; "
+            f"requests {len(off['requests'])} off, {len(on['requests'])} on (+{extra}); slowest tick {on['slowestTick']:.2f}s")
 
 
 def main() -> int:

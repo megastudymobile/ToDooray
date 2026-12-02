@@ -66,8 +66,8 @@ actor FakeDooray: WatchSources {
     func myName() async throws(DoorayError) -> String { "김담당" }
 }
 
-/// 입력의 메신저 메시지와 새 업무를 하나씩 할 일로 고르는 실행기. 실패를 차례로 지정하거나 실행을
-/// 붙잡아 둘 수 있다.
+/// 입력의 메신저 메시지와 새 업무를 하나씩 할 일로 고르는 실행기. 브리핑 종류는 입력을 따른다.
+/// 실패를 차례로 지정하거나 실행을 붙잡아 둘 수 있다.
 actor FakeRunner: BriefingRunning {
     private(set) var inputs: [BriefingInput] = []
     private var failures: [RunFailure] = []
@@ -103,7 +103,9 @@ actor FakeRunner: BriefingRunning {
         for task in input.tasks?.tasks ?? [] where task.isNew {
             todos.append(Todo(refs: [.task(postID: task.id)], title: task.subject, nextAction: "확인", place: "FE", receivedAt: task.updatedAt)!)
         }
-        let briefing = Briefing(kind: .realtime, createdAt: Date(), runner: kind.name, todos: todos, coverage: Coverage(checked: [.chat: todos.count]))
+        // 전체 브리핑은 할 일이 없어도 대화 요약을 낸다.
+        let digests = input.kind == .full ? [Digest(source: .chat, place: "1:1", text: "오늘 대화")] : []
+        let briefing = Briefing(kind: input.kind, createdAt: Date(), runner: kind.name, todos: todos, digests: digests, coverage: Coverage(checked: [.chat: todos.count]))
         return .success(RunReport(briefing: briefing, usedRunnerDefault: false, droppedRefs: [], droppedDueAts: [], seconds: 1, costUSD: nil))
     }
 }
@@ -118,6 +120,8 @@ final class WatchHarness {
     var events: [WatchEvent] = []
     var settings = BriefingSettings(slack: SlackSettings(enabled: false))
     var isOn = true
+    /// 오늘 전체 브리핑. 실시간 감시 테스트가 일정에 흔들리지 않도록 기본은 꺼짐이다.
+    var fullOn = false
     private(set) var watcher: Watcher!
 
     init(at start: String = "2026-12-02T10:00:00+09:00") throws {
@@ -145,7 +149,7 @@ final class WatchHarness {
         watcher = makeWatcher()
     }
 
-    var config: WatchConfig { WatchConfig(isOn: isOn, settings: settings) }
+    var config: WatchConfig { WatchConfig(isOn: isOn, fullOn: fullOn, settings: settings) }
 
     /// 시계를 옮겨 틱 하나를 돌리고, 그 틱이 시작한 실행이 끝날 때까지 기다린다. 그 틱의 일을 돌려준다.
     @discardableResult
@@ -164,15 +168,17 @@ final class WatchHarness {
 
 private let room = "201"
 
-private func names(_ events: [WatchEvent]) -> [String] {
+func names(_ events: [WatchEvent]) -> [String] {
     events.map { event in
         switch event {
         case .turnedOff: "turnedOff"
         case .outsideHours: "outsideHours"
         case .checked: "checked"
         case .detected(let count, _): "detected(\(count))"
+        case .waitingForFull: "waitingForFull"
         case .runStarted(let count, _): "runStarted(\(count))"
-        case .delivered(let briefing): "delivered(\(briefing.todos.count))"
+        case .fullStarted: "fullStarted"
+        case .delivered(let briefing): briefing.kind == .full ? "deliveredFull(\(briefing.todos.count))" : "delivered(\(briefing.todos.count))"
         case .modelFellBack: "modelFellBack"
         case .runFailed(_, _, let pending): "runFailed(\(pending))"
         case .doorayUnauthorized: "doorayUnauthorized"

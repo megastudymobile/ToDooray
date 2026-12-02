@@ -382,7 +382,10 @@ enum Copy {
     static func briefingRunsIn(minutes: Int) -> String { minutes > 0 ? "\(minutes)분 뒤에 확인합니다" : "곧 확인합니다" }
     static let briefingCheckNow = "지금 확인"
     static let briefingRunning = "브리핑 · 확인하는 중"
-    static func briefingElapsed(count: Int, elapsed: String) -> String { "새 요청 \(count)건 · \(elapsed) 경과" }
+    /// `count`가 0이면 오늘 전체 브리핑이다.
+    static func briefingElapsed(count: Int, elapsed: String) -> String {
+        count > 0 ? "새 요청 \(count)건 · \(elapsed) 경과" : "오늘 전체 브리핑 · \(elapsed) 경과"
+    }
     static func briefingUnread(_ count: Int) -> String { "브리핑 · 새 할 일 \(count)건" }
     static let briefingStopped = "브리핑 · 실행하지 못함"
     static func briefingPending(_ count: Int) -> String { "대기 \(count)건" }

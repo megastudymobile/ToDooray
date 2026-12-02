@@ -68,6 +68,9 @@ enum UserAction { case done(ItemRef), notTodo(ItemRef), ruleSaved(String), askAn
 | P11 | 병합 | Slack 확인 실행 4회. Codex는 ChatGPT 앱 커넥터로 Slack을 읽고 쓰기 도구까지 노출됨. 이 Mac의 claude.ai Slack 커넥터는 재인증 필요 |
 | P6 | 병합 | 실행기 테스트, 실제 평가 4회 통과(claude opus medium 13~14초·회당 약 $0.34, codex 55초) |
 | P7 | 브랜치 `briefing/p7-realtime-watch` | 단위 테스트(규칙 표 23개, 감시기 16개, 커서), e2e `watch-realtime`(60분 틱에서 브리핑 1건). 모의 서버 1시간 요청 수: 브리핑 끔 76, 켬 168(+92, 계획 식 +98 이내). 실제 계정과 앱 CPU는 미확인 |
+| P9 | 브랜치 `briefing/p9-full-briefing` | 단위 테스트(일정 10개, 감시기 전체 브리핑 10개, 입력 표시), e2e `watch-full`(10:10 슬롯 전체 브리핑 1건, 뒤 실시간 틱은 새 요청만, `briefing full`). 모의 서버에서 전체 브리핑 1회 요청 +14건(채널 1, 방 기록 4, 이름 2, 업무 7). 실제 평가 `eval/full.json` claude opus medium 2회 통과(각 19초·약 $0.37). 실제 계정·Slack 포함 실행 시간과 실제 배너는 미확인 |
+
+P9의 전체 브리핑은 일정 스케줄러를 따로 두지 않고 감시기의 분 단위 틱에서 차례를 본다(`FullSchedule`). 지금 이전의 가장 늦은 슬롯을 오늘 아직 돌지 않았으면 실행하므로 잠자기 뒤에 지나친 슬롯은 한 번만 보충하고, 업무 시간 밖과 지난 날은 보충하지 않는다. 하루 중에 주기를 바꾸거나 브리핑을 켜면 다음 슬롯을 기다리고, 앱을 다시 켜면 오늘 기록의 마지막 전체 브리핑과 비교한다. 답 스키마는 계획의 `schema/full.json` 대신 실시간과 같은 `schema/briefing.json`을 쓴다(처리한 일·대화 요약·확인 범위가 이미 있다).
 
 P5에서 바뀌지 않은 방은 읽지 않도록 했다. 새 메시지가 있는 방은 1개, 10개 순서로 두 번 읽는다. P6에서 claude는 `--settings '{"disableAllHooks":true}' --disable-slash-commands`와 Slack 읽기 도구 허용으로 Slack 커넥터를 유지한다. P11에서 codex도 ChatGPT 앱의 Slack 커넥터로 Slack을 읽는 것을 확인했다. 다만 codex에서는 Slack 쓰기 도구를 명령줄로 숨기지 못해 지시문으로만 막는다.
 

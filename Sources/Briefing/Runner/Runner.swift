@@ -95,12 +95,43 @@ public struct Runner: Sendable {
     }
 
     public func run(kind: RunnerKind, input: BriefingInput, settings: ModelChoice) async -> Result<RunReport, RunFailure> {
-        guard let executable = kind.executable(environment: environment, home: home) else { return .failure(.notInstalled) }
         guard let instructions = Prompt.instructions(for: input.kind),
               let schemaFile = Prompt.schemaFile,
-              let schemaText = try? String(contentsOf: schemaFile, encoding: .utf8),
               let standardInput = try? Prompt.standardInput(instructions: instructions, input: input)
         else { return .failure(.missingInstructions) }
+        let execution = await execute(
+            kind: kind, standardInput: standardInput, schemaFile: schemaFile,
+            readsSlack: input.slack != nil, settings: settings
+        )
+        return execution.flatMap { execution in
+            Answer.decode(execution.answer).map { decoded in
+                let checked = decoded.briefing(for: input, runner: kind.name, createdAt: Date())
+                return RunReport(
+                    briefing: checked.briefing, usedRunnerDefault: execution.usedRunnerDefault, droppedRefs: checked.droppedRefs,
+                    droppedDueAts: checked.droppedDueAts,
+                    seconds: Double(execution.elapsed.components.seconds) + Double(execution.elapsed.components.attoseconds) / 1e18,
+                    costUSD: execution.costUSD
+                )
+            }
+        }
+    }
+
+    /// 실행기가 스키마대로 낸 답과 실행 경과. 답의 해석은 부른 쪽(브리핑, Slack 확인)이 한다.
+    struct Execution: Sendable {
+        /// 비어 있지 않은 답 JSON.
+        let answer: Data
+        let costUSD: Double?
+        let elapsed: Duration
+        let usedRunnerDefault: Bool
+    }
+
+    /// 실행기를 한 번 돌려 답을 받는다. 고른 모델·추론 강도가 바로 실패하면 실행기 기본값으로 한 번
+    /// 더 돌린다. 브리핑과 Slack 확인이 같은 명령줄과 같은 실패 처리를 쓰도록 둘 다 여기를 거친다.
+    func execute(
+        kind: RunnerKind, standardInput: Data, schemaFile: URL, readsSlack: Bool, settings: ModelChoice
+    ) async -> Result<Execution, RunFailure> {
+        guard let executable = kind.executable(environment: environment, home: home) else { return .failure(.notInstalled) }
+        guard let schemaText = try? String(contentsOf: schemaFile, encoding: .utf8) else { return .failure(.missingInstructions) }
         let folders: (work: URL, answers: URL)
         do {
             folders = try prepareDirectories()
@@ -113,7 +144,7 @@ public struct Runner: Sendable {
             defer { try? FileManager.default.removeItem(at: answerFile) }
             let request = RunnerKind.CommandRequest(
                 model: choice.model, effort: choice.effort, schemaText: schemaText, schemaFile: schemaFile,
-                answerFile: answerFile, readsSlack: input.slack != nil
+                answerFile: answerFile, readsSlack: readsSlack
             )
             let clock = ContinuousClock()
             let started = clock.now
@@ -154,15 +185,9 @@ public struct Runner: Sendable {
                 answer = (result.answerFile, nil)
             }
             guard !answer.data.isEmpty else { return .failure(.emptyAnswer) }
-            return Answer.decode(answer.data).map { decoded in
-                let checked = decoded.briefing(for: input, runner: kind.name, createdAt: Date())
-                return RunReport(
-                    briefing: checked.briefing, usedRunnerDefault: usedRunnerDefault, droppedRefs: checked.droppedRefs,
-                    droppedDueAts: checked.droppedDueAts,
-                    seconds: Double(result.elapsed.components.seconds) + Double(result.elapsed.components.attoseconds) / 1e18,
-                    costUSD: answer.cost
-                )
-            }
+            return .success(Execution(
+                answer: answer.data, costUSD: answer.cost, elapsed: result.elapsed, usedRunnerDefault: usedRunnerDefault
+            ))
         }
     }
 

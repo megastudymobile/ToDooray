@@ -63,9 +63,12 @@ enum UserAction { case done(ItemRef), notTodo(ItemRef), ruleSaved(String), askAn
 | P2 | 병합 | 단위 테스트 39개(보관 기간 경계, 깨진 파일) |
 | P3 | 병합 | 단위 테스트, e2e, 화면 이미지, 1년치 기록에서 창 열기 최대 195ms |
 | P5 | 병합 | 시나리오 테스트, 개인 토큰으로 메신저 API 열림(실제 계정, 키 이름만 확인) |
+| P4 | 병합 | 단위 테스트, 상태 7가지의 메뉴바·패널 줄. 실제 배너는 미확인: ad-hoc 서명 Debug 빌드는 권한 요청이 즉시 거부됨(`Notifications are not allowed for this application`). 이 Mac에 Developer ID 인증서가 없어 배포판 서명 빌드에서 확인 예정 |
+| P8 | 병합 | 단위 테스트, 화면 이미지, 보관 기간 30→7일 실제 삭제 확인 |
+| P11 | 병합 | Slack 확인 실행 4회. Codex는 ChatGPT 앱 커넥터로 Slack을 읽고 쓰기 도구까지 노출됨. 이 Mac의 claude.ai Slack 커넥터는 재인증 필요 |
 | P6 | 병합 | 실행기 테스트, 실제 평가 4회 통과(claude opus medium 13~14초·회당 약 $0.34, codex 55초) |
 
-P5에서 바뀌지 않은 방은 읽지 않도록 했다. 새 메시지가 있는 방은 1개, 10개 순서로 두 번 읽는다. P6에서 claude는 `--settings '{"disableAllHooks":true}' --disable-slash-commands`와 Slack 읽기 도구 허용으로 Slack 커넥터를 유지한다. codex의 Slack 읽기는 아직 확인하지 못했다(P11).
+P5에서 바뀌지 않은 방은 읽지 않도록 했다. 새 메시지가 있는 방은 1개, 10개 순서로 두 번 읽는다. P6에서 claude는 `--settings '{"disableAllHooks":true}' --disable-slash-commands`와 Slack 읽기 도구 허용으로 Slack 커넥터를 유지한다. P11에서 codex도 ChatGPT 앱의 Slack 커넥터로 Slack을 읽는 것을 확인했다. 다만 codex에서는 Slack 쓰기 도구를 명령줄로 숨기지 못해 지시문으로만 막는다.
 
 ## PR 순서와 의존 관계
 
@@ -236,5 +239,4 @@ P1, P2, P5는 서로 독립이라 trunk에서 함께 시작한다. P3와 P6는 P
 - 앱 토큰으로 메신저 API가 열리는지 (P5 첫 상자)
 - 큰 프롬프트를 표준 입력으로 넘기는 방식, 전용 작업 폴더에서의 Slack 커넥터 (P6 첫 상자)
 - ad-hoc 서명 Debug 빌드의 알림 (P4 첫 상자)
-- Codex의 Slack 읽기 (P11 첫 상자)
 - 1분 감지가 Dooray 요청 제한에 걸리는지. 기존 감시와 같은 주기이지만 앱의 5분 동기화가 더해진다 (P7 성능 상자)

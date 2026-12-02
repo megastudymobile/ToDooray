@@ -34,6 +34,7 @@ private func changedPreferences() throws -> BriefingPreferences {
     preferences.settings.realtime.sources = [.task]
     preferences.settings.realtime.effort.codex = .high
     preferences.settings.realtime.model.codex = "gpt-5.5"
+    preferences.settings.slack = SlackSettings(enabled: false, workspace: "example")
     return preferences
 }
 
@@ -100,6 +101,12 @@ private func changedPreferences() throws -> BriefingPreferences {
         #expect(decoded == BriefingPreferences(enabled: true, onboarded: false, settings: BriefingSettings()))
         #expect(decoded.status == .on(BriefingSettings()))
         #expect(BriefingPreferences.off.status == .off)
+
+        // Slack 키가 일부만 있어도 나머지는 기본값이다.
+        let slack = try JSONDecoder().decode(BriefingSettings.self, from: Data(#"{"slack": {"workspace": "example"}}"#.utf8))
+        #expect(slack.slack == SlackSettings(enabled: true, workspace: "example"))
+        let encoded = try JSONEncoder().encode(slack)
+        #expect(try JSONDecoder().decode(BriefingSettings.self, from: encoded) == slack)
     }
 }
 
@@ -134,6 +141,8 @@ private func changedPreferences() throws -> BriefingPreferences {
         #expect(realtime.notify == .count)
         #expect(realtime.model == PerRunner(claude: "opus", codex: "gpt-5.5"))
         #expect(realtime.effort == PerRunner(claude: .runnerDefault, codex: .high))
+        // 기존 `slack_workspace`는 연결 탭의 워크스페이스 이름이 된다.
+        #expect(settings.slack == SlackSettings(enabled: true, workspace: "example"))
         // 보관 기간은 기존 파일에 없어 기본값이다.
         #expect(settings.retention == .days30)
     }
@@ -156,6 +165,14 @@ private func changedPreferences() throws -> BriefingPreferences {
     ])
     func badFilesAreRejectedWithTheOldMessage(_ name: String, _ message: String) {
         #expect(throws: LegacyBriefing.Problem(message: message)) { try parse(name) }
+    }
+
+    @Test func anEmptyOrMissingWorkspaceLeavesTheSlackDefaults() throws {
+        #expect(try parse("default.json").slack == SlackSettings())
+        #expect(try LegacyBriefing.parse(Data(#"{"slack_workspace": "  example  "}"#.utf8)).slack.workspace == "example")
+        #expect(throws: LegacyBriefing.Problem(message: "`slack_workspace`는 문자열이어야 합니다")) {
+            try LegacyBriefing.parse(Data(#"{"slack_workspace": 3}"#.utf8))
+        }
     }
 
     @Test func numbersMustBePlainIntegers() {

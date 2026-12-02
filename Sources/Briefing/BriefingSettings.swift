@@ -36,20 +36,35 @@ public struct SlackSettings: Hashable, Sendable, Codable {
     public var enabled: Bool
     /// AI에게 알려 줄 워크스페이스 이름. 비어 있으면 AI가 연결된 워크스페이스를 그대로 쓴다.
     public var workspace: String
+    /// Codex로 실행할 때도 Slack을 읽을지. Codex의 Slack 커넥터는 보내기·수정·삭제 도구까지 열어
+    /// 두고 읽기 도구만 남길 수 없어서, 쓰지 않게 막는 것은 지시문뿐이다. 그래서 기본은 꺼짐이고,
+    /// 사용자가 연결 탭의 경고를 보고 직접 켠다.
+    public var allowCodex: Bool
 
-    public init(enabled: Bool = true, workspace: String = "") {
+    public init(enabled: Bool = true, workspace: String = "", allowCodex: Bool = false) {
         self.enabled = enabled
         self.workspace = workspace
+        self.allowCodex = allowCodex
+    }
+
+    /// 이 실행기로 브리핑할 때 Slack을 읽는가. Claude는 읽기 도구만 허용해서 실행한다.
+    public func reads(with runner: RunnerName) -> Bool {
+        guard enabled else { return false }
+        switch runner {
+        case .claude: return true
+        case .codex: return allowCodex
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, workspace
+        case enabled, workspace, allowCodex
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         workspace = try container.decodeIfPresent(String.self, forKey: .workspace) ?? ""
+        allowCodex = try container.decodeIfPresent(Bool.self, forKey: .allowCodex) ?? false
     }
 }
 

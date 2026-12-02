@@ -110,6 +110,12 @@ extension RunnerKind {
     ///
     /// 샌드박스와 승인 정책을 명령줄에서 정해 사용자 `config.toml`이 느슨하게 바꾸지 못하게 한다.
     /// 읽기 전용이고, 막힌 명령은 승인을 묻지 않고 실패한다. 답은 스키마로 검사된 파일로 받는다.
+    ///
+    /// Slack은 `codex mcp list`에 나오지 않는 ChatGPT 앱 커넥터(`codex_apps`의 Slack)로 읽는다
+    /// (2026-12-02 확인: 채널 목록 도구 호출이 승인 없이 끝났다). 읽기 전용 샌드박스는 셸과 파일만
+    /// 막으므로 이 커넥터의 쓰기 도구도 모델에게 보인다. `apps.<커넥터 ID>.tools` 설정으로 읽기
+    /// 도구만 남기려 한 두 번의 시도는 Slack 도구가 모두 사라져 쓰지 않았다. 쓰지 말라는 것은 지시문이
+    /// 막는다.
     public static let codex = RunnerKind(
         name: .codex,
         overrideVariable: "TODOORAY_CODEX",

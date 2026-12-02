@@ -13,6 +13,16 @@ enum Prompt {
         Bundle.module.url(forResource: "briefing", withExtension: "json", subdirectory: "Prompts/schema")
     }
 
+    /// Slack 연결 확인의 답 스키마.
+    static var slackProbeSchemaFile: URL? {
+        Bundle.module.url(forResource: "slack-probe", withExtension: "json", subdirectory: "Prompts/schema")
+    }
+
+    /// Slack 연결 확인 지시문. 공통 규칙은 브리핑용이라 붙이지 않는다.
+    static var slackProbeInstructions: String? {
+        resource("slack-probe")
+    }
+
     /// 이 종류에 필요한 파일이 번들에 없으면 nil.
     static func instructions(for kind: Briefing.Kind) -> String? {
         guard let name = kindFiles[kind],

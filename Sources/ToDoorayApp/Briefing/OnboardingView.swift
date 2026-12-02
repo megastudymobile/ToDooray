@@ -263,10 +263,11 @@ struct OnboardingView: View {
                 HStack {
                     Text("Slack")
                     Spacer()
-                    // Codex가 Slack을 읽을 수 있는지는 아직 확인하지 못했다(계획의 P11 첫 확인 항목).
-                    Text(flow.draft.realtime.runner == .claude
-                         ? "브리핑할 때 Claude 계정의 Slack 연결로 읽음"
-                         : "Codex에서 Slack을 읽을 수 있는지 아직 확인하지 못함")
+                    // 두 실행기 모두 자기 계정의 Slack 연결로 읽는다(2026-12-02 확인). Codex는 ChatGPT
+                    // 계정에 연결한 Slack 앱을 쓴다. 연결 여부는 연결 탭의 "지금 확인"이 실제로 묻는다.
+                    Text(flow.draft.slack.reads(with: flow.draft.realtime.runner)
+                         ? "브리핑할 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음"
+                         : "Codex로는 읽지 않음 · 연결 탭에서 켤 수 있음")
                         .foregroundStyle(.secondary)
                 }
                 HStack {

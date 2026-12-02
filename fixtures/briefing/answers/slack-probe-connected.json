@@ -1,0 +1,1 @@
+{"connector": "available", "workspace": " example ", "channelCount": 15, "tools": ["slack_list_user_channels", "slack_read_channel"], "reason": null}

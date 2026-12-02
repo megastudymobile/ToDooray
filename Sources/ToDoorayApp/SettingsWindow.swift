@@ -20,6 +20,9 @@ final class SettingsTabSelection {
     /// 브리핑 탭의 높이. 내용이 더 길면 탭 안에서 스크롤한다. 디버그 콘솔이 늘려 탭 전체를 한 장에
     /// 저장한다.
     var briefingFormHeight: CGFloat = 640
+    /// 연결 탭의 높이. Slack 구획이 더해져 내용이 화면보다 길 수 있어 브리핑 탭처럼 탭 안에서
+    /// 스크롤한다. 디버그 콘솔의 `settings height`가 함께 바꾼다.
+    var connectFormHeight: CGFloat = 640
     /// 기존 브리핑의 실시간 감시 LaunchAgent가 있는지. 창을 열 때마다 다시 본다.
     var hasOldWatcher = false
 }
@@ -29,6 +32,8 @@ struct BriefingTabContext {
     let accounts: RunnerAccounts
     let retention: RetentionEditor
     let openOnboarding: () -> Void
+    /// 연결 탭의 Slack 상태.
+    let slack: SlackConnection
 }
 
 @MainActor
@@ -53,6 +58,8 @@ final class SettingsWindowController {
         if let tab { selection.tab = tab }
         selection.hasOldWatcher = LegacyBriefing.hasOldWatcher()
         model.reloadMilestones()
+        // 오늘 브리핑이 Slack을 읽지 못했으면 연결 탭의 상태를 "인증 필요"로 바꾼다.
+        Task { [briefing] in await briefing.slack.refreshFromBriefings() }
         let window = self.window ?? makeWindow()
         self.window = window
         // An accessory app's text fields get key focus only once the app is active.
@@ -117,6 +124,8 @@ struct SettingsView: View {
 
     private var connectForm: some View {
         Form {
+            ReadSourcesSection(model: model, slack: briefing.slack)
+
             Section {
                 SecureField(
                     "개인 API 토큰",
@@ -125,6 +134,8 @@ struct SettingsView: View {
                 )
                 TextField("Dooray 웹 주소", text: $draft.webAddress, prompt: Text("회사이름.dooray.com"))
                 TextField("API 주소", text: $draft.apiBase, prompt: Text(Settings.defaultAPIBase.absoluteString))
+            } header: {
+                Text("Dooray")
             } footer: {
                 HStack {
                     Text("토큰은 이 Mac의 키체인에만 저장합니다.")
@@ -151,9 +162,11 @@ struct SettingsView: View {
                     Button("저장", action: save).keyboardShortcut(.defaultAction)
                 }
             }
+
+            SlackSection(model: model, slack: briefing.slack)
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: selection.connectFormHeight)
     }
 
     private var filterForm: some View {

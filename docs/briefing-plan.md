@@ -65,7 +65,7 @@ enum UserAction { case done(ItemRef), notTodo(ItemRef), ruleSaved(String), askAn
 | P5 | 병합 | 시나리오 테스트, 개인 토큰으로 메신저 API 열림(실제 계정, 키 이름만 확인) |
 | P6 | 병합 | 실행기 테스트, 실제 평가 4회 통과(claude opus medium 13~14초·회당 약 $0.34, codex 55초) |
 
-P5에서 바뀌지 않은 방은 읽지 않도록 했다. 새 메시지가 있는 방은 1개, 10개 순서로 두 번 읽는다. P6에서 claude는 `--settings '{"disableAllHooks":true}' --disable-slash-commands`와 Slack 읽기 도구 허용으로 Slack 커넥터를 유지한다. codex의 Slack 읽기는 아직 확인하지 못했다(P11).
+P5에서 바뀌지 않은 방은 읽지 않도록 했다. 새 메시지가 있는 방은 1개, 10개 순서로 두 번 읽는다. P6에서 claude는 `--settings '{"disableAllHooks":true}' --disable-slash-commands`와 Slack 읽기 도구 허용으로 Slack 커넥터를 유지한다. P11에서 codex도 ChatGPT 앱의 Slack 커넥터로 Slack을 읽는 것을 확인했다. 다만 codex에서는 Slack 쓰기 도구를 명령줄로 숨기지 못해 지시문으로만 막는다.
 
 ## PR 순서와 의존 관계
 
@@ -236,5 +236,4 @@ P1, P2, P5는 서로 독립이라 trunk에서 함께 시작한다. P3와 P6는 P
 - 앱 토큰으로 메신저 API가 열리는지 (P5 첫 상자)
 - 큰 프롬프트를 표준 입력으로 넘기는 방식, 전용 작업 폴더에서의 Slack 커넥터 (P6 첫 상자)
 - ad-hoc 서명 Debug 빌드의 알림 (P4 첫 상자)
-- Codex의 Slack 읽기 (P11 첫 상자)
 - 1분 감지가 Dooray 요청 제한에 걸리는지. 기존 감시와 같은 주기이지만 앱의 5분 동기화가 더해진다 (P7 성능 상자)

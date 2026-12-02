@@ -87,8 +87,8 @@ extension LegacyBriefing {
     private static let days = Weekday.allCases.map(\.rawValue)
 
     /// 기존 `settings.py`의 `parse()`를 옮겼다. 같은 파일을 받아들이고 같은 파일을 거절한다.
-    /// 빠진 항목은 기존 기본값이고, 모르는 키는 오타로 보고 거절한다. `slack_workspace`는 읽기만
-    /// 하고 쓰지 않는다. 앱에서는 AI 계정의 Slack 커넥터가 정한다.
+    /// 빠진 항목은 기존 기본값이고, 모르는 키는 오타로 보고 거절한다. `slack_workspace`는 연결 탭의
+    /// Slack 워크스페이스 이름으로 옮긴다. Slack을 읽을지는 앱 기본값(읽음)이다.
     static func parse(_ data: Data) throws(Problem) -> BriefingSettings {
         guard let root = try? JSONSerialization.jsonObject(with: data) else {
             throw Problem(message: "JSON 형식이 아닙니다")
@@ -98,11 +98,11 @@ extension LegacyBriefing {
         if let version = root["version"], number(version) != 1 {
             throw Problem(message: "`version`은 1이어야 합니다")
         }
-        if let workspace = root["slack_workspace"], !(workspace is String) {
-            throw Problem(message: "`slack_workspace`는 문자열이어야 합니다")
-        }
-
         var settings = BriefingSettings()
+        if let workspace = root["slack_workspace"] {
+            guard let name = workspace as? String else { throw Problem(message: "`slack_workspace`는 문자열이어야 합니다") }
+            settings.slack.workspace = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         settings.workHours = try workHours(section(root, "work", allowed: ["days", "start", "end", "start_by_day", "end_by_day"]))
 
         let full = try section(root, "full", allowed: ["interval_hours"])

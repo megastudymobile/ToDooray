@@ -40,12 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (try? await notifier.requestAuthorization()) ?? false
         }
         let briefingFeed = BriefingFeed(store: briefingStore, model: model)
+        let slack = SlackConnection(loadBriefings: { [weak model] in
+            guard let model else { return [] }
+            let today = LocalDay(containing: model.now, in: .current)
+            return (try? await briefingStore.record(for: today))?.briefings ?? []
+        })
         let settingsWindow = SettingsWindowController(model: model, briefing: BriefingTabContext(
             accounts: accounts,
             retention: RetentionEditor(model: model, store: briefingStore) { [weak briefingFeed] in
                 await briefingFeed?.reload()
             },
-            openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() }
+            openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() },
+            slack: slack
         ))
         let briefingWindow = BriefingWindowController(
             feed: briefingFeed,

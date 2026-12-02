@@ -13,7 +13,7 @@ struct TranscriptView: View {
             Divider()
             TranscriptList(rows: feed.rows, day: feed.shownDay, focus: feed.focus, perform: perform)
             Divider()
-            FooterRow(footer: feed.footer)
+            FooterRow(footer: feed.footer, perform: perform)
         }
         .frame(minWidth: BriefingWindowController.minimumSize.width, minHeight: BriefingWindowController.minimumSize.height)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -205,6 +205,7 @@ private struct NoteDivider: View {
 
 private struct FooterRow: View {
     let footer: TranscriptFooter
+    let perform: (TranscriptAction) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -215,7 +216,7 @@ private struct FooterRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Button(BriefingCopy.briefNow) {}
+            Button(BriefingCopy.briefNow) { perform(.briefNow) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!footer.canBriefNow)
         }

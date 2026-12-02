@@ -76,7 +76,15 @@ public actor DoorayClient {
         if let memberID { return memberID }
         let me: MemberDTO = try await one(.me)
         memberID = me.id
+        if let name = me.name, !name.isEmpty { memberNames[me.id] = clipped(name, limit: 100) }
         return me.id
+    }
+
+    /// 내 이름. 실시간 브리핑이 "내 이름이 들어간 메시지"를 알아보는 데 쓴다. 내 멤버 ID를 이미
+    /// 읽었으면 요청을 보내지 않는다. 이름을 알 수 없으면 빈 문자열이다.
+    public func myName() async throws(DoorayError) -> String {
+        let me = try await member()
+        return memberNames[me] ?? ""
     }
 
     /// nil when the project answers 403 or 404.

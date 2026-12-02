@@ -105,6 +105,7 @@ enum NotificationCopy {
         case .loginRequired(let runner): "\(Copy.runnerName(runner)) · 로그인 필요"
         case .timedOut: "브리핑을 중단했습니다"
         case .doorayAuth: "Dooray에 연결하지 못했습니다"
+        case .runFailed: "브리핑을 실행하지 못했습니다"
         }
     }
 
@@ -118,6 +119,8 @@ enum NotificationCopy {
             "10분 안에 끝나지 않았습니다. 대기 중인 요청은 5분 뒤에 다시 확인합니다"
         case .doorayAuth:
             "업무 목록과 브리핑이 모두 멈춥니다"
+        case .runFailed:
+            pending > 0 ? "대기 중인 요청 \(pending)건은 대기 시간이 지나면 다시 확인합니다" : "다음 새 요청 때 다시 실행합니다"
         }
     }
 

@@ -1,0 +1,12 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": {
+    "id": "1000000000000000002",
+    "name": "이동료",
+    "userCode": "user2"
+  }
+}

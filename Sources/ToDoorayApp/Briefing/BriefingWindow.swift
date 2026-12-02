@@ -10,6 +10,8 @@ enum TranscriptAction: Equatable {
     case setFilter(TranscriptFilter)
     case mark(UserAction.Kind)
     case openSettings
+    /// "지금 브리핑": 대기 시간을 건너뛰고 지금 확인한다.
+    case briefNow
 }
 
 /// 브리핑 창. `TranscriptView`를 담은 크기 조절 가능한 AppKit 창이며, 설정 창과 같은 방식으로 연다.
@@ -17,14 +19,16 @@ enum TranscriptAction: Equatable {
 final class BriefingWindowController: NSObject, NSWindowDelegate {
     let feed: BriefingFeed
     private let openSettings: () -> Void
+    private let briefNow: () -> Void
     private var window: NSWindow?
 
     static let defaultSize = NSSize(width: 460, height: 720)
     static let minimumSize = NSSize(width: 380, height: 420)
 
-    init(feed: BriefingFeed, openSettings: @escaping () -> Void) {
+    init(feed: BriefingFeed, openSettings: @escaping () -> Void, briefNow: @escaping () -> Void = {}) {
         self.feed = feed
         self.openSettings = openSettings
+        self.briefNow = briefNow
     }
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
@@ -56,6 +60,8 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
             }
         case .openSettings:
             openSettings()
+        case .briefNow:
+            briefNow()
         }
     }
 

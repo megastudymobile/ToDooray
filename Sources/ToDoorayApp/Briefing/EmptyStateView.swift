@@ -41,13 +41,14 @@ struct EmptyStateView: View {
         .padding(.top, 8)
     }
 
-    /// 브리핑 켜기, 지금 브리핑, 업무 시간 바꾸기는 이후 버전에서 들어오므로 여기서는 버튼을 끈 채
-    /// 아무것도 하지 않는다.
+    /// 브리핑 켜기와 업무 시간 바꾸기는 이후 버전에서 들어오므로 여기서는 버튼을 끈 채 아무것도 하지
+    /// 않는다.
     private func run(_ action: EmptyState.Action) {
         switch action {
         case .showDay(let day): perform(.showDay(day))
         case .openSettings: perform(.openSettings)
-        case .turnOn, .briefNow, .changeHours: break
+        case .briefNow: perform(.briefNow)
+        case .turnOn, .changeHours: break
         }
     }
 }

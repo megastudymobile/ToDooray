@@ -1,0 +1,435 @@
+{
+  "description": "실시간 브리핑 한 시간. 방 여섯 개와 basic의 프로젝트 네 개. 10:10에 1:1 방에 동료의 요청이 오고 같은 때 FE에 나에게 배정된 새 업무가 보인다. 10:30에는 그룹 방에 규칙에 걸리지 않는 공지가 온다. 메신저 채널 목록은 확인마다 한 번 불리므로 응답 순서가 곧 시각이다(10:00–10:09, 10:10–10:29, 10:30부터). 작업 목록 동기화는 basic과 같다. `now`는 단위 테스트가 basic의 expected.json으로 동기화를 확인하는 시각이고, 실시간 브리핑은 tools/e2e/run.py의 WATCH가 2026-12-02 10:00부터 돌린다.",
+  "tags": [
+    "e2e"
+  ],
+  "now": "2026-11-19T12:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "requests": [
+    {
+      "path": "/common/v1/members/me",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/members-me.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects",
+      "query": {
+        "member": "me",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/projects-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/workflows",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/workflows-3000000000000000001.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/workflows",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/workflows-3000000000000000002.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/workflows",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/workflows-3000000000000000003.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000004/workflows",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/workflows-3000000000000000004.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts",
+      "query": {
+        "toMemberIds": "1000000000000000001",
+        "postWorkflowClasses": "registered,working",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/posts-3000000000000000001-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "toMemberIds": "1000000000000000001",
+        "postWorkflowClasses": "registered,working",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/posts-3000000000000000002-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts",
+      "query": {
+        "toMemberIds": "1000000000000000001",
+        "postWorkflowClasses": "registered,working",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/posts-3000000000000000003-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000004/posts",
+      "query": {
+        "toMemberIds": "1000000000000000001",
+        "postWorkflowClasses": "registered,working",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/posts-3000000000000000004-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/milestones",
+      "query": {
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/milestones-3000000000000000002-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/milestones",
+      "query": {
+        "page": "1",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/milestones-3000000000000000002-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-0.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-1.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/channels-2.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000901/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000901-1.json"
+        }
+      ],
+      "query": {
+        "size": "1"
+      }
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000901/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000901-10.json"
+        }
+      ],
+      "query": {
+        "size": "10"
+      }
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000902/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000902-1.json"
+        }
+      ],
+      "query": {
+        "size": "1"
+      }
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000902/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000902-10.json"
+        }
+      ],
+      "query": {
+        "size": "10"
+      }
+    },
+    {
+      "path": "/common/v1/members/1000000000000000002",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000002.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000003",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000003.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/changed-posts-3000000000000000001.json"
+        }
+      ],
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "*",
+        "page": "0",
+        "size": "100"
+      }
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/changed-posts-empty.json"
+        }
+      ],
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "*",
+        "page": "0",
+        "size": "100"
+      }
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/changed-posts-empty.json"
+        }
+      ],
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "*",
+        "page": "0",
+        "size": "100"
+      }
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000004/posts",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/changed-posts-empty.json"
+        }
+      ],
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "*",
+        "page": "0",
+        "size": "100"
+      }
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000901/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000901.json"
+        }
+      ],
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      }
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000901",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000901.json"
+        }
+      ]
+    }
+  ],
+  "expect": "../basic/expected.json"
+}

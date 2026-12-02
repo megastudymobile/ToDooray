@@ -1,0 +1,95 @@
+{
+  "author": "JunyoungJung · 2026-12-02",
+  "rule": "docs/briefing-plan.md P2 — dooray-slack-briefing의 settings.py(업무 시간, 직전 업무 끝, 전체 브리핑 시각)를 옮긴 WorkHours. 2000-01-03은 월요일이다.",
+  "input": "workHours는 아래 이름 중 하나. standard는 앱 기본값(월~목 09:30–18:30, 금 09:30–18:00)이고 나머지는 앱 설정 파일과 같은 모양이다.",
+  "timeZone": "Asia/Seoul",
+  "workHours": {
+    "monAndSat": { "days": {
+      "mon": { "start": "08:00", "end": "17:00" },
+      "sat": { "start": "08:00", "end": "12:00" } } },
+    "fridayStartsAtNine": { "days": {
+      "mon": { "start": "09:30", "end": "18:30" },
+      "tue": { "start": "09:30", "end": "18:30" },
+      "wed": { "start": "09:30", "end": "18:30" },
+      "thu": { "start": "09:30", "end": "18:30" },
+      "fri": { "start": "09:00", "end": "18:00" } } },
+    "fridayStartsAtSeven": { "days": {
+      "mon": { "start": "09:30", "end": "18:30" },
+      "fri": { "start": "07:00", "end": "18:00" } } },
+    "mondayOnly": { "days": {
+      "mon": { "start": "09:00", "end": "17:00" } } },
+    "monWedSat": { "days": {
+      "mon": { "start": "08:00", "end": "17:00" },
+      "wed": { "start": "08:00", "end": "17:00" },
+      "sat": { "start": "08:00", "end": "17:00" } } }
+  },
+  "isWorkTime": [
+    { "name": "기본: 월요일 출근 전", "workHours": "standard", "at": "2000-01-03T08:55:00+09:00", "expect": false },
+    { "name": "기본: 월요일 출근 1초 전", "workHours": "standard", "at": "2000-01-03T09:29:59+09:00", "expect": false },
+    { "name": "기본: 월요일 출근 시각 정각", "workHours": "standard", "at": "2000-01-03T09:30:00+09:00", "expect": true },
+    { "name": "기본: 목요일 퇴근 시각 정각은 업무 시간", "workHours": "standard", "at": "2000-01-06T18:30:00+09:00", "expect": true },
+    { "name": "기본: 목요일 퇴근 1초 뒤", "workHours": "standard", "at": "2000-01-06T18:30:01+09:00", "expect": false },
+    { "name": "기본: 금요일 조기 퇴근 시각 정각", "workHours": "standard", "at": "2000-01-07T18:00:00+09:00", "expect": true },
+    { "name": "기본: 금요일 18:10은 퇴근 뒤", "workHours": "standard", "at": "2000-01-07T18:10:00+09:00", "expect": false },
+    { "name": "기본: 토요일은 쉬는 날", "workHours": "standard", "at": "2000-01-08T11:00:00+09:00", "expect": false },
+    { "name": "다른 시간대의 같은 순간: 서울 기준 월요일 10:00", "workHours": "standard", "at": "2000-01-03T01:00:00Z", "expect": true },
+    { "name": "월·토: 월요일 08:55", "workHours": "monAndSat", "at": "2000-01-03T08:55:00+09:00", "expect": true },
+    { "name": "월·토: 월요일 17:10은 퇴근 뒤", "workHours": "monAndSat", "at": "2000-01-03T17:10:00+09:00", "expect": false },
+    { "name": "월·토: 화요일은 쉬는 날", "workHours": "monAndSat", "at": "2000-01-04T11:00:00+09:00", "expect": false },
+    { "name": "월·토: 토요일 11:00", "workHours": "monAndSat", "at": "2000-01-08T11:00:00+09:00", "expect": true },
+    { "name": "월·토: 토요일은 12:00까지", "workHours": "monAndSat", "at": "2000-01-08T12:30:00+09:00", "expect": false },
+    { "name": "요일별 출근: 금요일 09:10은 업무 시간", "workHours": "fridayStartsAtNine", "at": "2000-01-07T09:10:00+09:00", "expect": true },
+    { "name": "요일별 출근: 목요일 09:10은 출근 전", "workHours": "fridayStartsAtNine", "at": "2000-01-06T09:10:00+09:00", "expect": false },
+    { "name": "요일별 출근: 금요일 18:10은 퇴근 뒤", "workHours": "fridayStartsAtNine", "at": "2000-01-07T18:10:00+09:00", "expect": false }
+  ],
+  "previousWorkEnd": [
+    { "name": "기본: 월요일의 기준은 금요일 조기 퇴근", "workHours": "standard", "at": "2000-01-03T11:20:00+09:00", "expect": "1999-12-31T18:00:00+09:00" },
+    { "name": "기본: 월요일 출근 전에도 금요일", "workHours": "standard", "at": "2000-01-03T08:00:00+09:00", "expect": "1999-12-31T18:00:00+09:00" },
+    { "name": "기본: 화요일은 월요일 퇴근", "workHours": "standard", "at": "2000-01-04T08:00:00+09:00", "expect": "2000-01-03T18:30:00+09:00" },
+    { "name": "기본: 토요일은 금요일", "workHours": "standard", "at": "2000-01-08T11:00:00+09:00", "expect": "2000-01-07T18:00:00+09:00" },
+    { "name": "기본: 일요일 자정 직전도 금요일", "workHours": "standard", "at": "2000-01-09T23:59:00+09:00", "expect": "2000-01-07T18:00:00+09:00" },
+    { "name": "기본: 퇴근 뒤에도 오늘이 아니라 전날", "workHours": "standard", "at": "2000-01-05T20:00:00+09:00", "expect": "2000-01-04T18:30:00+09:00" },
+    { "name": "월·토: 월요일의 기준은 토요일 12:00", "workHours": "monAndSat", "at": "2000-01-03T11:20:00+09:00", "expect": "2000-01-01T12:00:00+09:00" },
+    { "name": "월·토: 토요일의 기준은 월요일", "workHours": "monAndSat", "at": "2000-01-08T11:00:00+09:00", "expect": "2000-01-03T17:00:00+09:00" },
+    { "name": "월·수·토: 화요일의 기준은 월요일", "workHours": "monWedSat", "at": "2000-01-04T10:00:00+09:00", "expect": "2000-01-03T17:00:00+09:00" },
+    { "name": "근무일이 하루뿐이면 일주일 전 같은 요일", "workHours": "mondayOnly", "at": "2000-01-10T10:00:00+09:00", "expect": "2000-01-03T17:00:00+09:00" }
+  ],
+  "fullRunTimes": [
+    { "name": "기본 월요일, 1시간", "workHours": "standard", "weekday": "mon", "everyHours": 1,
+      "expect": ["09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30"] },
+    { "name": "기본 월요일, 2시간", "workHours": "standard", "weekday": "mon", "everyHours": 2,
+      "expect": ["09:30", "11:30", "13:30", "15:30", "17:30"] },
+    { "name": "기본 월요일, 3시간은 퇴근 시각 정각 포함", "workHours": "standard", "weekday": "mon", "everyHours": 3,
+      "expect": ["09:30", "12:30", "15:30", "18:30"] },
+    { "name": "기본 월요일, 4시간", "workHours": "standard", "weekday": "mon", "everyHours": 4,
+      "expect": ["09:30", "13:30", "17:30"] },
+    { "name": "기본 금요일, 1시간은 18:00 조기 퇴근에서 끝남", "workHours": "standard", "weekday": "fri", "everyHours": 1,
+      "expect": ["09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30", "17:30"] },
+    { "name": "기본 금요일, 2시간", "workHours": "standard", "weekday": "fri", "everyHours": 2,
+      "expect": ["09:30", "11:30", "13:30", "15:30", "17:30"] },
+    { "name": "기본 금요일, 3시간은 18:30을 넘지 않음", "workHours": "standard", "weekday": "fri", "everyHours": 3,
+      "expect": ["09:30", "12:30", "15:30"] },
+    { "name": "기본 금요일, 4시간", "workHours": "standard", "weekday": "fri", "everyHours": 4,
+      "expect": ["09:30", "13:30", "17:30"] },
+    { "name": "기본 토요일은 실행 없음", "workHours": "standard", "weekday": "sat", "everyHours": 2, "expect": [] },
+    { "name": "요일별 출근: 금요일은 09:00부터", "workHours": "fridayStartsAtNine", "weekday": "fri", "everyHours": 1,
+      "expect": ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"] },
+    { "name": "요일별 출근: 같은 설정의 목요일은 09:30부터", "workHours": "fridayStartsAtNine", "weekday": "thu", "everyHours": 1,
+      "expect": ["09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30", "17:30", "18:30"] },
+    { "name": "금요일 07:00 출근, 2시간", "workHours": "fridayStartsAtSeven", "weekday": "fri", "everyHours": 2,
+      "expect": ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00"] },
+    { "name": "월·수·토 08:00–17:00, 3시간", "workHours": "monWedSat", "weekday": "sat", "everyHours": 3,
+      "expect": ["08:00", "11:00", "14:00", "17:00"] }
+  ],
+  "rejectedWorkHours": [
+    { "name": "근무일 없음", "workHours": { "days": {} } },
+    { "name": "days 항목 없음", "workHours": {} },
+    { "name": "퇴근이 출근보다 이름", "workHours": { "days": { "fri": { "start": "19:00", "end": "18:00" } } } },
+    { "name": "퇴근이 출근과 같음", "workHours": { "days": { "mon": { "start": "09:30", "end": "09:30" } } } },
+    { "name": "요일 이름이 아님", "workHours": { "days": { "금": { "start": "09:00", "end": "18:00" } } } },
+    { "name": "시각 형식이 아님", "workHours": { "days": { "fri": { "start": "9시", "end": "18:00" } } } },
+    { "name": "끝 시각 빠짐", "workHours": { "days": { "mon": { "start": "09:30" } } } }
+  ],
+  "invalidClocks": ["9시", "9:30", "09:3", "0930", "24:00", "23:60", "-1:30", "09:30 ", " 09:30", "09:30:00", "٠٩:٣٠", ""],
+  "validClocks": ["00:00", "09:30", "23:59"]
+}

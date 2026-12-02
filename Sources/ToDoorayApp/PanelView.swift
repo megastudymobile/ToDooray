@@ -289,6 +289,10 @@ private struct BottomBar: View {
             .disabled(isSyncing || !canRefresh)
             .keyboardShortcut("r", modifiers: .command)
             .help(Copy.refresh)
+            Button { perform(.openBriefing) } label: {
+                Image(systemName: "text.bubble")
+            }
+            .help(Copy.briefing)
             Button { perform(.openSettings) } label: {
                 Image(systemName: "gearshape")
             }

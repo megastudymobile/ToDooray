@@ -1,0 +1,362 @@
+// Author: JunyoungJung · 2026-12-02
+import AppKit
+import Briefing
+import Observation
+import SwiftUI
+
+/// 처음 켜기 창 (와이어프레임 11번). 브리핑을 처음 켤 때 한 번 연다. "브리핑 시작"을 눌러야
+/// 설정이 저장되고 브리핑이 켜진다. 취소하면 아무것도 바뀌지 않는다.
+@MainActor
+final class OnboardingWindowController: NSObject, NSWindowDelegate {
+    private let model: AppModel
+    let accounts: RunnerAccounts
+    private let requestNotifications: @MainActor () async -> Bool
+    private var window: NSWindow?
+    /// 열려 있는 창의 값. 디버그 콘솔이 읽는다.
+    private(set) var flow: OnboardingFlow?
+
+    /// `requestNotifications`는 알림 권한을 묻고 허용됐는지 돌려준다. 알림은 P4가 맡으므로, 그
+    /// 전까지는 묻지 않고 false를 돌려주는 기본값을 쓴다.
+    init(
+        model: AppModel,
+        accounts: RunnerAccounts,
+        requestNotifications: @escaping @MainActor () async -> Bool = { false }
+    ) {
+        self.model = model
+        self.accounts = accounts
+        self.requestNotifications = requestNotifications
+    }
+
+    var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
+
+    /// 열 때마다 새로 채운다. 이미 열려 있으면 앞으로 가져오기만 한다.
+    func show() {
+        if let window = visibleWindow {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let flow = OnboardingFlow(current: model.briefing, legacy: model.briefing.onboarded ? .none : LegacyBriefing.read())
+        self.flow = flow
+        accounts.refresh()
+        let view = OnboardingView(
+            flow: flow,
+            accounts: accounts,
+            connected: model.settings.isComplete,
+            requestNotifications: requestNotifications,
+            finish: { [weak self] in self?.start() },
+            cancel: { [weak self] in self?.window?.close() }
+        )
+        let content = NSHostingController(rootView: view)
+        content.sizingOptions = .preferredContentSize
+        let window = NSWindow(contentViewController: content)
+        window.styleMask = [.titled, .closable]
+        window.title = "브리핑 켜기"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.setContentSize(content.view.fittingSize)
+        window.center()
+        self.window = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        flow = nil
+    }
+
+    /// "브리핑 시작". 시작할 수 없으면 아무것도 하지 않고 false.
+    @discardableResult
+    func start() -> Bool {
+        guard let flow, flow.canStart(accounts: accounts) else { return false }
+        model.setBriefing(flow.finished())
+        window?.close()
+        return true
+    }
+}
+
+/// 알림 권한을 물은 결과.
+enum NotificationAsk: Equatable {
+    case notAsked
+    case asking
+    case granted
+    case denied
+
+    var text: String {
+        switch self {
+        case .notAsked: "아직 요청하지 않음"
+        case .asking: "요청하는 중…"
+        case .granted: "허용됨"
+        case .denied: "허용되지 않음"
+        }
+    }
+}
+
+/// 처음 켜기 창이 고치는 값. 저장은 "브리핑 시작"에서 한 번만 한다.
+@MainActor
+@Observable
+final class OnboardingFlow {
+    var draft: BriefingSettings
+    var policyAccepted = false
+    var notification = NotificationAsk.notAsked
+    var showsHours = false
+    /// 기존 설정 파일을 가져왔거나 무시한 이유. 없으면 nil.
+    let legacyNote: String?
+
+    /// 처음 켜기를 마치지 않았고 기존 설정 파일이 있으면 그 값으로 채운다 (정한 것 2). 보관 기간은
+    /// 기존 파일에 없어 지금 값을 둔다. 메일은 연결 탭에서 계정을 넣기 전까지 켤 수 없어 뺀다.
+    init(current: BriefingPreferences, legacy: LegacyBriefing.ReadResult) {
+        switch legacy {
+        case .none:
+            draft = current.settings
+            legacyNote = nil
+        case .imported(var settings):
+            settings.retention = current.settings.retention
+            settings.realtime.sources.remove(.mail)
+            draft = settings
+            legacyNote = "기존 브리핑 설정 파일에서 값을 가져왔습니다."
+        case .ignored(let reason):
+            draft = current.settings
+            legacyNote = reason
+        }
+    }
+
+    /// 고른 계정으로 실행할 수 있어야 시작한다.
+    func canStart(accounts: RunnerAccounts) -> Bool {
+        policyAccepted && accounts.status(draft.realtime.runner)?.isLoggedIn == true
+    }
+
+    /// 고른 실행기가 로그인되어 있지 않고 다른 실행기는 로그인되어 있으면 그쪽으로 바꾼다.
+    func pickLoggedInRunner(_ accounts: RunnerAccounts) {
+        guard accounts.status(draft.realtime.runner)?.isLoggedIn != true,
+              let other = RunnerName.allCases.first(where: { accounts.status($0)?.isLoggedIn == true })
+        else { return }
+        draft.realtime.runner = other
+    }
+
+    func finished() -> BriefingPreferences {
+        BriefingPreferences(enabled: true, onboarded: true, settings: draft)
+    }
+}
+
+struct OnboardingView: View {
+    @Bindable var flow: OnboardingFlow
+    let accounts: RunnerAccounts
+    /// Dooray 토큰과 웹 주소가 있는지.
+    let connected: Bool
+    let requestNotifications: @MainActor () async -> Bool
+    let finish: () -> Void
+    let cancel: () -> Void
+
+    /// 로그인된 AI 계정이 없으면 1번만 보이고 나머지는 잠근다.
+    private var locked: Bool { !accounts.hasLoggedInRunner }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("브리핑 켜기").font(.title3.weight(.semibold))
+                Text("네 가지만 확인하면 시작합니다. 나중에 설정에서 모두 바꿀 수 있습니다.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            accountStep
+            Group {
+                sourcesStep
+                hoursStep
+                notificationStep
+            }
+            .disabled(locked)
+            .opacity(locked ? 0.45 : 1)
+
+            Toggle(isOn: $flow.policyAccepted) {
+                Text("Dooray와 Slack의 업무 내용이 선택한 AI 서비스로 전송된다는 점을 알고 있고, 회사 정책에서 허용하는지 확인했습니다.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .toggleStyle(.checkbox)
+            .disabled(locked)
+
+            HStack {
+                if !flow.canStart(accounts: accounts) {
+                    Text(locked ? "AI 계정에 로그인해야 시작할 수 있습니다" : "위 항목에 체크해야 시작할 수 있습니다")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("취소", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+                Button("브리핑 시작", action: finish)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!flow.canStart(accounts: accounts))
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+        .onChange(of: accounts.statuses) { flow.pickLoggedInRunner(accounts) }
+        .sheet(isPresented: $flow.showsHours) {
+            HoursSheet(
+                hours: flow.draft.workHours,
+                interval: flow.draft.fullIntervalHours,
+                onSave: { hours in
+                    flow.draft.workHours = hours
+                    flow.showsHours = false
+                },
+                onCancel: { flow.showsHours = false }
+            )
+        }
+    }
+
+    // MARK: 1 · AI 계정
+
+    private var accountStep: some View {
+        step("1 · 브리핑을 실행할 AI 계정") {
+            if locked && !accounts.isChecking {
+                installGuide
+            } else {
+                Picker("AI 계정", selection: $flow.draft.realtime.runner) {
+                    ForEach(RunnerName.allCases, id: \.self) { name in
+                        HStack {
+                            Text(BriefingText.runnerName(name))
+                            Spacer()
+                            Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(.secondary)
+                        }
+                        .tag(name)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            }
+        } note: {
+            "브리핑을 실행할 때마다 이 계정의 사용량을 씁니다."
+        }
+    }
+
+    private var installGuide: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(RunnerName.allCases, id: \.self) { name in
+                HStack {
+                    Text(BriefingText.runnerName(name))
+                    Spacer()
+                    Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            Text("Claude Code(claude) 또는 Codex CLI(codex)를 설치하고 터미널에서 로그인해 주세요. ChatGPT 앱에 들어 있는 Codex도 쓸 수 있습니다.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(RunnerName.allCases, id: \.self) { name in
+                Text(BriefingText.loginCommand(name)).font(.callout.monospaced()).textSelection(.enabled)
+            }
+            HStack {
+                Spacer()
+                Button("다시 확인") { accounts.refresh() }
+            }
+        }
+    }
+
+    // MARK: 2 · 읽을 곳
+
+    private var sourcesStep: some View {
+        step("2 · 읽을 곳") {
+            VStack(alignment: .leading, spacing: 6) {
+                sourceRow("Dooray 업무", .task)
+                sourceRow("Dooray 메신저", .chat)
+                HStack {
+                    Text("Slack")
+                    Spacer()
+                    Text("전체 브리핑 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Toggle("Dooray 메일", isOn: .constant(false)).disabled(true)
+                    Spacer()
+                    Text("연결 탭에서 메일 계정 필요").foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+        } note: {
+            nil
+        }
+    }
+
+    private func sourceRow(_ title: String, _ source: RealtimeSource) -> some View {
+        HStack {
+            Toggle(title, isOn: Binding(
+                get: { flow.draft.realtime.sources.contains(source) },
+                set: { on in
+                    if on { flow.draft.realtime.sources.insert(source) } else { flow.draft.realtime.sources.remove(source) }
+                }
+            ))
+            Spacer()
+            Text(connected ? "연결됨" : "연결 탭에서 토큰 필요").foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: 3 · 업무 시간과 주기
+
+    private var hoursStep: some View {
+        step("3 · 업무 시간과 주기") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(BriefingText.hoursLines(flow.draft.workHours).joined(separator: " · ")).monospacedDigit()
+                        Text("전체 브리핑 \(BriefingText.intervalName(flow.draft.fullIntervalHours))마다 · 실시간 감시 \(flow.draft.realtime.enabled ? "켬" : "끔")")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("바꾸기") { flow.showsHours = true }
+                }
+                Toggle("새 요청을 감지하면 바로 브리핑", isOn: $flow.draft.realtime.enabled)
+                    .toggleStyle(.checkbox)
+                if let note = flow.legacyNote {
+                    Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } note: {
+            "업무 시간 밖에는 조회도 알림도 하지 않습니다."
+        }
+    }
+
+    // MARK: 4 · 알림
+
+    private var notificationStep: some View {
+        step("4 · 알림") {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("macOS 알림 권한")
+                    Text(flow.notification.text).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("알림 허용") {
+                    flow.notification = .asking
+                    Task {
+                        flow.notification = await requestNotifications() ? .granted : .denied
+                    }
+                }
+                .disabled(flow.notification == .asking || flow.notification == .granted)
+            }
+        } note: {
+            "허용하지 않아도 브리핑은 창에 쌓입니다. 여기서 누를 때에만 권한을 요청합니다."
+        }
+    }
+
+    // MARK: 모양
+
+    private func step(
+        _ title: String,
+        @ViewBuilder content: () -> some View,
+        note: () -> String?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            content()
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.background, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            if let note = note() {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}

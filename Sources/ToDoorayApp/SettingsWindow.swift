@@ -1,4 +1,5 @@
 import AppKit
+import Briefing
 import ServiceManagement
 import SwiftUI
 
@@ -6,6 +7,7 @@ import SwiftUI
 enum SettingsTab: String {
     case connect
     case filter
+    case briefing
 }
 
 /// 어느 설정 탭을 골랐는지. `show(tab:)`이 바꿀 수 있도록 뷰 밖에 둔다.
@@ -13,23 +15,43 @@ enum SettingsTab: String {
 @Observable
 final class SettingsTabSelection {
     var tab = SettingsTab.connect
+    /// 브리핑 탭의 요일별 시간 시트가 떠 있는지.
+    var showsHours = false
+    /// 브리핑 탭의 높이. 내용이 더 길면 탭 안에서 스크롤한다. 디버그 콘솔이 늘려 탭 전체를 한 장에
+    /// 저장한다.
+    var briefingFormHeight: CGFloat = 640
+    /// 기존 브리핑의 실시간 감시 LaunchAgent가 있는지. 창을 열 때마다 다시 본다.
+    var hasOldWatcher = false
+}
+
+/// 브리핑 탭이 쓰는 것. 앱이 한 번 만들어 넘긴다.
+struct BriefingTabContext {
+    let accounts: RunnerAccounts
+    let retention: RetentionEditor
+    let openOnboarding: () -> Void
 }
 
 @MainActor
 final class SettingsWindowController {
     private let model: AppModel
-    private let selection = SettingsTabSelection()
+    let briefing: BriefingTabContext
+    let selection = SettingsTabSelection()
     private var window: NSWindow?
 
-    init(model: AppModel) {
+    init(model: AppModel, briefing: BriefingTabContext) {
         self.model = model
+        self.briefing = briefing
     }
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
 
+    /// 설정 창에 붙어 있는 시트(요일별 시간, 확인 창).
+    var visibleSheet: NSWindow? { visibleWindow?.attachedSheet }
+
     /// `tab`으로 창을 연다. `tab`이 nil이면 마지막에 보던 탭으로 연다.
     func show(tab: SettingsTab? = nil) {
         if let tab { selection.tab = tab }
+        selection.hasOldWatcher = LegacyBriefing.hasOldWatcher()
         model.reloadMilestones()
         let window = self.window ?? makeWindow()
         self.window = window
@@ -39,7 +61,11 @@ final class SettingsWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let content = NSHostingController(rootView: SettingsView(model: model, selection: selection))
+        let content = NSHostingController(rootView: SettingsView(
+            model: model,
+            selection: selection,
+            briefing: briefing
+        ))
         // 고른 탭을 따라가므로, 탭이 바뀌면 창이 커질 뿐 아니라 작아지기도 한다.
         content.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: content)
@@ -56,6 +82,7 @@ final class SettingsWindowController {
 struct SettingsView: View {
     let model: AppModel
     @Bindable var selection: SettingsTabSelection
+    let briefing: BriefingTabContext
 
     @State private var draft = SettingsDraft()
     @State private var saveMessage: String?
@@ -71,6 +98,15 @@ struct SettingsView: View {
                 filterForm
                     .tabItem { Text("표시할 업무") }
                     .tag(SettingsTab.filter)
+                BriefingSettingsForm(
+                    model: model,
+                    accounts: briefing.accounts,
+                    retention: briefing.retention,
+                    selection: selection,
+                    openOnboarding: briefing.openOnboarding
+                )
+                .tabItem { Text("브리핑") }
+                .tag(SettingsTab.briefing)
             }
             .padding(12)
             .onAppear(perform: showStoredSettings)

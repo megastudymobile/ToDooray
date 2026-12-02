@@ -13,7 +13,15 @@ import DooraySync
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
-///     settings <tab>   위와 같고, 창을 `connect` 또는 `filter` 탭으로 바꾼다
+///     settings <tab>   위와 같고, 창을 `connect`, `filter`, `briefing` 탭으로 바꾼다
+///     settings height <points>
+///                      {"type":"ok"}: 브리핑 탭의 높이를 바꾼다. 탭 전체를 한 장에 저장할 때 쓴다
+///     hours            {"type":"window","name":"hours",…}: 브리핑 탭에서 요일별 시간 시트를 열고,
+///                      시트가 뜬 뒤에 응답한다. `hours close`는 저장하지 않고 닫는다
+///     onboarding       {"type":"onboarding",…}: 처음 켜기 창을 열고, 두 실행기의 로그인 상태를
+///                      확인한 뒤에 응답한다. 상태는 구독 종류만 담는다
+///     onboarding policy on|off   {"type":"onboarding",…}: 사내 정책 확인 체크
+///     onboarding start {"type":"onboarding",…}: "브리핑 시작"을 누른다. 시작할 수 없으면 error
 ///     now <ISO 8601>   {"type":"ok"}, and the render clock is frozen there
 ///     filter <json>    {"type":"ok"}, and the task filter is set; `filter null` clears it.
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group
@@ -34,13 +42,24 @@ import DooraySync
 ///                                      응답한다. 예: `briefing act done task:12`
 ///     briefing status on|off           {"type":"briefing", ...}: on은 기본 브리핑 설정을 쓴다.
 ///                                      빈 상태와 아래 줄을 확인할 때 쓴다
+///     briefing settings [json]         {"type":"briefingSettings","briefing":{…}}: 브리핑 탭의 값을
+///                                      바꾼다. 생략하면 읽기만 한다. JSON은
+///                                      `{"enabled":true,"onboarded":true,"settings":{…}}`이고 빠진 키는
+///                                      기본값이다. `settings`는 `BriefingSettings`의 JSON이다
+///     briefing retention <today|days7|days30|days90|year1>
+///                                      {"type":"retention",…}: 탭의 보관 기간 선택과 같다. 줄이면
+///                                      확인 창을 띄우고 `pending`에 지울 날짜를 담는다
+///     briefing retention confirm|cancel
+///                                      {"type":"retention",…}: 확인 창의 "지우기" 또는 "취소".
+///                                      지우기는 저장한 뒤 오래된 날짜 파일을 지우고 응답한다
 ///     briefing seen <ISO 8601>         {"type":"briefing", ...}: 이 시각 뒤의 브리핑 앞에
 ///                                      "여기부터 새 브리핑" 표시를 그린다
 ///     briefing resize <w> <h>          {"type":"briefing", ...}: 창 내용 크기를 바꾼다. 긴 대화를
 ///                                      한 장에 저장할 때 쓴다
-///     snapshot settings|briefing|panel <png path>
+///     snapshot settings|briefing|panel|onboarding|sheet <png path>
 ///                                      {"type":"snapshot","name":…,"path":…,"size":[w,h]}: 열린
-///                                      창을 cacheDisplay(in:to:)로 그려 PNG로 저장한다.
+///                                      창을 cacheDisplay(in:to:)로 그려 PNG로 저장한다. `sheet`는
+///                                      설정 창(없으면 처음 켜기 창)에 붙은 시트나 확인 창이다.
 ///                                      `screencapture -l`과 달리 화면 기록 권한이 필요 없다.
 ///                                      Liquid Glass 같은 효과 레이어는 그려지지 않는다
 ///
@@ -59,6 +78,10 @@ import DooraySync
 /// `TODOORAY_NOW=<ISO 8601>` freezes the clock from launch, and `TODOORAY_VERSION=<x.y.z>`
 /// pins the version the update check compares against.
 /// `TODOORAY_BRIEFINGS=<dir>`는 브리핑 저장소를 Application Support 대신 그 폴더에 둔다.
+/// `TODOORAY_CONFIG` 파일의 `briefing`은 브리핑 탭의 값이고 `briefing settings`와 같은 JSON이다.
+/// `TODOORAY_LAUNCH_AGENTS=<dir>`는 기존 브리핑 감시 LaunchAgent를 `~/Library/LaunchAgents` 대신
+/// 그 폴더에서 찾는다. 기존 설정 파일은 기존 브리핑과 같이 `DOORAY_BRIEFING_SETTINGS`나
+/// `XDG_CONFIG_HOME`으로 가리킨다.
 @MainActor
 final class DebugConsole {
     static var isEnabled: Bool {
@@ -70,19 +93,22 @@ final class DebugConsole {
     private let panel: PanelController
     private let settingsWindow: SettingsWindowController
     private let briefingWindow: BriefingWindowController
+    private let onboardingWindow: OnboardingWindowController
 
     init(
         model: AppModel,
         statusItem: StatusItemController,
         panel: PanelController,
         settingsWindow: SettingsWindowController,
-        briefingWindow: BriefingWindowController
+        briefingWindow: BriefingWindowController,
+        onboardingWindow: OnboardingWindowController
     ) {
         self.model = model
         self.statusItem = statusItem
         self.panel = panel
         self.settingsWindow = settingsWindow
         self.briefingWindow = briefingWindow
+        self.onboardingWindow = onboardingWindow
     }
 
     func start() {
@@ -119,15 +145,33 @@ final class DebugConsole {
             emit(Reply(type: "ok"))
         case "settings":
             var tab: SettingsTab?
+            if words.count == 2, words[1].hasPrefix("height ") {
+                guard let height = Double(words[1].dropFirst("height ".count)), height >= 200 else {
+                    emit(Reply(type: "error", message: "usage: settings height <points>"))
+                    return
+                }
+                settingsWindow.selection.briefingFormHeight = height
+                emit(Reply(type: "ok"))
+                return
+            }
             if words.count == 2 {
                 guard let named = SettingsTab(rawValue: words[1]) else {
-                    emit(Reply(type: "error", message: "usage: settings [connect | filter]"))
+                    emit(Reply(type: "error", message: "usage: settings [connect | filter | briefing]"))
                     return
                 }
                 tab = named
             }
             settingsWindow.show(tab: tab)
             emit(WindowEvent(name: "settings", window: settingsWindow.visibleWindow))
+        case "hours" where words.count == 1:
+            settingsWindow.show(tab: .briefing)
+            settingsWindow.selection.showsHours = true
+            emit(WindowEvent(name: "hours", window: await waitForSheet()))
+        case "hours" where words.count == 2 && words[1] == "close":
+            settingsWindow.selection.showsHours = false
+            emit(Reply(type: "ok"))
+        case "onboarding":
+            await handleOnboarding(words.count == 2 ? words[1] : "")
         case "now":
             guard words.count == 2, let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
                 emit(Reply(type: "error", message: "usage: now <ISO 8601>"))
@@ -171,6 +215,14 @@ final class DebugConsole {
     // MARK: 브리핑
 
     private func handleBriefing(_ arguments: String) async {
+        if arguments == "settings" || arguments.hasPrefix("settings ") {
+            setBriefingSettings(String(arguments.dropFirst("settings".count)).trimmingCharacters(in: .whitespaces))
+            return
+        }
+        if arguments.hasPrefix("retention ") {
+            await changeRetention(String(arguments.dropFirst("retention ".count)))
+            return
+        }
         let started = ContinuousClock.now
         let feed = briefingWindow.feed
         let words = arguments.split(separator: " ").map(String.init)
@@ -218,7 +270,7 @@ final class DebugConsole {
             }
             feed.options.seenUntil = date
         default:
-            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize …"))
+            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize|settings|retention …"))
             return
         }
         // 응답 전에 그려서, 걸린 시간에 창 갱신까지 들어가게 한다.
@@ -278,17 +330,91 @@ final class DebugConsole {
         emit(LoadedEvent(day: record.day.description, briefings: record.briefings.count, actions: record.actions.count))
     }
 
+    // MARK: 브리핑 설정
+
+    private func setBriefingSettings(_ json: String) {
+        if !json.isEmpty {
+            do {
+                model.setBriefing(try JSONDecoder().decode(BriefingPreferences.self, from: Data(json.utf8)))
+            } catch {
+                emit(Reply(type: "error", message: "usage: briefing settings [json]: \(error)"))
+                return
+            }
+        }
+        emit(BriefingSettingsEvent(briefing: model.briefing))
+    }
+
+    private func changeRetention(_ argument: String) async {
+        let editor = settingsWindow.briefing.retention
+        switch argument {
+        case "confirm":
+            guard editor.pending != nil else {
+                emit(Reply(type: "error", message: "no retention change is waiting"))
+                return
+            }
+            await editor.confirm()
+        case "cancel":
+            editor.cancel()
+        default:
+            guard let retention = Retention(rawValue: argument) else {
+                emit(Reply(type: "error", message: "usage: briefing retention today|days7|days30|days90|year1|confirm|cancel"))
+                return
+            }
+            await editor.request(retention)
+        }
+        emit(RetentionEvent(retention: model.briefing.settings.retention, editor: editor))
+    }
+
+    private func handleOnboarding(_ argument: String) async {
+        switch argument {
+        case "":
+            onboardingWindow.show()
+            await onboardingWindow.accounts.refresh().value
+        case "policy on", "policy off":
+            guard let flow = onboardingWindow.flow else {
+                emit(Reply(type: "error", message: "onboarding is not open"))
+                return
+            }
+            flow.policyAccepted = argument == "policy on"
+        case "start":
+            guard onboardingWindow.start() else {
+                emit(Reply(type: "error", message: "cannot start: check the policy box and log in to the chosen runner"))
+                return
+            }
+        default:
+            emit(Reply(type: "error", message: "usage: onboarding [policy on|off | start]"))
+            return
+        }
+        // 응답 전에 그려서, 바로 뒤의 snapshot이 바뀐 화면을 저장하게 한다.
+        if let window = onboardingWindow.visibleWindow {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        emit(OnboardingEvent(controller: onboardingWindow, model: model))
+    }
+
+    /// 설정 창에 시트가 붙을 때까지 2초까지 기다린다.
+    private func waitForSheet() async -> NSWindow? {
+        for _ in 0..<40 {
+            if let sheet = settingsWindow.visibleSheet { return sheet }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+
     // MARK: 화면 저장
 
     private func snapshot(_ arguments: String) {
         let words = arguments.split(separator: " ", maxSplits: 1).map(String.init)
-        guard words.count == 2, ["settings", "briefing", "panel"].contains(words[0]) else {
-            emit(Reply(type: "error", message: "usage: snapshot settings|briefing|panel <png path>"))
+        guard words.count == 2, ["settings", "briefing", "panel", "onboarding", "sheet"].contains(words[0]) else {
+            emit(Reply(type: "error", message: "usage: snapshot settings|briefing|panel|onboarding|sheet <png path>"))
             return
         }
         let window: NSWindow? = switch words[0] {
         case "settings": settingsWindow.visibleWindow
         case "briefing": briefingWindow.visibleWindow
+        case "onboarding": onboardingWindow.visibleWindow
+        case "sheet": settingsWindow.visibleSheet ?? onboardingWindow.visibleWindow?.attachedSheet
         default: panel.visibleWindow
         }
         guard let window else {
@@ -339,6 +465,68 @@ private struct LoadedEvent: Encodable {
     let day: String
     let briefings: Int
     let actions: Int
+}
+
+private struct BriefingSettingsEvent: Encodable {
+    let type = "briefingSettings"
+    let briefing: BriefingPreferences
+}
+
+private struct RetentionEvent: Encodable {
+    struct Pending: Encodable {
+        let to: String
+        let title: String
+        /// 확인하면 지워지는 날짜, 오래된 순.
+        let days: [String]
+    }
+
+    let type = "retention"
+    /// 저장된 보관 기간.
+    let retention: String
+    let pending: Pending?
+    let message: String?
+
+    @MainActor
+    init(retention: Retention, editor: RetentionEditor) {
+        self.retention = retention.rawValue
+        pending = editor.pending.map {
+            Pending(to: $0.change.to.rawValue, title: $0.change.confirmationTitle, days: $0.days.map(\.description))
+        }
+        message = editor.message
+    }
+}
+
+/// 처음 켜기 창. 로그인 상태는 화면 문구 그대로이고 구독 종류만 담는다.
+private struct OnboardingEvent: Encodable {
+    let type = "onboarding"
+    let open: Bool
+    let windowNumber: Int?
+    let runner: String?
+    let accounts: [String: String]
+    let locked: Bool
+    let canStart: Bool
+    let legacyNote: String?
+    /// 저장된 브리핑 탭의 값. "브리핑 시작" 뒤에 켜졌는지 확인한다.
+    let enabled: Bool
+    let onboarded: Bool
+
+    @MainActor
+    init(controller: OnboardingWindowController, model: AppModel) {
+        let window = controller.visibleWindow
+        let flow = controller.flow
+        let accounts = controller.accounts
+        open = window != nil
+        windowNumber = window?.windowNumber
+        runner = flow?.draft.realtime.runner.rawValue
+        self.accounts = Dictionary(uniqueKeysWithValues: RunnerName.allCases.map {
+            ($0.rawValue, BriefingText.loginStatus(accounts.status($0)))
+        })
+        locked = !accounts.hasLoggedInRunner
+        canStart = flow?.canStart(accounts: accounts) ?? false
+        legacyNote = flow?.legacyNote
+        enabled = model.briefing.enabled
+        onboarded = model.briefing.onboarded
+    }
 }
 
 private struct SnapshotEvent: Encodable {

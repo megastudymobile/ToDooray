@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelController?
     private var settingsWindow: SettingsWindowController?
     private var briefingWindow: BriefingWindowController?
+    private var onboardingWindow: OnboardingWindowController?
     #if DEBUG
     private var console: DebugConsole?
     #endif
@@ -32,11 +33,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = Self.makeMainMenu()
 
         let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), clock: Self.clock())
-        let settingsWindow = SettingsWindowController(model: model)
+        let briefingStore = BriefingStore(directory: Self.briefingDirectory())
+        let accounts = RunnerAccounts()
+        let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts)
+        let briefingFeed = BriefingFeed(store: briefingStore, model: model)
+        let settingsWindow = SettingsWindowController(model: model, briefing: BriefingTabContext(
+            accounts: accounts,
+            retention: RetentionEditor(model: model, store: briefingStore) { [weak briefingFeed] in
+                await briefingFeed?.reload()
+            },
+            openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() }
+        ))
         let briefingWindow = BriefingWindowController(
-            feed: BriefingFeed(store: BriefingStore(directory: Self.briefingDirectory()), model: model),
+            feed: briefingFeed,
             openSettings: { [weak settingsWindow] in settingsWindow?.show() }
         )
+        // 브리핑 창의 켜짐·꺼짐 표시는 설정을 따라간다.
+        rerunOnChange { [weak model, weak briefingFeed] in
+            guard let model, let briefingFeed else { return }
+            briefingFeed.status = model.briefing.status
+        }
         let statusItem = StatusItemController(model: model) { [weak self] in
             self?.panel?.toggle()
         }
@@ -50,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.model = model
         self.settingsWindow = settingsWindow
         self.briefingWindow = briefingWindow
+        self.onboardingWindow = onboardingWindow
         self.statusItem = statusItem
         self.panel = panel
         model.start()
@@ -61,7 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 statusItem: statusItem,
                 panel: panel,
                 settingsWindow: settingsWindow,
-                briefingWindow: briefingWindow
+                briefingWindow: briefingWindow,
+                onboardingWindow: onboardingWindow
             )
             console.start()
             self.console = console

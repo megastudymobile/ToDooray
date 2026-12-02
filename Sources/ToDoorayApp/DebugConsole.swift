@@ -15,7 +15,7 @@ import DooraySync
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
 ///     settings <tab>   위와 같고, 창을 `connect`, `filter`, `briefing` 탭으로 바꾼다
 ///     settings height <points>
-///                      {"type":"ok"}: 브리핑 탭의 높이를 바꾼다. 탭 전체를 한 장에 저장할 때 쓴다
+///                      {"type":"ok"}: 브리핑 탭과 연결 탭의 높이를 바꾼다. 탭 전체를 한 장에 저장할 때 쓴다
 ///     hours            {"type":"window","name":"hours",…}: 브리핑 탭에서 요일별 시간 시트를 열고,
 ///                      시트가 뜬 뒤에 응답한다. `hours close`는 저장하지 않고 닫는다
 ///     onboarding       {"type":"onboarding",…}: 처음 켜기 창을 열고, 두 실행기의 로그인 상태를
@@ -82,6 +82,13 @@ import DooraySync
 ///                                      알림을 눌렀을 때와 같은 경로(`Notifier.open(userInfo:)`)로
 ///                                      연다. 브리핑이면 창이 열린 뒤 {"type":"briefing", ...},
 ///                                      설정이면 {"type":"window","name":"settings", ...}
+///
+///     slack            {"type":"slack","statuses":{"claude":{…},"codex":{…}}}: 연결 탭이 아는 실행기별
+///                      Slack 상태. 연결 탭을 연 뒤에는 오늘 브리핑의 확인 범위도 반영돼 있다
+///     slack probe [claude|codex]
+///                      위와 같고, 그 전에 그 실행기(생략하면 브리핑 실행기)로 "지금 확인"을 실제로
+///                      돌린다. 실행기에 묻는 것은 채널 목록 한 번이고, 상태에는 워크스페이스 이름과
+///                      채널 수만 담긴다. 메시지 글은 나오지 않는다
 ///
 ///     snapshot settings|briefing|panel|onboarding|sheet <png path>
 ///                                      {"type":"snapshot","name":…,"path":…,"size":[w,h]}: 열린
@@ -180,6 +187,7 @@ final class DebugConsole {
                     return
                 }
                 settingsWindow.selection.briefingFormHeight = height
+                settingsWindow.selection.connectFormHeight = height
                 emit(Reply(type: "ok"))
                 return
             }
@@ -201,6 +209,8 @@ final class DebugConsole {
             emit(Reply(type: "ok"))
         case "onboarding":
             await handleOnboarding(words.count == 2 ? words[1] : "")
+        case "slack":
+            await handleSlack(words.count == 2 ? words[1] : "")
         case "now":
             guard words.count == 2, let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
                 emit(Reply(type: "error", message: "usage: now <ISO 8601>"))
@@ -406,6 +416,29 @@ final class DebugConsole {
             await editor.request(retention)
         }
         emit(RetentionEvent(retention: model.briefing.settings.retention, editor: editor))
+    }
+
+    // MARK: Slack 연결
+
+    private func handleSlack(_ argument: String) async {
+        let slack = settingsWindow.briefing.slack
+        let words = argument.split(separator: " ").map(String.init)
+        switch (words.first, words.count) {
+        case (nil, _):
+            break
+        case ("probe", 1), ("probe", 2):
+            let settings = model.briefing.settings
+            let runner = words.count == 2 ? RunnerName(rawValue: words[1]) : settings.realtime.runner
+            guard let runner else {
+                emit(Reply(type: "error", message: "usage: slack probe [claude|codex]"))
+                return
+            }
+            await slack.check(runner, settings: settings).value
+        default:
+            emit(Reply(type: "error", message: "usage: slack | slack probe [claude|codex]"))
+            return
+        }
+        emit(SlackEvent(slack))
     }
 
     private func handleOnboarding(_ argument: String) async {
@@ -765,6 +798,42 @@ private struct RetentionEvent: Encodable {
 }
 
 /// 처음 켜기 창. 로그인 상태는 화면 문구 그대로이고 구독 종류만 담는다.
+/// 실행기별 Slack 상태. 실행기가 쓴 글은 담지 않는다(`failed`의 이유도 앱이 정한 글이다).
+private struct SlackEvent: Encodable {
+    struct Status: Encodable {
+        let status: String
+        var workspace: String?
+        var channelCount: Int?
+        var checkedAt: Date?
+        var reason: String?
+        var checking: Bool
+    }
+
+    let type = "slack"
+    let statuses: [String: Status]
+
+    @MainActor
+    init(_ slack: SlackConnection) {
+        var statuses: [String: Status] = [:]
+        for runner in RunnerName.allCases {
+            let checking = slack.checking.contains(runner)
+            statuses[runner.rawValue] = switch slack.status(runner) {
+            case nil:
+                Status(status: "unchecked", checking: checking)
+            case .connected(let workspace, let channels, let checkedAt):
+                Status(status: "connected", workspace: workspace, channelCount: channels, checkedAt: checkedAt, checking: checking)
+            case .needsAuth(let checkedAt):
+                Status(status: "needsAuth", checkedAt: checkedAt, checking: checking)
+            case .unsupported:
+                Status(status: "unsupported", checking: checking)
+            case .failed(let reason):
+                Status(status: "failed", reason: reason, checking: checking)
+            }
+        }
+        self.statuses = statuses
+    }
+}
+
 private struct OnboardingEvent: Encodable {
     let type = "onboarding"
     let open: Bool

@@ -20,8 +20,8 @@ public struct BriefingInput: Codable, Hashable, Sendable {
     public let tasks: TaskScan?
     /// 이번 실행에서 AI가 Slack을 읽으면 안 되면 nil.
     public let slack: SlackCheckpoint?
-    /// 입력의 두레이 항목 가운데 오늘 이미 할 일로 알린 것. 전체 브리핑만 채운다. JSON에서는 그
-    /// 항목에 `reported: true`로 붙는다. Slack 항목은 `slack.reported`에 있다.
+    /// 입력의 두레이·메일 항목 가운데 오늘 이미 할 일로 알린 것. 실시간 브리핑과 전체 브리핑이 모두
+    /// 채운다. JSON에서는 그 항목에 `reported: true`로 붙는다. Slack 항목은 `slack.reported`에 있다.
     public let reported: Set<ItemRef>
     /// 이번 실행에서 메일을 수집하지 않았으면 nil. 메일 계정이 없거나 꺼져 있어도 nil이다.
     public let mail: MailScan?

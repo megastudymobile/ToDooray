@@ -17,6 +17,8 @@ import Testing
         #expect(link.finished)
         #expect(scan.uidValidity == "1700000001")
         #expect(scan.complete)
+        let inbox = try await scriptedClient(try ScriptedIMAPLink(fixture: "session-search.txt")).withInbox { _, inbox async throws(MailError) in inbox }
+        #expect(inbox == SelectedMailbox(uidValidity: 1_700_000_001, exists: 172, readOnly: true))
         #expect(scan.messages.map(\.uid) == ["904", "903", "901"])
 
         let notice = scan.messages[0]

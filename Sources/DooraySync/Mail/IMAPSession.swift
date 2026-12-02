@@ -14,6 +14,8 @@ protocol IMAPLink: AnyObject, Sendable {
 struct SelectedMailbox: Equatable, Sendable {
     let uidValidity: UInt32
     let exists: Int
+    /// 서버가 끝 응답에 `[READ-ONLY]`를 붙였는지. 붙였으면 이 연결에서는 어떤 플래그도 바뀌지 않는다.
+    let readOnly: Bool
 }
 
 /// 연결 하나의 IMAP 대화. 읽기 전용 명령만 있다: LOGIN, EXAMINE, UID SEARCH, UID FETCH, LOGOUT.
@@ -52,7 +54,7 @@ final class IMAPSession {
 
     /// 받은편지함을 읽기 전용으로 연다. UIDVALIDITY가 없으면 메일 ID를 만들 수 없어 실패한다.
     func examineInbox() async throws(MailError) -> SelectedMailbox {
-        let responses = try await run("EXAMINE", [.text("EXAMINE INBOX")])
+        let (responses, code) = try await command("EXAMINE", [.text("EXAMINE INBOX")])
         var uidValidity: UInt32?
         var exists = 0
         for response in responses {
@@ -67,7 +69,7 @@ final class IMAPSession {
             }
         }
         guard let uidValidity, uidValidity > 0 else { throw .malformed("UIDVALIDITY") }
-        return SelectedMailbox(uidValidity: uidValidity, exists: exists)
+        return SelectedMailbox(uidValidity: uidValidity, exists: exists, readOnly: code?.uppercased() == "READ-ONLY")
     }
 
     /// `UID SEARCH <criteria>`. `criteria`는 앱이 만든 글이고 사용자 입력이 들어가지 않는다.
@@ -112,6 +114,11 @@ final class IMAPSession {
     /// 명령 하나를 보내고 같은 태그의 끝 응답까지 읽는다. 그 사이의 태그 없는 응답을 돌려준다.
     /// 끝 응답이 OK가 아니면 `refused(name)`.
     private func run(_ name: String, _ parts: [Part]) async throws(MailError) -> [IMAPResponse] {
+        try await command(name, parts).untagged
+    }
+
+    /// `run`과 같고, 끝 응답의 `[코드]`도 돌려준다.
+    private func command(_ name: String, _ parts: [Part]) async throws(MailError) -> (untagged: [IMAPResponse], code: String?) {
         tagNumber += 1
         let tag = "T\(tagNumber)"
         sentCommands.append(name)
@@ -143,9 +150,9 @@ final class IMAPSession {
         while true {
             let response = try await nextResponse()
             switch response {
-            case .tagged(tag, let status, _):
+            case .tagged(tag, let status, let code):
                 guard status == .ok else { throw .refused(name) }
-                return untagged
+                return (untagged, code)
             case .tagged:
                 throw .malformed("unexpected tag")
             case .status(.bye, _) where name != "LOGOUT":

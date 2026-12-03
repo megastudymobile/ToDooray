@@ -49,7 +49,6 @@ enum DS {
         static let panelCardHover = Color(nsColor: .controlBackgroundColor).opacity(0.9)
         static let hoverFill = Color.primary.opacity(0.07)
         static let problemDash = Color.primary.opacity(0.7)
-        static let appIcon = Color(red: 0.91, green: 0.42, blue: 0.36)
         static let panelShadow = Color.black.opacity(0.18)
 
         // 브리핑

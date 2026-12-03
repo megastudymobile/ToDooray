@@ -88,16 +88,23 @@ private struct HeaderCard: View {
     }
 }
 
-/// 디자인시스템 AppIcon: 40pt 타일에 흰 체크리스트.
+/// 디자인시스템 AppIcon: 40pt 타일에 앱 아이콘 그림.
 private struct AppIconTile: View {
     private static let size: CGFloat = 40
 
+    /// 앱 아이콘 그림. `App/Shell/AppIcon.icon`의 Art.png를 128px로 줄여 패키지 리소스에 넣었다.
+    /// 시스템이 그리는 앱 아이콘(`NSApp.applicationIconImage`)은 둘레에 여백이 있어 타일을 채우지 못한다.
+    @MainActor private static let art = Bundle.module
+        .url(forResource: "AppIconArt", withExtension: "png")
+        .flatMap { NSImage(contentsOf: $0) }
+
     var body: some View {
-        Image(systemName: "checklist")
-            .font(DS.Typography.titleLarge)
-            .foregroundStyle(DS.Palette.onAccent)
+        Image(nsImage: Self.art ?? NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
             .frame(width: Self.size, height: Self.size)
-            .background(DS.Palette.appIcon, in: .rect(cornerRadius: DS.Radius.icon))
+            .clipShape(.rect(cornerRadius: DS.Radius.icon))
+            .accessibilityHidden(true)
     }
 }
 

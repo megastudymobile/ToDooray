@@ -53,6 +53,18 @@ import Testing
 
     static let opusMedium = ModelChoice(model: "opus", effort: .medium)
 
+    @Test func codexModelListFollowsPagesAndKeepsVisibleModelNames() async throws {
+        let sandbox = try Sandbox()
+        let runner = sandbox.runner(.codex, mode: "success", timeout: .seconds(5))
+        #expect(await runner.codexModels() == ["model-a", "model-b"])
+    }
+
+    @Test func codexModelListReportsARequestFailure() async throws {
+        let sandbox = try Sandbox()
+        let runner = sandbox.runner(.codex, mode: "catalog-error", timeout: .seconds(5))
+        #expect(await runner.codexModels() == nil)
+    }
+
     @Test(arguments: [RunnerKind.claude, RunnerKind.codex])
     func decodesASuccessfulAnswer(_ kind: RunnerKind) async throws {
         let sandbox = try Sandbox()

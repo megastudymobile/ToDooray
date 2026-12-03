@@ -6,8 +6,8 @@ import Foundation
 /// 자식 프로세스까지 한꺼번에 끝내기 위해서다. Foundation의 `Process`는 프로세스 그룹을 만들지
 /// 못하므로 `posix_spawn`을 직접 쓴다.
 ///
-/// 표준 입력에 `input`을 다 쓴 뒤 닫는다. 두 실행기 모두 입력이 끝나야 일을 시작한다. 표준 출력과
-/// 표준 오류는 모아 두되, Codex가 표준 오류에 프롬프트 전체를 되풀이하므로 오류 쪽은 짧게 자른다.
+/// 기본 실행은 표준 입력에 `input`을 다 쓴 뒤 닫는다. 응답을 기다린 뒤 다음 요청을 보내야 하는
+/// 명령도 같은 취소와 시간 제한을 쓴다. 표준 오류는 실행기가 프롬프트를 되풀이할 수 있어 짧게 자른다.
 enum ChildProcess {
     struct Request: Sendable {
         let executable: String
@@ -29,7 +29,10 @@ enum ChildProcess {
         case launchFailed(Int32)
     }
 
-    static func run(_ request: Request) async -> Exit {
+    static func run(
+        _ request: Request,
+        exchange: (@Sendable (_ input: FileHandle, _ output: FileHandle) -> Data)? = nil
+    ) async -> Exit {
         let pid: pid_t
         let pipes: Pipes
         switch spawn(request) {
@@ -39,10 +42,20 @@ enum ChildProcess {
             return .launchFailed(failure.code)
         }
 
-        let input = request.input
-        async let outputData = onThread { readAll(pipes.output, limit: request.outputLimit) }
+        async let outputData = onThread {
+            if let exchange {
+                let input = FileHandle(fileDescriptor: pipes.input, closeOnDealloc: false)
+                let output = FileHandle(fileDescriptor: pipes.output, closeOnDealloc: false)
+                let response = exchange(input, output)
+                try? input.close()
+                // 표준 입력을 닫아 종료를 요청한 뒤, 남은 출력은 끝까지 읽어 버린다.
+                _ = readAll(pipes.output, limit: 0)
+                return response
+            }
+            DispatchQueue.global().async { writeAll(request.input, to: pipes.input) }
+            return readAll(pipes.output, limit: request.outputLimit)
+        }
         async let errorData = onThread { readAll(pipes.error, limit: request.errorLimit) }
-        DispatchQueue.global().async { writeAll(input, to: pipes.input) }
 
         enum Event { case exited(Int32), timedOut, timerStopped }
         let event: Event = await withTaskCancellationHandler {

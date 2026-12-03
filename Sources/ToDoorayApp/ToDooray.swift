@@ -43,10 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let briefingDirectory = Self.briefingDirectory()
         let briefingStore = BriefingStore(directory: briefingDirectory)
         let memoryStore = MemoryStore(directory: briefingDirectory, legacy: Self.legacyMemoryFile())
-        model.attachWatcher(runner: Runner(directory: Self.runnerDirectory()), store: briefingStore, directory: briefingDirectory, memory: memoryStore)
+        let runner = Runner(directory: Self.runnerDirectory())
+        model.attachWatcher(runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore)
         let memoryFeed = MemoryFeed(store: memoryStore) { [weak model] in model?.now ?? Date() }
         let memoryWindow = MemoryWindowController(feed: memoryFeed)
-        let accounts = RunnerAccounts()
+        let accounts = RunnerAccounts(runner: runner)
         // 감시기는 메일 계정이 저장돼 있고 브리핑에 포함할 때만 메일을 읽는다. 메일 설정이 바뀔 때마다 바꾼다.
         rerunOnChange { [weak model, weak mail] in
             model?.watcher?.mailSource = mail?.source()

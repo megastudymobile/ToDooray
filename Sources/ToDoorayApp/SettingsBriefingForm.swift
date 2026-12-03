@@ -110,6 +110,9 @@ struct BriefingSettingsForm: View {
         .formStyle(.grouped)
         .frame(height: selection.briefingFormHeight)
         .onAppear { accounts.refresh() }
+        .onChange(of: runner, initial: true) {
+            if runner == .codex { accounts.refreshCodexModels() }
+        }
         .sheet(isPresented: $selection.showsHours) {
             HoursSheet(
                 hours: settings.workHours,
@@ -183,12 +186,27 @@ struct BriefingSettingsForm: View {
             Text("AI 계정")
         } footer: {
             VStack(alignment: .leading, spacing: DS.Space.s4) {
+                if runner == .codex {
+                    switch accounts.codexModels {
+                    case .loading:
+                        Text("Codex 모델 목록을 불러오는 중…")
+                    case .failed:
+                        Text("Codex 모델 목록을 불러오지 못했습니다.")
+                    case .loaded(let names) where names.isEmpty:
+                        Text("선택할 수 있는 Codex 모델이 없습니다.")
+                    default:
+                        EmptyView()
+                    }
+                }
                 HStack {
                     Text("로그인은 각 CLI에서 합니다. 앱은 계정 정보를 저장하지 않습니다.")
                     Spacer()
-                    Button("다시 확인") { accounts.refresh() }
-                        .controlSize(.small)
-                        .disabled(accounts.isChecking)
+                    Button("다시 확인") {
+                        accounts.refresh()
+                        if runner == .codex { accounts.refreshCodexModels() }
+                    }
+                    .controlSize(.small)
+                    .disabled(accounts.isChecking || (runner == .codex && accounts.codexModels == .loading))
                 }
                 HStack {
                     Text("터미널에서 `\(BriefingText.loginCommand(runner))` 실행")
@@ -204,10 +222,9 @@ struct BriefingSettingsForm: View {
         }
     }
 
-    /// 실행기가 아는 모델 이름. Codex는 계정마다 이름이 달라 도구 기본값만 둔다. 지금 값이 목록에
-    /// 없으면(기존 설정에서 가져온 이름 등) 끝에 더한다.
+    /// 가져온 설정의 모델이나 현재 목록에서 빠진 모델도 저장된 값이면 표시한다.
     private var modelChoices: [String] {
-        var choices = runner == .claude ? Self.claudeModels : [""]
+        var choices = runner == .claude ? Self.claudeModels : [""] + accounts.codexModels.names
         let current = settings.realtime.model[runner]
         if !choices.contains(current) { choices.insert(current, at: 0) }
         return choices

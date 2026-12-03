@@ -3,21 +3,28 @@ import Briefing
 import Foundation
 import Observation
 
-/// 두 실행기의 로그인 상태. 설정 탭과 처음 켜기가 함께 본다.
-///
-/// `claude auth status`·`codex login status`를 실행해 묻기만 하고, 로그인·로그아웃은 하지 않는다.
-/// `LoginStatus`에는 구독 종류만 들어 있어 계정 식별자가 화면이나 로그에 나가지 않는다.
+/// 설정과 처음 켜기가 공유하는 AI 계정 상태. 설정에서 Codex 모델 목록도 조회한다.
 @MainActor
 @Observable
 final class RunnerAccounts {
+    enum CodexModels: Equatable {
+        case idle, loading, loaded([String]), failed
+
+        var names: [String] {
+            guard case .loaded(let names) = self else { return [] }
+            return names
+        }
+    }
+
     /// 없는 실행기는 아직 확인하는 중이다.
     private(set) var statuses: [RunnerName: LoginStatus] = [:]
+    private(set) var codexModels: CodexModels = .idle
 
-    @ObservationIgnored private let check: @Sendable (RunnerName) async -> LoginStatus
+    private let runner: Runner
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
-    init(check: @escaping @Sendable (RunnerName) async -> LoginStatus = RunnerAccounts.askRunner) {
-        self.check = check
+    init(runner: Runner) {
+        self.runner = runner
     }
 
     func status(_ runner: RunnerName) -> LoginStatus? {
@@ -36,10 +43,9 @@ final class RunnerAccounts {
     func refresh() -> Task<Void, Never> {
         if let refreshTask { return refreshTask }
         statuses = [:]
-        let check = check
-        let task = Task { [weak self] in
-            async let claude = check(.claude)
-            async let codex = check(.codex)
+        let task = Task { [weak self, runner] in
+            async let claude = runner.loginStatus(.claude)
+            async let codex = runner.loginStatus(.codex)
             let results = await [RunnerName.claude: claude, .codex: codex]
             guard let self else { return }
             self.statuses = results
@@ -49,9 +55,15 @@ final class RunnerAccounts {
         return task
     }
 
-    /// 실제 실행기에 묻는다. 작업 폴더를 만들지 못하면 상태를 알 수 없다.
-    nonisolated static func askRunner(_ name: RunnerName) async -> LoginStatus {
-        guard let directory = try? Runner.applicationSupportDirectory() else { return .unknown }
-        return await Runner(directory: directory).loginStatus(RunnerKind.named(name))
+    func refreshCodexModels() {
+        guard codexModels != .loading else { return }
+        codexModels = .loading
+        Task { [weak self, runner] in
+            guard let names = await runner.codexModels() else {
+                self?.codexModels = .failed
+                return
+            }
+            self?.codexModels = .loaded(names)
+        }
     }
 }

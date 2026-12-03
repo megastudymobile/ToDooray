@@ -58,13 +58,17 @@ extension RunnerKind {
         "mcp__claude_ai_Slack__slack_search_users",
     ]
 
+    /// `allowedMcpServers`를 서버 이름으로 허용하면 claude.ai Slack 커넥터까지 빠진다. 주소 패턴
+    /// `https://*`로 허용해야 커넥터는 남고 `npx` 등으로 띄우는 로컬 MCP 서버는 뜨지 않는다.
+    static let unattendedSettings = #"{"disableAllHooks":true,"allowedMcpServers":[{"serverUrl":"https://*"}]}"#
+
     /// 표준 입력에서 프롬프트를 읽는 `claude -p`.
     ///
     /// - `dontAsk`는 `--allowedTools`에 있는 것만 실행하고 나머지는 묻지 않고 거부한다. 목록은
     ///   Slack 읽기 도구뿐이고, 입력이 Slack을 요구하지 않으면 아무것도 없다.
-    /// - `disableAllHooks`와 `--disable-slash-commands`는 사용자의 훅과 스킬을 무인 실행에서 빼면서
-    ///   claude.ai 커넥터는 남긴다(2026-12-02 확인). `--setting-sources ""`와 `--strict-mcp-config`는
-    ///   둘 다 Slack 커넥터까지 빼므로, strict MCP는 Slack을 읽지 않을 때만 쓴다. 그때는 시작도 빠르다.
+    /// - `unattendedSettings`와 `--disable-slash-commands`는 사용자의 훅·스킬·로컬 MCP 서버를 무인
+    ///   실행에서 빼면서 claude.ai 커넥터는 남긴다. `--setting-sources ""`와 `--strict-mcp-config`는
+    ///   둘 다 Slack 커넥터까지 빼므로, strict MCP는 Slack을 읽지 않을 때만 쓴다.
     /// - 세션을 저장하지 않아 수집한 메시지가 실행 기록에 쌓이지 않는다.
     public static let claude = RunnerKind(
         name: .claude,
@@ -78,7 +82,7 @@ extension RunnerKind {
                 "-p", "--no-session-persistence",
                 "--output-format", "json", "--json-schema", request.schemaText,
                 "--permission-mode", "dontAsk",
-                "--settings", #"{"disableAllHooks":true}"#, "--disable-slash-commands",
+                "--settings", unattendedSettings, "--disable-slash-commands",
             ]
             if request.readsSlack {
                 arguments += ["--allowedTools", slackReadTools.joined(separator: ",")]

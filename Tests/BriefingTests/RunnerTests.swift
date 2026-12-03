@@ -203,7 +203,9 @@ import Testing
         let withSlack = RunnerKind.claude.arguments(Self.request(model: "opus", effort: .medium, slack: true))
         #expect(withSlack == [
             "-p", "--no-session-persistence", "--output-format", "json", "--json-schema", "{}",
-            "--permission-mode", "dontAsk", "--settings", #"{"disableAllHooks":true}"#, "--disable-slash-commands",
+            "--permission-mode", "dontAsk",
+            "--settings", #"{"disableAllHooks":true,"allowedMcpServers":[{"serverUrl":"https://*"}]}"#,
+            "--disable-slash-commands",
             "--allowedTools", RunnerKind.slackReadTools.joined(separator: ","),
             "--model", "opus", "--effort", "medium",
         ])

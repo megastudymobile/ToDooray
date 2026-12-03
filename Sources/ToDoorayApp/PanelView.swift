@@ -138,9 +138,7 @@ private struct BodyCard: View {
             if footer != nil || filterNote != nil {
                 VStack(alignment: .leading, spacing: DS.Space.s2) {
                     if let footer {
-                        // label-tertiary. `DS.Palette.labelTertiary`(tertiaryLabelColor)는 계층 스타일 `.tertiary`보다
-                        // 옅게 그려지므로(라이트 패널 실측 글자 145 → 165) 지금 보이는 값을 지키려고 `.tertiary`를 쓴다.
-                        Text(footer).foregroundStyle(.tertiary)
+                        Text(footer).foregroundStyle(DS.Palette.labelTertiary)
                     }
                     if let filterNote {
                         Text(filterNote).foregroundStyle(DS.Palette.labelSecondary)
@@ -234,7 +232,7 @@ private struct NextLine: View {
                 Spacer(minLength: DS.Space.s4)
                 Text(next.when).foregroundStyle(DS.Palette.labelSecondary).fixedSize()
                 if next.moreCount > 0 {
-                    Text(Copy.more(next.moreCount)).foregroundStyle(.tertiary).fixedSize() // label-tertiary(바닥글과 같은 까닭)
+                    Text(Copy.more(next.moreCount)).foregroundStyle(DS.Palette.labelTertiary).fixedSize()
                 }
             }
             .font(DS.Typography.callout)

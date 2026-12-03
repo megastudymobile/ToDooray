@@ -15,7 +15,8 @@ enum DS {
         static let labelPrimary = Color.primary
         static let labelSecondary = Color.secondary
         /// 장식용. 대비 4.5:1에 못 미치므로 읽어야 하는 글에는 쓰지 않는다.
-        static let labelTertiary = Color(nsColor: .tertiaryLabelColor)
+        /// `tertiaryLabelColor`보다 진하게 그려지는 계층 스타일이 앱의 원래 값이다.
+        static let labelTertiary = HierarchicalShapeStyle.tertiary
         static let link = Color(nsColor: .linkColor)
 
         // 강조·경고

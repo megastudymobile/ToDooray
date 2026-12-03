@@ -93,7 +93,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
             "FE-1203 · 마감 지남 · 어제 18:00",
             "APP-88 · 오늘 18:00 · 6시간 남음",
             "APP-97 · 오늘 23:59 · 11시간 남음",
-            "APP-91 · 내일 10:00",
+            "APP-91 · 진행 중 · 내일 10:00",
             "FE-1215 · 마감 없음",
             "OPS-17 · 마감 없음",
             "OPS-12 · 마감 없음",
@@ -120,7 +120,8 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
             return
         }
         #expect(today.map(\.id) == ["1", "4"])
-        #expect(today.first?.detail == "FE-1 · 내일 23:59")
+        // 마감이 내일 이후인 진행 중 업무만 '진행 중'을 밝힌다. 마감 없는 진행 중 업무는 그대로다.
+        #expect(today.map(\.detail) == ["FE-1 · 진행 중 · 내일 23:59", "FE-4 · 마감 없음"])
         #expect(next?.task.id == "2")
         #expect(next?.moreCount == 1)
     }

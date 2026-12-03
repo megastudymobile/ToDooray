@@ -1,4 +1,5 @@
 // Author: JunyoungJung · 2026-12-02
+import Briefing
 import SwiftUI
 
 /// 브리핑이 보낸 버블. 받은 메시지처럼 왼쪽에 둔다. `tail`이 false면 왼쪽 위 모서리를 덜 둥글게
@@ -119,7 +120,7 @@ struct FullBubbleView: View {
                         BubbleTitle(text: handledTitle)
                         ForEach(Array(bubble.handled.enumerated()), id: \.offset) { _, line in
                             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
-                                ForEach(line.sources, id: \.self) { SourceChip(name: $0) }
+                                ForEach(line.sources, id: \.self) { SourceChip(source: $0) }
                                 Text(line.text).font(DS.Typography.body)
                             }
                         }
@@ -129,15 +130,8 @@ struct FullBubbleView: View {
                     BriefingBubble(trailingRoom: room, tail: false) {
                         digestHeader(summary: digestSummary)
                         if digestsOpen {
-                            ForEach(Array(bubble.digests.enumerated()), id: \.offset) { _, group in
-                                Text(group.source)
-                                    .font(DS.Typography.captionStrong)
-                                    .foregroundStyle(DS.Palette.labelSecondary)
-                                ForEach(Array(group.lines.enumerated()), id: \.offset) { _, line in
-                                    Text("\(Text(line.place).bold()) \(line.text)")
-                                        .font(DS.Typography.body)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                            ForEach(Array(bubble.digests.enumerated()), id: \.offset) { _, digest in
+                                DigestCard(digest: digest)
                             }
                         }
                     }
@@ -168,6 +162,33 @@ struct FullBubbleView: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(digestsOpen ? "펼침" : "접힘")
+    }
+}
+
+/// 대화 요약 카드. 윗줄은 출처 칩과 굵은 장소 이름, 아래는 요약이다.
+/// 할 일 카드와 달리 막대·버튼·배지가 없는 참고용 카드다 (디자인시스템 DigestCard).
+private struct DigestCard: View {
+    let digest: Digest
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
+            HStack(spacing: DS.Space.s6) {
+                SourceChip(source: digest.source)
+                Text(digest.place)
+                    .font(DS.Typography.bodyStrong)
+                    .lineLimit(1)
+            }
+            Text(digest.text)
+                .font(DS.Typography.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(DS.Space.s10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.Palette.bubbleBg, in: RoundedRectangle(cornerRadius: DS.Radius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.card)
+                .strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin)
+        )
     }
 }
 

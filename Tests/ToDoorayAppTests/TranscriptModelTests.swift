@@ -88,9 +88,9 @@ private extension [TranscriptRow] {
         #expect(full.chips.map(\.text) == ["미처리 4", "처리 1", "확인 못 함 · Slack"])
         #expect(full.todosTitle == "미처리 할 일 4건")
         #expect(full.headline == "12/3(목) 15:30 기준")
-        #expect(full.handled == [FullBubble.HandledLine(sources: ["메신저"], text: "테스트 계정 요청. 13:10에 계정을 답장함 (예시 팀 방)")])
+        #expect(full.handled == [FullBubble.HandledLine(sources: [.chat], text: "테스트 계정 요청. 13:10에 계정을 답장함 (예시 팀 방)")])
         #expect(full.digestSummary == "방 1 · 프로젝트 1")
-        #expect(full.digests.map(\.source) == ["메신저", "업무"])
+        #expect(full.digests.map(\.source) == [.chat, .task])
         // 확인 범위는 업무, 메신저, 메일, Slack 순서로 쓴다.
         #expect(full.coverage == ["업무 5건 · 메신저 12건 · 메일 4건", "확인 못 함: Slack. 인증이 필요합니다."])
     }
@@ -128,7 +128,7 @@ private extension [TranscriptRow] {
     @Test func aMergedCardShowsEverySourceAndOneTaskLink() throws {
         let full = try #require(rows(try record("day-full"), now: Self.fullDayNow).fullBubbles.first)
         let merged = try #require(full.cards.first { $0.title == "배포 일정 회신" })
-        #expect(merged.sources == ["업무", "메신저"])
+        #expect(merged.sources == [.task, .chat])
         #expect(merged.ref == ref("task:15"))
         #expect(merged.links == [TodoCard.SourceLink(label: "원문", url: URL(string: "https://example.dooray.com/project/tasks/15")!)])
         #expect(merged.origin == "예시-프로젝트/15 · 10:12")

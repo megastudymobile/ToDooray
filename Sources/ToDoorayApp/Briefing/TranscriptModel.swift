@@ -146,18 +146,8 @@ struct FullBubble: Equatable {
     }
 
     struct HandledLine: Equatable {
-        var sources: [String]
+        var sources: [Source]
         var text: String
-    }
-
-    struct DigestGroup: Equatable {
-        var source: String
-        /// 굵은 장소 이름 뒤에 요약.
-        var lines: [(place: String, text: String)]
-
-        static func == (lhs: DigestGroup, rhs: DigestGroup) -> Bool {
-            lhs.source == rhs.source && lhs.lines.elementsEqual(rhs.lines) { $0.place == $1.place && $0.text == $1.text }
-        }
     }
 
     var id: UUID
@@ -175,7 +165,8 @@ struct FullBubble: Equatable {
     var handled: [HandledLine]
     /// `방 1 · 프로젝트 1`. 대화 요약이 없으면 nil.
     var digestSummary: String?
-    var digests: [DigestGroup]
+    /// 요약 카드 하나에 하나. 메신저, 업무, 메일, Slack 순서다.
+    var digests: [Digest]
     /// 실행이 읽은 범위, 그다음 읽지 못한 범위.
     var coverage: [String]
     /// 사용자가 펼친 이전 전체 브리핑이면 true. 다시 접을 수 있다.
@@ -252,8 +243,8 @@ struct TodoCard: Equatable, Identifiable {
     var id: String
     /// 카드 버튼이 다루는 대상. 할 일의 첫 참조.
     var ref: ItemRef
-    /// `업무`, `메신저`. 참조 순서대로 출처마다 하나.
-    var sources: [String]
+    /// 참조 순서대로 출처마다 하나.
+    var sources: [Source]
     var title: String
     /// 적힌 기한에 `까지`를 붙인 글. `12/3(목)까지`, `12/3(목) 14:00까지 · 1시간 지남`. 적힌 기한이 없으면 nil.
     var due: String?
@@ -562,7 +553,7 @@ enum TranscriptModel {
                 handledTitle: showHandled ? BriefingCopy.handledItems(briefing.handled.count) : nil,
                 handled: showHandled ? briefing.handled.map(handledLine) : [],
                 digestSummary: digestSummary(briefing.digests),
-                digests: digestGroups(briefing.digests),
+                digests: orderedDigests(briefing.digests),
                 coverage: coverageLines(briefing.coverage),
                 canCollapse: !isNewestFull
             ))
@@ -586,7 +577,7 @@ enum TranscriptModel {
 
     private static func handledLine(_ handled: Handled) -> FullBubble.HandledLine {
         FullBubble.HandledLine(
-            sources: sourceNames(handled.refs),
+            sources: sources(handled.refs),
             text: BriefingCopy.handledLine(summary: handled.summary, evidence: handled.evidence, place: handled.place)
         )
     }
@@ -600,11 +591,8 @@ enum TranscriptModel {
         .joined(separator: " · ")
     }
 
-    private static func digestGroups(_ digests: [Digest]) -> [FullBubble.DigestGroup] {
-        Source.digestOrder.compactMap { source in
-            let lines = digests.filter { $0.source == source }.map { (place: $0.place, text: $0.text) }
-            return lines.isEmpty ? nil : FullBubble.DigestGroup(source: BriefingCopy.sourceName(source), lines: lines)
-        }
+    private static func orderedDigests(_ digests: [Digest]) -> [Digest] {
+        Source.digestOrder.flatMap { source in digests.filter { $0.source == source } }
     }
 
     private static func coverageLines(_ coverage: Coverage) -> [String] {
@@ -643,13 +631,13 @@ enum TranscriptModel {
         day == shownDay.adding(days: -1) && shownDay == today ? BriefingCopy.yesterday : BriefingFormat.shortDay(day)
     }
 
-    static func sourceNames(_ refs: [ItemRef]) -> [String] {
-        var names: [String] = []
-        for ref in refs {
-            let name = BriefingCopy.sourceName(ref.source)
-            if !names.contains(name) { names.append(name) }
+    /// 참조 순서대로 출처마다 하나.
+    static func sources(_ refs: [ItemRef]) -> [Source] {
+        var sources: [Source] = []
+        for ref in refs where !sources.contains(ref.source) {
+            sources.append(ref.source)
         }
-        return names
+        return sources
     }
 
     // MARK: 빈 상태
@@ -794,7 +782,7 @@ private struct CardBuilder {
         return TodoCard(
             id: "\(scope)/\(todo.id)",
             ref: todo.id,
-            sources: TranscriptModel.sourceNames(todo.refs),
+            sources: TranscriptModel.sources(todo.refs),
             title: todo.title,
             due: todo.due.map { dueText($0, overdue: isOverdue ? todo.dueAt : nil) },
             nextAction: todo.nextAction,

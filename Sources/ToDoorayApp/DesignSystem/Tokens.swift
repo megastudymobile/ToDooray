@@ -63,6 +63,13 @@ enum DS {
         static let barNoneCard = Color.secondary.opacity(0.4)
         static let noteLine = Color.primary.opacity(0.15)
         static let noteLineAccent = accent.opacity(0.6)
+
+        // 출처 칩. 상태가 아니라 서비스를 알리는 색으로, 디자인시스템 원칙 3의 유일한 예외다.
+        // 다크 값은 브랜드 색에 흰색을 섞어 카드 바탕 대비 4:1 이상으로 밝혔다.
+        /// Dooray(업무·메신저·메일). Dooray Messenger 앱 아이콘 색.
+        static let sourceDooray = Color(light: 0x4757c4, dark: 0x7e89d6)
+        /// Slack 가지색.
+        static let sourceSlack = Color(light: 0x4a154b, dark: 0xa48aa5)
     }
 
     /// 글자 스타일. 크기와 굵기는 디자인시스템 표와 같다.

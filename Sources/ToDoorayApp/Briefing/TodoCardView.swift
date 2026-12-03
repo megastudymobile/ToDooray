@@ -32,7 +32,7 @@ struct TodoCardView: View {
             DueBar(bar: card.bar)
             VStack(alignment: .leading, spacing: DS.Space.s4) {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
-                    ForEach(card.sources, id: \.self) { SourceChip(name: $0) }
+                    ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
                     Text(card.title)
                         .font(DS.Typography.headline)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,7 +67,7 @@ struct TodoCardView: View {
         Button { expanded = true } label: {
             HStack(spacing: DS.Space.s8) {
                 DueBar(bar: card.bar).frame(height: DueBar.lineHeight)
-                ForEach(card.sources, id: \.self) { SourceChip(name: $0) }
+                ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
                 Text(card.title)
                     .font(DS.Typography.bodyStrong)
                     .lineLimit(1)
@@ -122,7 +122,7 @@ struct TodoCardView: View {
     private var doneLine: some View {
         HStack(spacing: DS.Space.s8) {
             DueBar(bar: .none).frame(height: DueBar.lineHeight)
-            ForEach(card.sources, id: \.self) { SourceChip(name: $0, faded: true) }
+            ForEach(card.sources, id: \.self) { SourceChip(source: $0, faded: true) }
             Text(card.title)
                 .font(DS.Typography.body)
                 .strikethrough()
@@ -162,22 +162,6 @@ struct TodoCardView: View {
             Button(BriefingCopy.undo) { perform(.mark(.undo(card.ref))) }
                 .controlSize(.small)
         }
-    }
-}
-
-/// 항목의 출처: `업무`, `메신저`, `메일`, `Slack`.
-struct SourceChip: View {
-    let name: String
-    var faded = false
-
-    var body: some View {
-        Text(name)
-            .font(DS.Typography.smallStrong)
-            .foregroundStyle(faded ? DS.Palette.labelSecondary : DS.Palette.labelPrimary)
-            // 디자인시스템 SourceChip의 좌우 5pt. 간격 토큰에는 5가 없다.
-            .padding(.horizontal, DS.Space.s5)
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.labelSecondary, lineWidth: DS.Stroke.thin))
-            .fixedSize()
     }
 }
 

@@ -19,11 +19,11 @@ struct SourceChip: View {
                 .opacity(faded ? 0.5 : 1)
             Text(BriefingCopy.sourceName(source))
         }
-        .font(DS.Typography.smallStrong)
+        .font(DS.Typography.bodyStrong)
         .foregroundStyle(faded ? DS.Palette.labelSecondary : DS.Palette.labelPrimary)
-        // 디자인시스템 SourceChip: 로고 쪽 2pt, 글자 쪽 5pt.
-        .padding(.leading, DS.Space.s2)
-        .padding(.trailing, DS.Space.s5)
+        .padding(.leading, DS.Space.s4)
+        .padding(.trailing, DS.Space.s6)
+        .padding(.vertical, DS.Space.s2)
         .overlay(
             RoundedRectangle(cornerRadius: DS.Radius.chip)
                 .strokeBorder(faded ? DS.Palette.labelSecondary : service.color, lineWidth: DS.Stroke.thin)
@@ -68,8 +68,7 @@ enum SourceService: Hashable {
 private struct SourceLogo: View {
     let service: SourceService
 
-    /// 디자인시스템 `td-source-logo`의 12pt.
-    private static let size: CGFloat = 12
+    private static let size: CGFloat = 14
 
     var body: some View {
         Group {
@@ -79,7 +78,7 @@ private struct SourceLogo: View {
                     .interpolation(.high)
             } else {
                 Image(systemName: service.fallbackSymbol)
-                    .font(DS.Typography.glyphSmall)
+                    .font(DS.Typography.captionStrong)
                     .foregroundStyle(service.color)
             }
         }
@@ -103,7 +102,7 @@ private enum AppIconCache {
     /// 앱 번들의 아이콘 파일(`CFBundleIconFile`)을 읽는다.
     ///
     /// `NSWorkspace.icon(forFile:)`은 macOS 규격에 맞지 않는 아이콘을 회색 타일 안에 줄여 넣어 돌려준다.
-    /// 12pt 칩에서는 로고가 알아보기 어려울 만큼 작아지므로 원래 그림을 쓴다.
+    /// 작은 칩에서는 로고가 알아보기 어려울 만큼 작아지므로 원래 그림을 쓴다.
     private static func iconFile(appURL: URL) -> NSImage? {
         guard let bundle = Bundle(url: appURL),
               let name = bundle.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,

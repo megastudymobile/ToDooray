@@ -31,13 +31,7 @@ struct TodoCardView: View {
         HStack(alignment: .top, spacing: DS.Space.s10) {
             DueBar(bar: card.bar)
             VStack(alignment: .leading, spacing: DS.Space.s4) {
-                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
-                    ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
-                    Text(card.title)
-                        .font(DS.Typography.title)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    badge
-                }
+                fullHeading
                 if let due = card.due {
                     Text(due)
                         .font(card.isOverdue ? DS.Typography.captionStrong : DS.Typography.caption)
@@ -61,6 +55,31 @@ struct TodoCardView: View {
         .onTapGesture {
             if card.isCompact { expanded = false }
         }
+    }
+
+    private var fullHeading: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
+                ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
+                fullTitle
+                badge
+            }
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
+                HStack(spacing: DS.Space.s6) {
+                    ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
+                    fullTitle
+                    badge
+                }
+            }
+        }
+    }
+
+    private var fullTitle: some View {
+        Text(card.title)
+            .font(DS.Typography.title)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var compactLine: some View {
@@ -104,13 +123,14 @@ struct TodoCardView: View {
         switch card.badge {
         case .new:
             Text(BriefingCopy.new)
-                .font(DS.Typography.smallStrong)
+                .font(DS.Typography.captionStrong)
                 .foregroundStyle(DS.Palette.accent)
-                .padding(.horizontal, DS.Space.s4)
+                .padding(.horizontal, DS.Space.s6)
+                .padding(.vertical, DS.Space.s2)
                 .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.accent, lineWidth: DS.Stroke.thin))
         case .reportedBefore:
             Text(BriefingCopy.reportedBefore)
-                .font(DS.Typography.small)
+                .font(DS.Typography.caption)
                 .foregroundStyle(DS.Palette.labelSecondary)
         case nil:
             EmptyView()

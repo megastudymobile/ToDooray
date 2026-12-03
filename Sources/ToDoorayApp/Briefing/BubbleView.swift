@@ -197,20 +197,32 @@ private struct ChipRow: View {
     let chips: [FullBubble.Chip]
 
     var body: some View {
-        HStack(spacing: DS.Space.s6) {
-            ForEach(chips, id: \.text) { chip in
-                Text(chip.text)
-                    .font(chip.style == .strong ? DS.Typography.captionStrong : DS.Typography.caption)
-                    .foregroundStyle(textColor(chip.style))
-                    .padding(.horizontal, DS.Space.s8)
-                    .padding(.vertical, DS.Space.s1)
-                    .overlay(
-                        Capsule().strokeBorder(
-                            chip.style == .strong ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
-                            style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: chip.style == .dashed ? DS.Dash.chip : [])
-                        )
-                    )
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Space.s6) {
+                chipLabels(chips[...])
             }
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
+                HStack(spacing: DS.Space.s6) {
+                    chipLabels(chips.prefix(2))
+                }
+                chipLabels(chips.dropFirst(2))
+            }
+        }
+    }
+
+    private func chipLabels(_ chips: ArraySlice<FullBubble.Chip>) -> some View {
+        ForEach(chips, id: \.text) { chip in
+            Text(chip.text)
+                .font(chip.style == .strong ? DS.Typography.bodyStrong : DS.Typography.body)
+                .foregroundStyle(textColor(chip.style))
+                .padding(.horizontal, DS.Space.s10)
+                .padding(.vertical, DS.Space.s2)
+                .overlay(
+                    Capsule().strokeBorder(
+                        chip.style == .strong ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
+                        style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: chip.style == .dashed ? DS.Dash.chip : [])
+                    )
+                )
         }
     }
 

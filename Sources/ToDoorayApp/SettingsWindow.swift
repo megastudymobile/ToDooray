@@ -82,10 +82,6 @@ final class SettingsWindowController {
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable]
         window.title = "ToDooray 설정"
-        // 와이어프레임처럼 제목 줄을 본문보다 조금 어둡게 칠한다. 제목 줄을 투명하게 해야 창 바탕색이
-        // 보인다. 본문은 SettingsView가 settings-bg로 덮고 맨 위에 경계선을 긋는다.
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = DS.AppKitPalette.titlebarBg
         window.isReleasedWhenClosed = false
         // SwiftUI sizes the window a moment after it appears, which is too late to center it.
         window.setContentSize(content.view.fittingSize)
@@ -105,29 +101,26 @@ struct SettingsView: View {
     @State private var loginItemMessage: String?
 
     var body: some View {
-        // 와이어프레임 03-1: 위 가운데 세그먼트, 그 아래 탭 내용, 맨 아래 버전 줄. 탭 상자 없이
-        // 구획이 창 바탕(settings-bg) 위에 바로 놓인다.
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(DS.Palette.titlebarLine)
-                .frame(height: DS.Stroke.thin)
-            Picker("설정 탭", selection: $selection.tab) {
-                Text("연결").tag(SettingsTab.connect)
-                Text("표시할 업무").tag(SettingsTab.filter)
-                Text("브리핑").tag(SettingsTab.briefing)
+        // 와이어프레임 03-1: 위 가운데 세그먼트, 그 아래 탭 내용, 맨 아래 버전 줄. 탭 상자는 없다.
+        // 창·제목 줄·구획 색은 시스템 grouped Form이 칠한다(브리핑 이전 v1.1.1과 같은 테마).
+        // 세그먼트와 버전 줄은 Form의 위아래 여백(safe area)에 두어 Form과 같은 바탕 위에 놓는다.
+        selectedForm
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("설정 탭", selection: $selection.tab) {
+                    Text("연결").tag(SettingsTab.connect)
+                    Text("표시할 업무").tag(SettingsTab.filter)
+                    Text("브리핑").tag(SettingsTab.briefing)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.top, DS.Space.s12)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.top, DS.Space.s12)
-
-            selectedForm
-                .scrollContentBackground(.hidden)
-            VersionLine(model: model)
-        }
-        .frame(width: 440)
-        .background(DS.Palette.settingsBg)
-        .onAppear(perform: showStoredSettings)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VersionLine(model: model)
+            }
+            .frame(width: 440)
+            .onAppear(perform: showStoredSettings)
     }
 
     @ViewBuilder

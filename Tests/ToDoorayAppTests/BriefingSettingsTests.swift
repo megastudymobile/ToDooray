@@ -285,6 +285,20 @@ private func changedPreferences() throws -> BriefingPreferences {
         #expect(HoursDraft.Problem.endNotAfterStart(.wed).message == "수요일 퇴근은 출근보다 늦어야 합니다")
     }
 
+    @Test func onlyTheFieldsToFixAreMarked() {
+        var draft = HoursDraft(.standard)
+        #expect(draft.fieldsToFix(on: .mon).isEmpty)
+        draft[.tue].end = "9시"
+        #expect(draft.fieldsToFix(on: .tue) == [.end])
+        draft[.tue].start = "아침"
+        #expect(draft.fieldsToFix(on: .tue) == [.start, .end])
+        draft[.wed].end = "08:00"
+        #expect(draft.fieldsToFix(on: .wed) == [.end])
+        // 쉬는 날은 칸을 보지 않는다.
+        draft[.sun].start = "nonsense"
+        #expect(draft.fieldsToFix(on: .sun).isEmpty)
+    }
+
     @Test func atLeastOneWorkDay() {
         var draft = HoursDraft(.standard)
         for weekday in Weekday.allCases { draft[weekday].isWorkDay = false }

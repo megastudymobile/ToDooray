@@ -16,11 +16,9 @@ struct MailSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { mail.settings.enabled }, set: { mail.setEnabled($0) })) {
-                Text("메일을 브리핑에 포함").fontWeight(.semibold)
-            }
+            Toggle("메일을 브리핑에 포함", isOn: Binding(get: { mail.settings.enabled }, set: { mail.setEnabled($0) }))
             TextField("메일 주소", text: $draft.address, prompt: Text("이름@회사.com"))
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
                 LabeledContent("IMAP 비밀번호") {
                     SecureField(
                         "IMAP 비밀번호",
@@ -31,8 +29,8 @@ struct MailSection: View {
                     .overlay {
                         // 인증 실패는 비밀번호 칸을 점선으로 둘러 고칠 곳을 가리킨다.
                         if authFailed {
-                            RoundedRectangle(cornerRadius: 6)
-                                .strokeBorder(Color.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            RoundedRectangle(cornerRadius: DS.Radius.control)
+                                .strokeBorder(DS.Palette.labelPrimary, style: StrokeStyle(lineWidth: 1.5, dash: DS.Dash.card))
                                 .padding(-3)
                                 .allowsHitTesting(false)
                         }
@@ -40,19 +38,19 @@ struct MailSection: View {
                 }
                 if authFailed {
                     Text(ConnectionText.mailAuthFailed)
-                        .font(.callout.weight(.semibold))
+                        .font(DS.Typography.captionStrong)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 12) {
+            HStack(spacing: DS.Space.s12) {
                 TextField("IMAP 서버", text: $draft.host)
                 TextField("포트", text: $draft.port)
                     .frame(width: 96)
             }
             HStack {
                 Text(problem ?? ConnectionText.mailDetail(mail.status, checking: mail.checking))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
                     .lineLimit(2)
                 Spacer()
                 if mail.checking {
@@ -63,11 +61,9 @@ struct MailSection: View {
                 Button("저장", action: save)
             }
         } header: {
-            HStack(spacing: 6) {
-                Text("Dooray 메일")
-            }
+            Text("Dooray 메일")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text(ConnectionText.mailPasswordNote)
                 Text(ConnectionText.mailReadOnlyNote)
             }

@@ -446,10 +446,10 @@ private struct MemoryBox<Content: View>: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BubbleStyle.cardBackground, in: .rect(cornerRadius: 10))
+            .background(DS.Palette.cardBg, in: .rect(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10).strokeBorder(
-                    dashed ? Color.accentColor : BubbleStyle.border,
+                    dashed ? Color.accentColor : DS.Palette.bubbleBorder,
                     style: StrokeStyle(lineWidth: 1, dash: dashed ? [4, 3] : [])
                 )
             )

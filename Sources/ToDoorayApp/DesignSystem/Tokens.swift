@@ -1,0 +1,109 @@
+// Author: JunyoungJung · 2026-12-03
+import AppKit
+import SwiftUI
+
+/// ToDooray 디자인시스템 토큰. 이름은 디자인시스템 `tokens.json`의 이름을 camelCase로 옮겼다
+/// (`bubble-bg` → `DS.Palette.bubbleBg`).
+///
+/// 디자인시스템의 hex 값은 다크 스크린샷 실측값이다. 앱의 원본은 macOS 의미 색과 투명도이므로
+/// 여기서도 의미 색으로 적는다. 라이트·다크는 시스템을 따른다.
+/// 와이어프레임 전용 토큰(`doc-*`)과 시스템 컨트롤이 직접 그리는 색(`control-*`, `form-*`,
+/// `titlebar-*`, `menubar-*`, `notification-bg`)은 앱이 그리지 않으므로 두지 않는다.
+enum DS {
+    enum Palette {
+        // 글자
+        static let labelPrimary = Color.primary
+        static let labelSecondary = Color.secondary
+        /// 장식용. 대비 4.5:1에 못 미치므로 읽어야 하는 글에는 쓰지 않는다.
+        static let labelTertiary = Color(nsColor: .tertiaryLabelColor)
+        static let link = Color(nsColor: .linkColor)
+
+        // 강조·경고
+        static let accent = Color.accentColor
+        static let danger = Color.red
+
+        // 패널 업무 막대
+        static let barOverdue = danger
+        static let barToday = Color.blue
+        static let barUpcoming = Color.orange
+        static let barNone = Color.gray
+
+        // 창과 패널
+        static let windowBg = Color(nsColor: .windowBackgroundColor)
+        static let panelCard = Color(nsColor: .controlBackgroundColor).opacity(0.72)
+        /// 포인터를 올린 브리핑 줄. 디자인시스템에는 없는 상태다.
+        static let panelCardHover = Color(nsColor: .controlBackgroundColor).opacity(0.9)
+        static let hoverFill = Color.primary.opacity(0.07)
+        static let problemDash = Color.primary.opacity(0.7)
+        static let appIcon = Color(red: 0.91, green: 0.42, blue: 0.36)
+        static let panelShadow = Color.black.opacity(0.18)
+
+        // 브리핑
+        static let bubbleBg = Color.primary.opacity(0.05)
+        static let bubbleBorder = Color.primary.opacity(0.14)
+        static let cardBg = Color(nsColor: .textBackgroundColor)
+        static let cardBorder = Color.primary.opacity(0.28)
+        static let cardOverdueBorder = danger.opacity(0.7)
+        static let doneFill = Color.primary.opacity(0.03)
+        static let barDueCard = labelPrimary
+        static let barNoneCard = Color.secondary.opacity(0.4)
+        static let noteLine = Color.primary.opacity(0.15)
+        static let noteLineAccent = accent.opacity(0.6)
+    }
+
+    /// 글자 스타일. 크기와 굵기는 디자인시스템 표와 같다.
+    enum Typography {
+        static let count = Font.system(size: 28, weight: .bold, design: .rounded)
+        static let titleLarge = Font.system(size: 18, weight: .semibold)
+        static let title = Font.system(size: 15, weight: .semibold)
+        static let headline = Font.system(size: 14, weight: .semibold)
+        static let body = Font.system(size: 13)
+        static let bodyStrong = Font.system(size: 13, weight: .semibold)
+        static let callout = Font.system(size: 12.5)
+        static let caption = Font.system(size: 12)
+        static let captionStrong = Font.system(size: 12, weight: .semibold)
+        static let small = Font.system(size: 11)
+        static let smallStrong = Font.system(size: 11, weight: .semibold)
+        static let controlSmall = Font.system(size: 11.5, weight: .semibold)
+        static let code = Font.system(size: 12).monospaced()
+    }
+
+    /// 간격(`space-*`).
+    enum Space {
+        static let s2: CGFloat = 2
+        static let s4: CGFloat = 4
+        static let s6: CGFloat = 6
+        static let s8: CGFloat = 8
+        static let s10: CGFloat = 10
+        static let s12: CGFloat = 12
+        static let s14: CGFloat = 14
+        static let s18: CGFloat = 18
+        static let s32: CGFloat = 32
+    }
+
+    /// 모서리(`radius-*`). 크기가 클수록 둥글다.
+    enum Radius {
+        static let bar: CGFloat = 2
+        static let chip: CGFloat = 4
+        static let control: CGFloat = 6
+        static let row: CGFloat = 8
+        static let card: CGFloat = 10
+        static let icon: CGFloat = 11
+        static let window: CGFloat = 12
+        static let bubble: CGFloat = 14
+        static let notification: CGFloat = 16
+        static let brief: CGFloat = 18
+        static let panelCard: CGFloat = 22
+        static let panel: CGFloat = 30
+    }
+
+    /// 점선은 '아직 끝나지 않음'이다(디자인시스템 원칙 4). 쓰는 곳의 크기에 따라 간격이 다르다.
+    enum Dash {
+        /// 패널 브리핑 줄(선 1.5).
+        static let row: [CGFloat] = [5, 3]
+        /// 할 일 카드, 메모리 상자, 메일 계정 칸.
+        static let card: [CGFloat] = [4, 3]
+        /// 칩과 배지(선 1).
+        static let chip: [CGFloat] = [3, 2]
+    }
+}

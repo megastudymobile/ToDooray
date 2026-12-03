@@ -82,8 +82,8 @@ struct TodoCardView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(BubbleStyle.cardBackground, in: .rect(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BubbleStyle.cardBorder, lineWidth: 1))
+            .background(DS.Palette.cardBg, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.Palette.cardBorder, lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -137,7 +137,7 @@ struct TodoCardView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(Color.primary.opacity(0.03), in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BubbleStyle.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
     }
 
     private var notTodoLine: some View {
@@ -151,7 +151,7 @@ struct TodoCardView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BubbleStyle.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.Palette.cardBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
     }
 
     @ViewBuilder private var undoButton: some View {
@@ -211,10 +211,10 @@ private struct CardFrame: ViewModifier {
         content
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BubbleStyle.cardBackground, in: .rect(cornerRadius: 10))
+            .background(DS.Palette.cardBg, in: .rect(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isOverdue ? Color.red.opacity(0.7) : BubbleStyle.cardBorder, lineWidth: 1)
+                    .strokeBorder(isOverdue ? Color.red.opacity(0.7) : DS.Palette.cardBorder, lineWidth: 1)
             )
     }
 }

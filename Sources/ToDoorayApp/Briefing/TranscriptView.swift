@@ -175,8 +175,8 @@ private struct FoldedLine: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(BubbleStyle.background, in: .rect(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BubbleStyle.border, lineWidth: 1))
+            .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -226,6 +226,6 @@ private struct FooterRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(BubbleStyle.background)
+        .background(DS.Palette.bubbleBg)
     }
 }

@@ -63,8 +63,8 @@ struct RuleSuggestionBubbleView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(BubbleStyle.cardBackground, in: .rect(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(BubbleStyle.cardBorder, lineWidth: 1))
+                        .background(DS.Palette.cardBg, in: .rect(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DS.Palette.cardBorder, lineWidth: 1))
                 }
                 if let error = bubble.error {
                     Text(error).font(.system(size: 12)).foregroundStyle(.red)

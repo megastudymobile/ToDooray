@@ -1,14 +1,6 @@
 // Author: JunyoungJung · 2026-12-02
 import SwiftUI
 
-/// 모든 버블이 함께 쓰는 색. 라이트·다크 모드는 시스템을 따른다.
-enum BubbleStyle {
-    static let background = Color.primary.opacity(0.05)
-    static let border = Color.primary.opacity(0.14)
-    static let cardBackground = Color(nsColor: .textBackgroundColor)
-    static let cardBorder = Color.primary.opacity(0.28)
-}
-
 /// 브리핑이 보낸 버블. 받은 메시지처럼 왼쪽에 둔다. `tail`이 false면 왼쪽 위 모서리를 덜 둥글게
 /// 해서 전체 브리핑 하나의 버블들이 한 묶음으로 보이게 한다.
 struct BriefingBubble<Content: View>: View {
@@ -23,8 +15,8 @@ struct BriefingBubble<Content: View>: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BubbleStyle.background, in: shape)
-        .overlay(shape.strokeBorder(BubbleStyle.border, lineWidth: 1))
+        .background(DS.Palette.bubbleBg, in: shape)
+        .overlay(shape.strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
         .padding(.trailing, trailingRoom)
     }
 

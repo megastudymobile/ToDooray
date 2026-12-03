@@ -36,8 +36,8 @@ struct EmptyStateView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BubbleStyle.background, in: .rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BubbleStyle.border, lineWidth: 1))
+        .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
         .padding(.top, 8)
     }
 

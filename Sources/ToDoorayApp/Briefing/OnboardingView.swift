@@ -4,7 +4,7 @@ import Briefing
 import Observation
 import SwiftUI
 
-/// 처음 켜기 창 (와이어프레임 11번). 브리핑을 처음 켤 때 한 번 연다. "브리핑 시작"을 눌러야
+/// 처음 켜기 창 (와이어프레임 06-1). 브리핑을 처음 켤 때 한 번 연다. "브리핑 시작"을 눌러야
 /// 설정이 저장되고 브리핑이 켜진다. 취소하면 아무것도 바뀌지 않는다.
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
@@ -161,44 +161,53 @@ struct OnboardingView: View {
     private var locked: Bool { !accounts.hasLoggedInRunner }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("브리핑 켜기").font(.title3.weight(.semibold))
+        VStack(alignment: .leading, spacing: DS.Space.s16) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
+                Text("브리핑 켜기").font(DS.Typography.titleLarge)
                 Text("네 가지만 확인하면 시작합니다. 나중에 설정에서 모두 바꿀 수 있습니다.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
             }
 
             accountStep
-            Group {
-                sourcesStep
-                hoursStep
-                notificationStep
-            }
-            .disabled(locked)
-            .opacity(locked ? 0.45 : 1)
-
-            Toggle(isOn: $flow.policyAccepted) {
-                Text("Dooray와 Slack의 업무 내용이 선택한 AI 서비스로 전송된다는 점을 알고 있고, 회사 정책에서 허용하는지 확인했습니다.")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .toggleStyle(.checkbox)
-            .disabled(locked)
-
-            HStack {
-                if !flow.canStart(accounts: accounts) {
-                    Text(locked ? "AI 계정에 로그인해야 시작할 수 있습니다" : "위 항목에 체크해야 시작할 수 있습니다")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            // 계정을 확인한 뒤에도 로그인된 계정이 없으면 2~4단계를 한 칸으로 접는다(와이어프레임 06-1의 6).
+            // 확인하는 동안에는 접지 않아, 로그인된 계정이 있는 보통의 경우 창 크기가 바뀌지 않는다.
+            if locked && !accounts.isChecking {
+                lockedSteps.opacity(Self.lockedOpacity)
+            } else {
+                Group {
+                    sourcesStep
+                    hoursStep
+                    notificationStep
                 }
-                Spacer()
-                Button("취소", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
-                Button("브리핑 시작", action: finish)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!flow.canStart(accounts: accounts))
+                .disabled(locked)
+                .opacity(locked ? Self.lockedOpacity : 1)
+            }
+
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
+                Toggle(isOn: $flow.policyAccepted) {
+                    Text("Dooray와 Slack의 업무 내용이 선택한 AI 서비스로 전송된다는 점을 알고 있고, 회사 정책에서 허용하는지 확인했습니다.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .toggleStyle(.checkbox)
+                .disabled(locked)
+                .opacity(locked ? Self.lockedOpacity : 1)
+
+                HStack(spacing: DS.Space.s8) {
+                    if !flow.canStart(accounts: accounts) {
+                        Text(locked ? "AI 계정에 로그인해야 시작할 수 있습니다" : "위 항목에 체크해야 시작할 수 있습니다")
+                            .font(DS.Typography.caption)
+                            .foregroundStyle(DS.Palette.labelSecondary)
+                    }
+                    Spacer()
+                    Button("취소", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+                    Button("브리핑 시작", action: finish)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!flow.canStart(accounts: accounts))
+                }
             }
         }
-        .padding(20)
+        .padding(DS.Space.s20)
         .frame(width: 480)
         .onChange(of: accounts.statuses) { flow.pickLoggedInRunner(accounts) }
         .sheet(isPresented: $flow.showsHours) {
@@ -214,6 +223,20 @@ struct OnboardingView: View {
         }
     }
 
+    /// 잠긴 단계의 흐림. 디자인시스템 Checkbox의 비활성 값(.45)과 같다.
+    private static let lockedOpacity = 0.45
+
+    /// 로그인된 계정이 없을 때 2~4단계 자리에 놓는 한 칸.
+    private var lockedSteps: some View {
+        step("2 · 읽을 곳 · 3 · 업무 시간과 주기 · 4 · 알림") {
+            Text("잠김 · 로그인된 계정이 생기면 풀림")
+                .font(DS.Typography.caption)
+                .foregroundStyle(DS.Palette.labelSecondary)
+        } note: {
+            nil
+        }
+    }
+
     // MARK: 1 · AI 계정
 
     private var accountStep: some View {
@@ -226,7 +249,7 @@ struct OnboardingView: View {
                         HStack {
                             Text(BriefingText.runnerName(name))
                             Spacer()
-                            Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(.secondary)
+                            Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(DS.Palette.labelSecondary)
                         }
                         .tag(name)
                     }
@@ -240,20 +263,20 @@ struct OnboardingView: View {
     }
 
     private var installGuide: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
             ForEach(RunnerName.allCases, id: \.self) { name in
                 HStack {
                     Text(BriefingText.runnerName(name))
                     Spacer()
-                    Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(.secondary)
+                    Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(DS.Palette.labelSecondary)
                 }
             }
             Divider()
             Text("Claude Code(claude) 또는 Codex CLI(codex)를 설치하고 터미널에서 로그인해 주세요. ChatGPT 앱에 들어 있는 Codex도 쓸 수 있습니다.")
-                .font(.callout)
+                .font(DS.Typography.caption)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(RunnerName.allCases, id: \.self) { name in
-                Text(BriefingText.loginCommand(name)).font(.callout.monospaced()).textSelection(.enabled)
+                Text(BriefingText.loginCommand(name)).font(DS.Typography.code).textSelection(.enabled)
             }
             HStack {
                 Spacer()
@@ -266,7 +289,7 @@ struct OnboardingView: View {
 
     private var sourcesStep: some View {
         step("2 · 읽을 곳") {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
                 sourceRow("Dooray 업무", .task)
                 sourceRow("Dooray 메신저", .chat)
                 HStack {
@@ -277,7 +300,7 @@ struct OnboardingView: View {
                     Text(flow.draft.slack.reads(with: flow.draft.realtime.runner)
                          ? "브리핑할 때 \(BriefingText.runnerName(flow.draft.realtime.runner)) 계정의 Slack 연결로 읽음"
                          : "Codex로는 읽지 않음 · 연결 탭에서 켤 수 있음")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DS.Palette.labelSecondary)
                 }
                 HStack {
                     if mailReady {
@@ -286,7 +309,7 @@ struct OnboardingView: View {
                         Toggle("Dooray 메일", isOn: .constant(false)).disabled(true)
                     }
                     Spacer()
-                    Text(mailReady ? "연결 탭의 메일 계정으로 읽음" : "연결 탭에서 메일 계정 필요").foregroundStyle(.secondary)
+                    Text(mailReady ? "연결 탭의 메일 계정으로 읽음" : "연결 탭에서 메일 계정 필요").foregroundStyle(DS.Palette.labelSecondary)
                 }
             }
             .toggleStyle(.checkbox)
@@ -308,7 +331,7 @@ struct OnboardingView: View {
         HStack {
             Toggle(title, isOn: sourceBinding(source))
             Spacer()
-            Text(connected ? "연결됨" : "연결 탭에서 토큰 필요").foregroundStyle(.secondary)
+            Text(connected ? "연결됨" : "연결 탭에서 토큰 필요").foregroundStyle(DS.Palette.labelSecondary)
         }
     }
 
@@ -316,13 +339,14 @@ struct OnboardingView: View {
 
     private var hoursStep: some View {
         step("3 · 업무 시간과 주기") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
+            // 상자 안 간격은 다른 단계와 같은 6이다(와이어프레임 06-1).
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s8) {
+                    VStack(alignment: .leading, spacing: DS.Space.s2) {
                         Text(BriefingText.hoursLines(flow.draft.workHours).joined(separator: " · ")).monospacedDigit()
                         Text("전체 브리핑 \(BriefingText.intervalName(flow.draft.fullIntervalHours))마다 · 실시간 감시 \(flow.draft.realtime.enabled ? "켬" : "끔")")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(DS.Typography.caption)
+                            .foregroundStyle(DS.Palette.labelSecondary)
                     }
                     Spacer()
                     Button("바꾸기") { flow.showsHours = true }
@@ -330,7 +354,7 @@ struct OnboardingView: View {
                 Toggle("새 요청을 감지하면 바로 브리핑", isOn: $flow.draft.realtime.enabled)
                     .toggleStyle(.checkbox)
                 if let note = flow.legacyNote {
-                    Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         } note: {
@@ -342,10 +366,10 @@ struct OnboardingView: View {
 
     private var notificationStep: some View {
         step("4 · 알림") {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: DS.Space.s8) {
+                VStack(alignment: .leading, spacing: DS.Space.s2) {
                     Text("macOS 알림 권한")
-                    Text(flow.notification.text).font(.callout).foregroundStyle(.secondary)
+                    Text(flow.notification.text).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 }
                 Spacer()
                 Button("알림 허용") {
@@ -368,15 +392,17 @@ struct OnboardingView: View {
         @ViewBuilder content: () -> some View,
         note: () -> String?
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
+            Text(title).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
             content()
-                .padding(10)
+                .padding(DS.Space.s10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                .background(DS.Palette.windowBg, in: RoundedRectangle(cornerRadius: DS.Radius.row))
+                // 디자인시스템의 `divider` 색은 DS.Palette에 없어 시스템 구분선 색을 그대로 쓴다.
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.divider))
             if let note = note() {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                // 꼬리말은 11pt(`small`)다. 예전의 `.caption`은 macOS에서 10pt라 와이어프레임보다 작았다.
+                Text(note).font(DS.Typography.small).foregroundStyle(DS.Palette.labelSecondary)
             }
         }
     }

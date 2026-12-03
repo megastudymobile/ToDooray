@@ -1,35 +1,32 @@
 // Author: JunyoungJung · 2026-12-02
 import SwiftUI
 
-/// 모든 버블이 함께 쓰는 색. 라이트·다크 모드는 시스템을 따른다.
-enum BubbleStyle {
-    static let background = Color.primary.opacity(0.05)
-    static let border = Color.primary.opacity(0.14)
-    static let cardBackground = Color(nsColor: .textBackgroundColor)
-    static let cardBorder = Color.primary.opacity(0.28)
-}
-
 /// 브리핑이 보낸 버블. 받은 메시지처럼 왼쪽에 둔다. `tail`이 false면 왼쪽 위 모서리를 덜 둥글게
 /// 해서 전체 브리핑 하나의 버블들이 한 묶음으로 보이게 한다.
 struct BriefingBubble<Content: View>: View {
     /// 오른쪽에 남기는 여백. 내가 보낸 버블로 보이지 않게 한다.
-    var trailingRoom: CGFloat = 32
+    var trailingRoom: CGFloat = DS.Space.s32
     var tail = true
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
             content
         }
-        .padding(10)
+        .padding(DS.Space.s10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BubbleStyle.background, in: shape)
-        .overlay(shape.strokeBorder(BubbleStyle.border, lineWidth: 1))
+        .background(DS.Palette.bubbleBg, in: shape)
+        .overlay(shape.strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
         .padding(.trailing, trailingRoom)
     }
 
     private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: tail ? 14 : 4, bottomLeadingRadius: 4, bottomTrailingRadius: 14, topTrailingRadius: 14)
+        UnevenRoundedRectangle(
+            topLeadingRadius: tail ? DS.Radius.bubble : DS.Radius.chip,
+            bottomLeadingRadius: DS.Radius.chip,
+            bottomTrailingRadius: DS.Radius.bubble,
+            topTrailingRadius: DS.Radius.bubble
+        )
     }
 }
 
@@ -38,16 +35,17 @@ struct BubbleLabel: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(.secondary)
+        Text(text).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
     }
 }
 
+/// 버블 제목. 전체 브리핑 머리는 `DS.Typography.headline`으로 크게 쓴다.
 struct BubbleTitle: View {
     let text: String
-    var size: CGFloat = 13
+    var font: Font = DS.Typography.bodyStrong
 
     var body: some View {
-        Text(text).font(.system(size: size, weight: .semibold))
+        Text(text).font(font)
     }
 }
 
@@ -56,7 +54,7 @@ struct RealtimeBubbleView: View {
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             BubbleLabel(text: bubble.label)
             BriefingBubble {
                 BubbleTitle(text: bubble.title)
@@ -73,7 +71,7 @@ struct CarriedOverView: View {
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             BubbleLabel(text: group.label)
             BriefingBubble {
                 ForEach(group.cards) { card in
@@ -91,58 +89,65 @@ struct FullBubbleView: View {
 
     @State private var digestsOpen = true
 
+    /// 전체 브리핑 묶음의 오른쪽 여백. 디자인시스템 Bubble의 `room="16"`.
+    private let room = DS.Space.s16
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             HStack {
                 BubbleLabel(text: bubble.label)
                 Spacer()
                 if bubble.canCollapse {
                     Button(BriefingCopy.collapse) { perform(.toggleFull(bubble.id)) }
                         .buttonStyle(.link)
-                        .font(.system(size: 12))
+                        .font(DS.Typography.caption)
                 }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                BriefingBubble(trailingRoom: 16) {
-                    BubbleTitle(text: bubble.headline, size: 14)
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
+                BriefingBubble(trailingRoom: room) {
+                    BubbleTitle(text: bubble.headline, font: DS.Typography.headline)
                     ChipRow(chips: bubble.chips)
                 }
-                BriefingBubble(trailingRoom: 16, tail: false) {
+                BriefingBubble(trailingRoom: room, tail: false) {
                     BubbleTitle(text: bubble.todosTitle)
                     ForEach(bubble.cards) { card in
                         TodoCardView(card: card, perform: perform)
                     }
                 }
                 if let handledTitle = bubble.handledTitle {
-                    BriefingBubble(trailingRoom: 16, tail: false) {
+                    BriefingBubble(trailingRoom: room, tail: false) {
                         BubbleTitle(text: handledTitle)
                         ForEach(Array(bubble.handled.enumerated()), id: \.offset) { _, line in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
                                 ForEach(line.sources, id: \.self) { SourceChip(name: $0) }
-                                Text(line.text).font(.system(size: 13))
+                                Text(line.text).font(DS.Typography.body)
                             }
                         }
                     }
                 }
                 if let digestSummary = bubble.digestSummary {
-                    BriefingBubble(trailingRoom: 16, tail: false) {
+                    BriefingBubble(trailingRoom: room, tail: false) {
                         digestHeader(summary: digestSummary)
                         if digestsOpen {
                             ForEach(Array(bubble.digests.enumerated()), id: \.offset) { _, group in
-                                Text(group.source).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                                Text(group.source)
+                                    .font(DS.Typography.captionStrong)
+                                    .foregroundStyle(DS.Palette.labelSecondary)
                                 ForEach(Array(group.lines.enumerated()), id: \.offset) { _, line in
                                     Text("\(Text(line.place).bold()) \(line.text)")
-                                        .font(.system(size: 13))
+                                        .font(DS.Typography.body)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
                     }
                 }
-                BriefingBubble(trailingRoom: 16, tail: false) {
-                    Text(BriefingCopy.coverage).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                BriefingBubble(trailingRoom: room, tail: false) {
+                    Text(BriefingCopy.coverage)
+                        .font(DS.Typography.captionStrong)
+                        .foregroundStyle(DS.Palette.labelSecondary)
                     ForEach(bubble.coverage, id: \.self) { line in
-                        Text(line).font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(line).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                     }
                 }
             }
@@ -151,12 +156,12 @@ struct FullBubbleView: View {
 
     private func digestHeader(summary: String) -> some View {
         Button { digestsOpen.toggle() } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.s6) {
                 Image(systemName: digestsOpen ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(DS.Typography.glyphSmall)
                     .frame(width: 12)
                 BubbleTitle(text: BriefingCopy.digests)
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(summary).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 Spacer(minLength: 0)
             }
             .contentShape(.rect)
@@ -166,23 +171,33 @@ struct FullBubbleView: View {
     }
 }
 
+/// 전체 브리핑 머리의 요약 칩. 미처리 수는 굵은 실선, 처리 수는 흐린 실선, 확인 못 한 출처는 점선이다.
 private struct ChipRow: View {
     let chips: [FullBubble.Chip]
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: DS.Space.s6) {
             ForEach(chips, id: \.text) { chip in
                 Text(chip.text)
-                    .font(.system(size: 12, weight: chip.style == .strong ? .semibold : .regular))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 1)
+                    .font(chip.style == .strong ? DS.Typography.captionStrong : DS.Typography.caption)
+                    .foregroundStyle(textColor(chip.style))
+                    .padding(.horizontal, DS.Space.s8)
+                    .padding(.vertical, DS.Space.s1)
                     .overlay(
                         Capsule().strokeBorder(
-                            chip.style == .strong ? Color.primary : Color.secondary,
-                            style: StrokeStyle(lineWidth: 1, dash: chip.style == .dashed ? [3, 2] : [])
+                            chip.style == .strong ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
+                            style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: chip.style == .dashed ? DS.Dash.chip : [])
                         )
                     )
             }
+        }
+    }
+
+    /// 처리 수 칩만 흐린 글자로 쓴다. 미처리 수와 확인 못 한 출처는 기본 글자다.
+    private func textColor(_ style: FullBubble.Chip.Style) -> Color {
+        switch style {
+        case .strong, .dashed: DS.Palette.labelPrimary
+        case .plain: DS.Palette.labelSecondary
         }
     }
 }
@@ -192,17 +207,23 @@ struct ActionBubbleView: View {
     let bubble: ActionBubble
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        VStack(alignment: .trailing, spacing: DS.Space.s4) {
             Text(bubble.text)
-                .font(.system(size: 13))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .font(DS.Typography.body)
+                // 강조색 위 글자(디자인시스템 `on-accent`). 팔레트 토큰에는 없어 흰색을 쓴다.
+                .foregroundStyle(DS.Palette.onAccent)
+                .padding(.horizontal, DS.Space.s12)
+                .padding(.vertical, DS.Space.s8)
                 .background(
-                    Color.accentColor,
-                    in: UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 14)
+                    DS.Palette.accent,
+                    in: UnevenRoundedRectangle(
+                        topLeadingRadius: DS.Radius.bubble,
+                        bottomLeadingRadius: DS.Radius.bubble,
+                        bottomTrailingRadius: DS.Radius.chip,
+                        topTrailingRadius: DS.Radius.bubble
+                    )
                 )
-            Text(bubble.time).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(bubble.time).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

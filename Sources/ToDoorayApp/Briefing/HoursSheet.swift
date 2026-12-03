@@ -20,22 +20,24 @@ struct HoursSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("요일별 업무 시간").font(.headline)
-                Text("브리핑은 이 시간 안에서만 조회하고 알립니다.").font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.s16) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
+                Text("요일별 업무 시간").font(DS.Typography.headline)
+                Text("브리핑은 이 시간 안에서만 조회하고 알립니다.")
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
             }
 
             dayGrid
             preview
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DS.Space.s2) {
                 Text("메일과 업무는 직전 근무일의 퇴근 시각 이후에 온 것부터 읽습니다.")
                 Text("퇴근은 출근보다 늦어야 하고, 근무일이 하나 이상 있어야 저장됩니다.")
                 Text("잠자기에서 깨어났을 때 지나친 실행은 업무 시간 안일 때만 한 번 보충합니다.")
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(DS.Typography.small)
+            .foregroundStyle(DS.Palette.labelSecondary)
 
             HStack {
                 Button("기본값으로") { draft = HoursDraft(.standard) }
@@ -46,7 +48,7 @@ struct HoursSheet: View {
                     .disabled(saved == nil)
             }
         }
-        .padding(20)
+        .padding(DS.Space.s20)
         .frame(width: 460)
     }
 
@@ -55,7 +57,7 @@ struct HoursSheet: View {
     }
 
     private var dayGrid: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+        Grid(alignment: .leading, horizontalSpacing: DS.Space.s10, verticalSpacing: DS.Space.s6) {
             GridRow {
                 Text("근무일")
                 Text("출근")
@@ -63,33 +65,50 @@ struct HoursSheet: View {
                 Text("퇴근")
                 Text("")
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .font(DS.Typography.smallStrong)
+            .foregroundStyle(DS.Palette.labelSecondary)
 
             ForEach(Weekday.allCases, id: \.self) { weekday in
                 GridRow {
                     Toggle(BriefingText.weekdayName(weekday), isOn: $draft[weekday].isWorkDay)
                         .toggleStyle(.checkbox)
                         .frame(width: 56, alignment: .leading)
-                    timeField($draft[weekday].start, label: "\(BriefingText.weekdayName(weekday))요일 출근")
-                        .disabled(!draft[weekday].isWorkDay)
-                    Text("~").foregroundStyle(.secondary)
-                    timeField($draft[weekday].end, label: "\(BriefingText.weekdayName(weekday))요일 퇴근")
-                        .disabled(!draft[weekday].isWorkDay)
+                    let fieldsToFix = draft.fieldsToFix(on: weekday)
+                    timeField(
+                        $draft[weekday].start,
+                        label: "\(BriefingText.weekdayName(weekday))요일 출근",
+                        needsFix: fieldsToFix.contains(.start)
+                    )
+                    .disabled(!draft[weekday].isWorkDay)
+                    Text("~").foregroundStyle(DS.Palette.labelSecondary)
+                    timeField(
+                        $draft[weekday].end,
+                        label: "\(BriefingText.weekdayName(weekday))요일 퇴근",
+                        needsFix: fieldsToFix.contains(.end)
+                    )
+                    .disabled(!draft[weekday].isWorkDay)
                     note(for: weekday)
                 }
             }
         }
-        .padding(12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .padding(DS.Space.s12)
+        .background(DS.Palette.windowBg, in: RoundedRectangle(cornerRadius: DS.Radius.row))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.divider))
     }
 
-    private func timeField(_ text: Binding<String>, label: String) -> some View {
+    /// 시각 칸. 고쳐야 하는 칸은 테두리를 빨갛게 덧그린다. 칸 자체는 시스템이 그린다.
+    private func timeField(_ text: Binding<String>, label: String, needsFix: Bool) -> some View {
         TextField(label, text: text, prompt: Text("09:30"))
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .monospacedDigit()
+            .overlay {
+                if needsFix {
+                    RoundedRectangle(cornerRadius: DS.Radius.control)
+                        .strokeBorder(DS.Palette.danger)
+                        .allowsHitTesting(false)
+                }
+            }
             .frame(width: 70)
             .accessibilityLabel(label)
     }
@@ -98,43 +117,44 @@ struct HoursSheet: View {
     private func note(for weekday: Weekday) -> some View {
         if let problem = draft.problem(on: weekday) {
             Text(problem == .notATime(weekday) ? "HH:MM으로 적기" : "퇴근이 출근보다 빠름")
-                .font(.caption)
-                .foregroundStyle(.red)
+                .font(DS.Typography.small)
+                .foregroundStyle(DS.Palette.danger)
         } else if !draft[weekday].isWorkDay {
-            Text("쉬는 날").font(.caption).foregroundStyle(.secondary)
+            Text("쉬는 날").font(DS.Typography.small).foregroundStyle(DS.Palette.labelSecondary)
         } else if draft.differsFromOthers(weekday) {
-            Text("다른 요일과 다름").font(.caption).foregroundStyle(.secondary)
+            Text("다른 요일과 다름").font(DS.Typography.small).foregroundStyle(DS.Palette.labelSecondary)
         } else {
             Text("")
         }
     }
 
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
             Text("전체 브리핑 실행 시각 미리 보기 · \(BriefingText.intervalName(interval))마다")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(DS.Typography.smallStrong)
+                .foregroundStyle(DS.Palette.labelSecondary)
             switch draft.validated() {
             case .success(let hours):
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                Grid(alignment: .leading, horizontalSpacing: DS.Space.s12, verticalSpacing: DS.Space.s4) {
                     ForEach(BriefingText.runTimeLines(hours, every: interval), id: \.days) { line in
                         GridRow {
-                            Text(line.days).foregroundStyle(.secondary)
+                            Text(line.days).foregroundStyle(DS.Palette.labelSecondary)
                             Text(line.times).monospacedDigit()
                         }
                     }
                 }
-                .font(.callout)
+                .font(DS.Typography.caption)
             case .failure(let problem):
-                Text(problem.message).font(.callout).foregroundStyle(.red)
+                Text(problem.message).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
             }
             Text("각 요일의 출근 시각부터 주기마다 실행하고, 그날 퇴근 시각을 넘기지 않습니다.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(DS.Typography.small)
+                .foregroundStyle(DS.Palette.labelSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(DS.Space.s12)
+        // 구획 상자 색(form-section)은 디자인시스템이 앱 토큰으로 두지 않아 시스템 색을 그대로 쓴다.
+        .background(DS.Palette.formSection, in: RoundedRectangle(cornerRadius: DS.Radius.row))
     }
 
     private func save() {

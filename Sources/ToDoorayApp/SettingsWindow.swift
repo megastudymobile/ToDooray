@@ -121,7 +121,7 @@ struct SettingsView: View {
                 .tabItem { Text("브리핑") }
                 .tag(SettingsTab.briefing)
             }
-            .padding(12)
+            .padding(DS.Space.s12)
             .onAppear(perform: showStoredSettings)
             VersionLine(model: model)
         }
@@ -154,7 +154,7 @@ struct SettingsView: View {
                 Toggle("로그인 시 실행", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
                 if let loginItemMessage {
                     HStack {
-                        Text(loginItemMessage).font(.callout).foregroundStyle(.secondary)
+                        Text(loginItemMessage).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                         Spacer()
                         Button("로그인 항목 열기") { SMAppService.openSystemSettingsLoginItems() }
                     }
@@ -163,7 +163,7 @@ struct SettingsView: View {
 
             Section {
                 HStack {
-                    Text(saveMessage ?? status).font(.callout).foregroundStyle(.secondary)
+                    Text(saveMessage ?? status).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                     Spacer()
                     Button("저장", action: save).keyboardShortcut(.defaultAction)
                 }
@@ -239,7 +239,7 @@ private struct VersionLine: View {
     var body: some View {
         HStack {
             if let version = model.currentVersion {
-                Text("버전 \(version.description)").foregroundStyle(.secondary)
+                Text("버전 \(version.description)").foregroundStyle(DS.Palette.labelSecondary)
             }
             Spacer()
             if let release = model.update.release {
@@ -247,11 +247,11 @@ private struct VersionLine: View {
                     .controlSize(.small)
             }
         }
-        .font(.callout)
+        .font(DS.Typography.caption)
         // Room for the button, so the window keeps its height when an update shows up.
         .frame(minHeight: 20)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.horizontal, DS.Space.s20)
+        .padding(.bottom, DS.Space.s16)
         .frame(width: 440)
     }
 }
@@ -278,8 +278,8 @@ private struct FilterSection: View {
             Group {
                 if choices.isEmpty {
                     Text("업무를 불러오면 프로젝트가 여기에 보여요")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DS.Typography.caption)
+                        .foregroundStyle(DS.Palette.labelSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -320,14 +320,14 @@ private struct FilterList: View {
     let loadMilestones: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
             ForEach(choices) { project in
                 let selection = filter.projects?[project.id]
                 Toggle(isOn: binding(selection != nil) { $0.setProject(project, picked: $1) }) {
                     counted(project.code, project.taskCount)
                 }
                 if let selection {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: DS.Space.s6) {
                         Toggle("모든 단계", isOn: binding(selection.milestones == nil) {
                             $0.setEveryMilestone(of: project, picked: $1)
                             if !$1 { loadMilestones(project.id) }
@@ -343,10 +343,10 @@ private struct FilterList: View {
                                 }
                                 loadStatus(of: project)
                             }
-                            .padding(.leading, 20)
+                            .padding(.leading, DS.Space.s20)
                         }
                     }
-                    .padding(.leading, 20)
+                    .padding(.leading, DS.Space.s20)
                 }
             }
         }
@@ -357,10 +357,10 @@ private struct FilterList: View {
     private func loadStatus(of project: ProjectChoice) -> some View {
         switch milestoneLoads[project.id] {
         case .loading:
-            Text("단계 불러오는 중…").font(.callout).foregroundStyle(.secondary)
+            Text("단계 불러오는 중…").font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
         case .failed:
             HStack {
-                Text("단계를 불러오지 못했어요").font(.callout).foregroundStyle(.secondary)
+                Text("단계를 불러오지 못했어요").font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 Button("다시 시도") { loadMilestones(project.id) }.controlSize(.small)
             }
         case .loaded, nil:
@@ -369,7 +369,7 @@ private struct FilterList: View {
     }
 
     private func counted(_ name: String, _ count: Int) -> Text {
-        count == 0 ? Text(name) : Text(name) + Text("  \(count)건").foregroundStyle(.secondary)
+        count == 0 ? Text(name) : Text(name) + Text("  \(count)건").foregroundStyle(DS.Palette.labelSecondary)
     }
 
     private func binding(_ isOn: Bool, _ change: @escaping (inout TaskFilter, Bool) -> Void) -> Binding<Bool> {

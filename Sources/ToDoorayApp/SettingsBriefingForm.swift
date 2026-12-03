@@ -89,9 +89,7 @@ struct BriefingSettingsForm: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(get: { model.briefing.enabled }, set: setEnabled)) {
-                    Text("브리핑 사용").fontWeight(.semibold)
-                }
+                Toggle("브리핑 사용", isOn: Binding(get: { model.briefing.enabled }, set: setEnabled))
             } footer: {
                 if !model.briefing.onboarded {
                     Text("처음 켤 때 AI 계정, 읽을 곳, 업무 시간, 알림을 확인합니다.")
@@ -139,14 +137,14 @@ struct BriefingSettingsForm: View {
 
     private var oldWatcherNotice: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.s6) {
                 Label("기존 브리핑의 실시간 감시가 이 Mac에 설치되어 있습니다", systemImage: "exclamationmark.triangle")
-                    .fontWeight(.semibold)
+                    .font(DS.Typography.captionStrong)
                 Text("둘 다 켜 두면 같은 건을 두 번 알릴 수 있습니다. 기존 감시를 끄려면 dooray-slack-briefing 저장소 폴더에서 다음 명령을 실행하세요.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
                 Text(LegacyBriefing.turnOffCommand)
-                    .font(.callout.monospaced())
+                    .font(DS.Typography.code)
                     .textSelection(.enabled)
             }
         }
@@ -159,7 +157,7 @@ struct BriefingSettingsForm: View {
                     HStack {
                         Text(BriefingText.runnerName(name))
                         Spacer()
-                        Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(.secondary)
+                        Text(BriefingText.loginStatus(accounts.status(name))).foregroundStyle(DS.Palette.labelSecondary)
                     }
                     .tag(name)
                 }
@@ -167,7 +165,7 @@ struct BriefingSettingsForm: View {
             .pickerStyle(.radioGroup)
             .labelsHidden()
 
-            HStack(spacing: 16) {
+            HStack(spacing: DS.Space.s16) {
                 Picker("모델", selection: Binding(
                     get: { settings.realtime.model[runner] },
                     set: { new in update { $0.realtime.model[runner] = new } }
@@ -184,7 +182,7 @@ struct BriefingSettingsForm: View {
         } header: {
             Text("AI 계정")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
                 HStack {
                     Text("로그인은 각 CLI에서 합니다. 앱은 계정 정보를 저장하지 않습니다.")
                     Spacer()
@@ -218,7 +216,7 @@ struct BriefingSettingsForm: View {
     private var hoursSection: some View {
         Section {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DS.Space.s2) {
                     ForEach(BriefingText.hoursLines(settings.workHours), id: \.self) { Text($0).monospacedDigit() }
                 }
                 Spacer()
@@ -253,7 +251,7 @@ struct BriefingSettingsForm: View {
                 get: { settings.realtime.enabled },
                 set: { on in update { $0.realtime.enabled = on } }
             ))
-            HStack(spacing: 14) {
+            HStack(spacing: DS.Space.s14) {
                 Text("감시할 곳")
                 Spacer()
                 sourceToggle("메신저", .chat)
@@ -267,7 +265,7 @@ struct BriefingSettingsForm: View {
                 }
             }
             .toggleStyle(.checkbox)
-            HStack(spacing: 16) {
+            HStack(spacing: DS.Space.s16) {
                 minutesPicker("다시 실행까지", choices: Self.cooldownChoices, value: \.cooldownMinutes, suffix: "")
                 minutesPicker("업무 확인", choices: Self.taskPollChoices, value: \.taskPollMinutes, suffix: "마다")
             }
@@ -340,7 +338,7 @@ struct BriefingSettingsForm: View {
         } header: {
             Text("기록")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text("기록은 이 Mac에만 저장하고 iCloud에 올리지 않습니다. 기간을 줄이면 그보다 오래된 기록을 바로 지웁니다.")
                 if let message = retention.message {
                     Text(message)

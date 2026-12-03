@@ -59,6 +59,28 @@ struct HoursDraft: Equatable {
         return start < end ? nil : .endNotAfterStart(weekday)
     }
 
+    /// 시각 칸 하나. 시트가 문제 있는 칸을 빨간 테두리로 가리킬 때 쓴다.
+    enum Field: Hashable {
+        case start
+        case end
+    }
+
+    /// 근무일 하나에서 고쳐야 할 칸. 시각이 아닌 칸은 그 칸만, 퇴근이 이르면 퇴근 칸을 가리킨다.
+    func fieldsToFix(on weekday: Weekday) -> Set<Field> {
+        let day = self[weekday]
+        switch problem(on: weekday) {
+        case .notATime:
+            var fields: Set<Field> = []
+            if ClockTime(day.start.trimmed) == nil { fields.insert(.start) }
+            if ClockTime(day.end.trimmed) == nil { fields.insert(.end) }
+            return fields
+        case .endNotAfterStart:
+            return [.end]
+        case .noWorkDays, nil:
+            return []
+        }
+    }
+
     /// 저장할 수 있으면 업무 시간, 아니면 월요일부터 본 첫 문제.
     func validated() -> Result<WorkHours, Problem> {
         var result: [Weekday: DayHours] = [:]

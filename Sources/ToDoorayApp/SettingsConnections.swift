@@ -25,9 +25,9 @@ struct ReadSourcesSection: View {
     }
 
     private func row(_ name: String, _ via: String, _ badge: ConnectionText.Badge) -> some View {
-        HStack(spacing: 10) {
-            Text(name).fontWeight(.semibold).frame(width: 56, alignment: .leading)
-            Text(via).font(.callout).foregroundStyle(.secondary)
+        HStack(spacing: DS.Space.s10) {
+            Text(name).font(DS.Typography.bodyStrong).frame(width: 56, alignment: .leading)
+            Text(via).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
             Spacer()
             StatusBadge(badge: badge)
         }
@@ -46,9 +46,10 @@ struct SlackSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { settings.slack.enabled }, set: { on in update { $0.slack.enabled = on } })) {
-                Text("Slack을 브리핑에 포함").fontWeight(.semibold)
-            }
+            Toggle("Slack을 브리핑에 포함", isOn: Binding(
+                get: { settings.slack.enabled },
+                set: { on in update { $0.slack.enabled = on } }
+            ))
             TextField("워크스페이스", text: Binding(
                 get: { settings.slack.workspace },
                 set: { name in update { $0.slack.workspace = name } }
@@ -62,7 +63,7 @@ struct SlackSection: View {
             }
             .disabled(!settings.slack.enabled)
             HStack {
-                Text(ConnectionText.probeNote).font(.callout).foregroundStyle(.secondary)
+                Text(ConnectionText.probeNote).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 Spacer()
                 Button("지금 확인") { slack.check(runner, settings: settings) }
                     .disabled(slack.checking.contains(runner))
@@ -70,7 +71,7 @@ struct SlackSection: View {
         } header: {
             Text("Slack")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text(ConnectionText.tokenNote)
                 Text(ConnectionText.disconnectNote)
             }
@@ -81,25 +82,25 @@ struct SlackSection: View {
     private func runnerRow(_ name: RunnerName) -> some View {
         let status = slack.status(name)
         let checking = slack.checking.contains(name)
-        return HStack(spacing: 10) {
+        return HStack(spacing: DS.Space.s10) {
             Text("\(BriefingText.runnerName(name)) 계정").frame(width: 104, alignment: .leading)
             StatusBadge(badge: ConnectionText.slack(status, checking: checking))
             if checking {
                 ProgressView().controlSize(.small)
             }
             Text(ConnectionText.slackDetail(status, inUse: name == runner))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(DS.Typography.caption)
+                .foregroundStyle(DS.Palette.labelSecondary)
                 .lineLimit(2)
             Spacer()
             if needsHelp(status) {
                 Button("연결 방법") { howTo = name }
                     .popover(isPresented: Binding(get: { howTo == name }, set: { if !$0 { howTo = nil } })) {
                         Text(ConnectionText.howToConnect(name))
-                            .font(.callout)
+                            .font(DS.Typography.caption)
                             .frame(width: 280, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(12)
+                            .padding(DS.Space.s12)
                     }
             }
         }
@@ -119,19 +120,25 @@ struct SlackSection: View {
     }
 }
 
-/// 상태 글자를 둥근 테두리 안에 그린다. 아직 할 일이 남은 상태는 점선이다.
+/// 상태 글자를 둥근 테두리 안에 그린다 (디자인시스템 StatusBadge). 끝난 상태는 기본 글자색 실선,
+/// 아직 할 일이 남은 상태는 글자와 테두리 모두 보조 글자색 점선이다.
 struct StatusBadge: View {
     let badge: ConnectionText.Badge
 
+    private var color: Color {
+        badge.settled ? DS.Palette.labelPrimary : DS.Palette.labelSecondary
+    }
+
     var body: some View {
         Text(badge.label)
-            .font(.caption)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
+            .font(DS.Typography.small)
+            .foregroundStyle(color)
+            .padding(.horizontal, DS.Space.s8)
+            .padding(.vertical, DS.Space.s2)
             .overlay(
                 Capsule().strokeBorder(
-                    badge.settled ? Color.primary : Color.secondary,
-                    style: StrokeStyle(lineWidth: 1, dash: badge.settled ? [] : [3, 2])
+                    color,
+                    style: StrokeStyle(lineWidth: 1, dash: badge.settled ? [] : DS.Dash.chip)
                 )
             )
     }

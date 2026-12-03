@@ -6,17 +6,20 @@ struct EmptyStateView: View {
     let state: EmptyState
     let perform: (TranscriptAction) -> Void
 
+    /// 상자 안쪽 여백. 디자인시스템 빈 화면 상자의 16pt이며 간격 토큰에는 16이 없다.
+    private let inset: CGFloat = 16
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(state.title).font(.system(size: 15, weight: .semibold))
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
+            Text(state.title).font(DS.Typography.title)
             if let message = state.message {
                 Text(message)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .font(DS.Typography.body)
+                    .foregroundStyle(DS.Palette.labelSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !state.buttons.isEmpty {
-                HStack(spacing: 8) {
+                HStack(spacing: DS.Space.s8) {
                     ForEach(Array(state.buttons.enumerated()), id: \.offset) { index, button in
                         if index == 0 {
                             Button(button.title) { run(button.action) }
@@ -28,17 +31,17 @@ struct EmptyStateView: View {
                         }
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, DS.Space.s4)
             }
             if let note = state.note {
-                Text(note).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(note).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
             }
         }
-        .padding(16)
+        .padding(inset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
-        .padding(.top, 8)
+        .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: DS.Radius.window))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.window).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+        .padding(.top, DS.Space.s8)
     }
 
     /// 브리핑 켜기와 업무 시간 바꾸기는 이후 버전에서 들어오므로 여기서는 버튼을 끈 채 아무것도 하지

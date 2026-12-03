@@ -91,7 +91,38 @@ private extension [TranscriptRow] {
         #expect(full.handled == [FullBubble.HandledLine(sources: ["메신저"], text: "테스트 계정 요청. 13:10에 계정을 답장함 (예시 팀 방)")])
         #expect(full.digestSummary == "방 1 · 프로젝트 1")
         #expect(full.digests.map(\.source) == ["메신저", "업무"])
-        #expect(full.coverage == ["메신저 12건 · 메일 4건 · 업무 5건", "확인 못 함: Slack. 인증이 필요합니다."])
+        // 확인 범위는 업무, 메신저, 메일, Slack 순서로 쓴다.
+        #expect(full.coverage == ["업무 5건 · 메신저 12건 · 메일 4건", "확인 못 함: Slack. 인증이 필요합니다."])
+    }
+
+    @Test func yesterdaysRuleSuggestionDoesNotFollowTheWindowIntoToday() throws {
+        // 12/3에 "할 일 아님"을 누르고 창을 연 채 12/4가 됐다. 그 행동이 없는 12/4 화면에 제안만 남지 않는다.
+        let suggestion = RuleSuggestion(ref: ItemRef("task:12")!, title: "결제 오류 재현 결과 공유", at: at("2026-12-03T15:40:00+09:00"))
+        func make(_ day: DayRecord, now: String) -> [TranscriptRow] {
+            TranscriptModel.make(
+                record: day, carryover: nil, webBase: nil, suggestion: suggestion,
+                now: at(now), timeZone: seoulZone
+            )
+        }
+        let sameDay = make(try record("day-full"), now: "2026-12-03T16:00:00+09:00")
+        #expect(sameDay.contains { $0.kind == "ruleSuggestion" })
+        let nextDay = make(DayRecord(day: LocalDay("2026-12-04")!), now: "2026-12-04T10:00:00+09:00")
+        #expect(!nextDay.contains { $0.kind == "ruleSuggestion" })
+    }
+
+    @Test func coverageAndUnavailableChipFollowTheTaskChatMailSlackOrder() throws {
+        let briefing = Briefing(
+            kind: .full, createdAt: at("2026-12-03T09:30:00+09:00"), runner: .claude,
+            todos: [],
+            coverage: Coverage(
+                checked: [.slack: 6, .chat: 9, .task: 4],
+                unavailable: [.slack: "인증이 필요합니다", .mail: "계정이 없습니다"]
+            )
+        )
+        let day = DayRecord(day: LocalDay("2026-12-03")!, briefings: [briefing])
+        let full = try #require(rows(day, now: "2026-12-03T10:00:00+09:00").fullBubbles.first)
+        #expect(full.coverage.prefix(3) == ["업무 4건 · 메신저 9건 · Slack 6건", "확인 못 함: 메일. 계정이 없습니다", "확인 못 함: Slack. 인증이 필요합니다"])
+        #expect(full.chips.last?.text == "확인 못 함 · 메일, Slack")
     }
 
     @Test func aMergedCardShowsEverySourceAndOneTaskLink() throws {
@@ -245,7 +276,7 @@ private extension [TranscriptRow] {
         #expect(waiting?.message?.hasPrefix("다음 전체 브리핑은 11:30입니다.") == true)
         // "지금 브리핑"은 오늘 전체 브리핑이라 실시간 감시가 꺼져 있어도 업무 시간이면 누를 수 있다.
         #expect(waiting?.buttons.first == EmptyState.Button(title: "지금 브리핑", action: .briefNow, isEnabled: true))
-        #expect(waiting?.note == "\"지금 브리핑\"은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다.")
+        #expect(waiting?.note == "'지금 브리핑'은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다.")
         let early = empty(.on(BriefingSettings()), now: "2026-12-04T08:00:00+09:00", day: friday)
         #expect(early?.buttons.first?.isEnabled == false)
 
@@ -254,6 +285,7 @@ private extension [TranscriptRow] {
         #expect(resting?.kind == .resting)
         #expect(resting?.message == "업무 시간 밖에는 Dooray와 Slack을 조회하지 않습니다. 월요일 09:30에 다시 시작합니다.")
         #expect(resting?.buttons.first == EmptyState.Button(title: "목요일 브리핑 보기", action: .showDay(LocalDay("2026-12-03")!), isEnabled: true))
+        #expect(resting?.note == "'지금 브리핑' 버튼은 업무 시간 밖에서 눌리지 않습니다")
 
         let past = empty(.off, now: Self.fullDayNow, day: DayRecord(day: LocalDay("2026-11-28")!))
         #expect(past?.kind == .noRecord)

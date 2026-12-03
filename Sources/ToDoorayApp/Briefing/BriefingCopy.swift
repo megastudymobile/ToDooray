@@ -90,7 +90,7 @@ enum BriefingCopy {
         "다음 전체 브리핑은 \(nextFull)입니다. 실시간 감시는 지금부터 들어오는 요청만 알리고, 켜기 전의 대화로는 알리지 않습니다."
     }
     static let showSettings = "설정 보기"
-    static let briefNowNote = "\"지금 브리핑\"은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다."
+    static let briefNowNote = "'지금 브리핑'은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다."
 
     static let restingTitle = "오늘은 브리핑을 쉽니다"
     static func restingMessage(nextStart: String) -> String {
@@ -98,7 +98,7 @@ enum BriefingCopy {
     }
     static func showDay(_ dayName: String) -> String { "\(dayName) 브리핑 보기" }
     static let changeHours = "업무 시간 바꾸기"
-    static let restingNote = "\"지금 브리핑\" 버튼은 업무 시간 밖에서 눌리지 않습니다"
+    static let restingNote = "'지금 브리핑' 버튼은 업무 시간 밖에서 눌리지 않습니다"
 
     static let noRecordTitle = "이날은 브리핑 기록이 없습니다"
     static let allClearTitle = "미처리 할 일이 없습니다"

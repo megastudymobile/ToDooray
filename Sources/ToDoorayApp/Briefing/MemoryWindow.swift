@@ -3,7 +3,7 @@ import AppKit
 import Briefing
 import SwiftUI
 
-/// 메모리 창 (와이어프레임 13번). 설정 창의 브리핑 탭과 확인 요청 버블에서 연다.
+/// 메모리 창 (와이어프레임 08-1). 설정 창의 브리핑 탭과 확인 요청 버블에서 연다.
 @MainActor
 final class MemoryWindowController {
     let feed: MemoryFeed
@@ -67,13 +67,13 @@ struct MemoryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(MemoryCopy.intro).font(.system(size: 12)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: DS.Space.s14) {
+                Text(MemoryCopy.intro).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 if let error = feed.loadError {
-                    Text(error).font(.system(size: 12)).foregroundStyle(.red)
+                    Text(error).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
                 }
                 if let message {
-                    Text(message).font(.system(size: 12)).foregroundStyle(.red)
+                    Text(message).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
                 }
                 if !page.asks.isEmpty || !page.muted.isEmpty {
                     asksSection
@@ -82,18 +82,19 @@ struct MemoryView: View {
                 rulesSection
                 entriesSection
                 Divider()
-                HStack(spacing: 8) {
-                    Text(MemoryCopy.privacy).font(.system(size: 12)).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
+                HStack(spacing: DS.Space.s8) {
+                    Text(MemoryCopy.privacy).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
+                    Spacer(minLength: DS.Space.s8)
                     Button(MemoryCopy.clearBriefing) { confirmsClear = true }
                         .disabled(page.briefingEntryCount == 0 && page.askCount == 0)
                 }
             }
+            // 16은 디자인시스템 간격 토큰에 없어 와이어프레임(08-1) 값을 그대로 쓴다.
             .padding(16)
             .disabled(feed.loadError != nil)
         }
         .frame(minWidth: 420, minHeight: 400)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(DS.Palette.windowBg)
         .alert(MemoryCopy.clearBriefing, isPresented: $confirmsClear) {
             Button(MemoryCopy.clearAction, role: .destructive) { run { try await feed.clearBriefingEntries() } }
             Button(MemoryCopy.cancel, role: .cancel) {}
@@ -114,37 +115,37 @@ struct MemoryView: View {
                 DisclosureGroup(MemoryCopy.mutedTitle(page.muted.count)) {
                     ForEach(page.muted, id: \.self) { topic in
                         HStack {
-                            Text("\(topic.kind.label) \(topic.name)").font(.system(size: 13))
+                            Text("\(topic.kind.label) \(topic.name)").font(DS.Typography.body)
                             Spacer()
                             Button(MemoryCopy.reopen) { run { try await feed.reopen(topic) } }.controlSize(.small)
                         }
                     }
                 }
-                .font(.system(size: 12))
-                .padding(.vertical, 6)
+                .font(DS.Typography.caption)
+                .padding(.vertical, DS.Space.s6)
             }
         }
     }
 
     private var meSection: some View {
         MemorySection(title: MemoryCopy.me, note: MemoryCopy.meNote) {
-            VStack(spacing: 8) {
+            VStack(spacing: DS.Space.s8) {
                 ForEach([MeField.team, .role, .focus], id: \.self) { field in
                     MeRow(field: field, stored: page.me[field] ?? "") { value in
                         run { try await feed.setMe(field, value) }
                     }
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, DS.Space.s4)
         }
     }
 
     private var rulesSection: some View {
         MemorySection(title: MemoryCopy.rules, note: MemoryCopy.rulesNote) {
             ForEach(page.rules) { rule in
-                HStack(spacing: 8) {
-                    Text("\(rule.number)").font(.system(size: 13, weight: .semibold))
-                    Text(rule.text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: DS.Space.s8) {
+                    Text("\(rule.number)").font(DS.Typography.bodyStrong)
+                    Text(rule.text).font(DS.Typography.body).frame(maxWidth: .infinity, alignment: .leading)
                     Button(MemoryCopy.removeRule) { run { try await feed.removeRule(number: rule.number) } }.controlSize(.small)
                 }
                 .frame(minHeight: 36)
@@ -153,13 +154,13 @@ struct MemoryView: View {
             NewRuleRow { text in
                 run { try await feed.addRule(text) }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, DS.Space.s6)
         }
     }
 
     private var entriesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
+            HStack(spacing: DS.Space.s8) {
                 Picker("", selection: $selection.tab) {
                     ForEach(MemoryKind.allCases, id: \.self) { kind in
                         Text(MemoryCopy.tab(kind, count: page.counts[kind] ?? 0)).tag(kind)
@@ -176,7 +177,7 @@ struct MemoryView: View {
             MemoryBox(dashed: false) {
                 let entries = page.entries[selection.tab] ?? []
                 if entries.isEmpty {
-                    Text(MemoryCopy.empty(selection.tab)).font(.system(size: 13)).foregroundStyle(.secondary).padding(.vertical, 10)
+                    Text(MemoryCopy.empty(selection.tab)).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary).padding(.vertical, DS.Space.s10)
                 }
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     EntryRow(entry: entry, feed: feed, report: report)
@@ -185,14 +186,14 @@ struct MemoryView: View {
                 if adding {
                     Divider()
                     NewEntryRow(kind: selection.tab, feed: feed, report: report) { adding = false }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, DS.Space.s6)
                 }
             }
             .onChange(of: selection.tab) { adding = false }
             if selection.tab == .person {
-                Text(MemoryCopy.peopleNote).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(MemoryCopy.peopleNote).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
             }
-            Text(MemoryCopy.otherTabsNote).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(MemoryCopy.otherTabsNote).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
         }
     }
 
@@ -226,9 +227,9 @@ private struct AskRow: View {
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(ask.line).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
+            HStack(spacing: DS.Space.s8) {
+                Text(ask.line).font(DS.Typography.body).frame(maxWidth: .infinity, alignment: .leading)
                 Button(MemoryCopy.answer) {
                     values = AnswerFields.initialValues(ask.form)
                     answering.toggle()
@@ -240,14 +241,14 @@ private struct AskRow: View {
             .frame(minHeight: 36)
             if answering {
                 AnswerFields(form: ask.form, values: $values)
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.s6) {
                     Button(MemoryCopy.save) { act { try await feed.answer(ask.topic, values) } }
                         .buttonStyle(.borderedProminent)
                         .disabled(AnswerForm.answers(values, keepingBlanks: false).isEmpty)
                     Button(MemoryCopy.cancel) { answering = false }
                 }
                 .controlSize(.small)
-                .padding(.bottom, 6)
+                .padding(.bottom, DS.Space.s6)
             }
         }
     }
@@ -275,11 +276,11 @@ private struct EntryRow: View {
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).font(.system(size: 13, weight: .semibold))
-                    Text(entry.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
+            HStack(spacing: DS.Space.s8) {
+                VStack(alignment: .leading, spacing: DS.Space.s2) {
+                    Text(entry.name).font(DS.Typography.bodyStrong)
+                    Text(entry.detail).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 AuthorBadge(text: entry.badge, isUser: entry.isUser)
@@ -292,14 +293,14 @@ private struct EntryRow: View {
             .frame(minHeight: 40)
             if editing {
                 AnswerFields(form: entry.form, values: $values)
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.s6) {
                     Button(MemoryCopy.save) { act { try await feed.saveEntry(entry.kind, name: entry.name, values) } }
                         .buttonStyle(.borderedProminent)
                     Button(MemoryCopy.remove, role: .destructive) { act { try await feed.removeEntry(entry.kind, name: entry.name) } }
                     Button(MemoryCopy.cancel) { editing = false }
                 }
                 .controlSize(.small)
-                .padding(.bottom, 6)
+                .padding(.bottom, DS.Space.s6)
             }
         }
     }
@@ -328,12 +329,12 @@ private struct NewEntryRow: View {
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
             TextField(MemoryCopy.namePlaceholder, text: $name)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 13))
+                .font(DS.Typography.body)
             AnswerFields(form: AnswerForm.edit(kind: kind, entry: nil), values: $values)
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Space.s6) {
                 Button(MemoryCopy.save) {
                     let given = values
                     Task { @MainActor in
@@ -364,11 +365,11 @@ private struct MeRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(field.label).font(.system(size: 13)).frame(width: 110, alignment: .leading)
+        HStack(spacing: DS.Space.s10) {
+            Text(field.label).font(DS.Typography.body).frame(width: 110, alignment: .leading)
             TextField(field == .focus ? MemoryCopy.focusPlaceholder : "", text: $text)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 13))
+                .font(DS.Typography.body)
                 .focused($focused)
                 .onSubmit { save(text) }
         }
@@ -385,10 +386,10 @@ private struct NewRuleRow: View {
     @State private var text = ""
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s8) {
             TextField(MemoryCopy.newRulePlaceholder, text: $text)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 13))
+                .font(DS.Typography.body)
                 .accessibilityLabel("새 판단 규칙")
                 .onSubmit(submit)
             Button(MemoryCopy.addRule, action: submit)
@@ -410,12 +411,13 @@ private struct AuthorBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(DS.Typography.small)
+            // 좌우 5는 디자인시스템 간격 토큰에 없어 와이어프레임(08-1) 값을 그대로 쓴다.
             .padding(.horizontal, 5)
             .overlay(
-                RoundedRectangle(cornerRadius: 4).strokeBorder(
-                    isUser ? Color.primary : Color.secondary,
-                    style: StrokeStyle(lineWidth: 1, dash: isUser ? [] : [3, 2])
+                RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(
+                    isUser ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
+                    style: StrokeStyle(lineWidth: 1, dash: isUser ? [] : DS.Dash.chip)
                 )
             )
     }
@@ -429,10 +431,10 @@ private struct MemorySection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
+            Text(title).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
             MemoryBox(dashed: dashed) { content }
-            Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(note).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -443,14 +445,14 @@ private struct MemoryBox<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .padding(.horizontal, DS.Space.s12)
+            .padding(.vertical, DS.Space.s4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.Palette.cardBg, in: .rect(cornerRadius: 10))
+            .background(DS.Palette.cardBg, in: .rect(cornerRadius: DS.Radius.card))
             .overlay(
-                RoundedRectangle(cornerRadius: 10).strokeBorder(
-                    dashed ? Color.accentColor : DS.Palette.bubbleBorder,
-                    style: StrokeStyle(lineWidth: 1, dash: dashed ? [4, 3] : [])
+                RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(
+                    dashed ? DS.Palette.accent : DS.Palette.bubbleBorder,
+                    style: StrokeStyle(lineWidth: 1, dash: dashed ? DS.Dash.card : [])
                 )
             )
     }

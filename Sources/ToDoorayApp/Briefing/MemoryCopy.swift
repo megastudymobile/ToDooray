@@ -112,7 +112,7 @@ enum MemoryCopy {
 
     /// 메모리 창의 한 줄. 예: `천예시 님의 소속과 직책`, `예시-프로젝트에서 내 역할`.
     static func askLine(_ ask: MemoryAsk) -> String {
-        // 사람의 직책·역할은 줄여서 `직책`이라고 쓴다(와이어프레임 13번).
+        // 사람의 직책·역할은 줄여서 `직책`이라고 쓴다(와이어프레임 08-1).
         let names = ask.fields.map { $0 == .role ? "직책" : $0.label(in: ask.kind) }
         let joined = names.count == 2 ? "\(names[0])\(Korean.and(after: names[0])) \(names[1])" : names.joined()
         let what = ask.kind == .person ? "\(ask.name) 님의 \(joined)"

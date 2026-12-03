@@ -266,8 +266,11 @@ private struct VersionLine: View {
         // Room for the button, so the window keeps its height when an update shows up.
         .frame(minHeight: 20)
         .padding(.horizontal, DS.Space.s20)
+        .padding(.top, DS.Space.s8)
         .padding(.bottom, DS.Space.s16)
         .frame(width: 440)
+        // 스크롤하는 Form 내용이 이 줄 밑으로 비쳐 글자가 겹치지 않게, grouped Form과 같은 창 바탕색으로 덮는다.
+        .background(DS.Palette.windowBg)
     }
 }
 

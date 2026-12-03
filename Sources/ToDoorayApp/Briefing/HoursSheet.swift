@@ -92,6 +92,8 @@ struct HoursSheet: View {
             }
         }
         .padding(DS.Space.s12)
+        // 와이어프레임 05-2: 표 상자는 아래 미리 보기 상자처럼 시트 너비를 다 채운다.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.Palette.windowBg, in: RoundedRectangle(cornerRadius: DS.Radius.row))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.divider))
     }

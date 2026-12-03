@@ -69,6 +69,7 @@ enum DS {
         static let titleLarge = Font.system(size: 18, weight: .semibold)
         static let title = Font.system(size: 15, weight: .semibold)
         static let headline = Font.system(size: 14, weight: .semibold)
+        static let briefingBody = Font.system(size: 14)
         static let body = Font.system(size: 13)
         static let bodyStrong = Font.system(size: 13, weight: .semibold)
         static let callout = Font.system(size: 12.5)

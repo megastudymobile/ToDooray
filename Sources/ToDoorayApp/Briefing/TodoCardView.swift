@@ -34,7 +34,7 @@ struct TodoCardView: View {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
                     ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
                     Text(card.title)
-                        .font(DS.Typography.headline)
+                        .font(DS.Typography.title)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     badge
                 }
@@ -44,7 +44,7 @@ struct TodoCardView: View {
                         .foregroundStyle(card.isOverdue ? DS.Palette.danger : DS.Palette.labelSecondary)
                 }
                 Text(card.nextAction)
-                    .font(DS.Typography.body)
+                    .font(DS.Typography.briefingBody)
                     .fixedSize(horizontal: false, vertical: true)
                 originLine
                 if card.isActionable {
@@ -69,7 +69,7 @@ struct TodoCardView: View {
                 DueBar(bar: card.bar).frame(height: DueBar.lineHeight)
                 ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
                 Text(card.title)
-                    .font(DS.Typography.bodyStrong)
+                    .font(DS.Typography.headline)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let due = card.due {
@@ -124,7 +124,7 @@ struct TodoCardView: View {
             DueBar(bar: .none).frame(height: DueBar.lineHeight)
             ForEach(card.sources, id: \.self) { SourceChip(source: $0, faded: true) }
             Text(card.title)
-                .font(DS.Typography.body)
+                .font(DS.Typography.briefingBody)
                 .strikethrough()
                 .foregroundStyle(DS.Palette.labelSecondary)
                 .lineLimit(1)
@@ -143,7 +143,7 @@ struct TodoCardView: View {
     private var notTodoLine: some View {
         HStack(spacing: DS.Space.s8) {
             Text(BriefingCopy.notTodoLine(card.title))
-                .font(DS.Typography.body)
+                .font(DS.Typography.briefingBody)
                 .foregroundStyle(DS.Palette.labelSecondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)

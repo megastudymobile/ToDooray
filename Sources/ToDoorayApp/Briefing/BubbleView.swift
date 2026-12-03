@@ -40,10 +40,10 @@ struct BubbleLabel: View {
     }
 }
 
-/// 버블 제목. 전체 브리핑 머리는 `DS.Typography.headline`으로 크게 쓴다.
+/// 버블 제목. 전체 브리핑 머리는 `DS.Typography.title`로 한 단계 크게 쓴다.
 struct BubbleTitle: View {
     let text: String
-    var font: Font = DS.Typography.bodyStrong
+    var font: Font = DS.Typography.headline
 
     var body: some View {
         Text(text).font(font)
@@ -106,7 +106,7 @@ struct FullBubbleView: View {
             }
             VStack(alignment: .leading, spacing: DS.Space.s6) {
                 BriefingBubble(trailingRoom: room) {
-                    BubbleTitle(text: bubble.headline, font: DS.Typography.headline)
+                    BubbleTitle(text: bubble.headline, font: DS.Typography.title)
                     ChipRow(chips: bubble.chips)
                 }
                 BriefingBubble(trailingRoom: room, tail: false) {
@@ -121,7 +121,7 @@ struct FullBubbleView: View {
                         ForEach(Array(bubble.handled.enumerated()), id: \.offset) { _, line in
                             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
                                 ForEach(line.sources, id: \.self) { SourceChip(source: $0) }
-                                Text(line.text).font(DS.Typography.body)
+                                Text(line.text).font(DS.Typography.briefingBody)
                             }
                         }
                     }
@@ -175,11 +175,11 @@ private struct DigestCard: View {
             HStack(spacing: DS.Space.s6) {
                 SourceChip(source: digest.source)
                 Text(digest.place)
-                    .font(DS.Typography.bodyStrong)
+                    .font(DS.Typography.headline)
                     .lineLimit(1)
             }
             Text(digest.text)
-                .font(DS.Typography.body)
+                .font(DS.Typography.briefingBody)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(DS.Space.s10)
@@ -230,7 +230,7 @@ struct ActionBubbleView: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: DS.Space.s4) {
             Text(bubble.text)
-                .font(DS.Typography.body)
+                .font(DS.Typography.briefingBody)
                 // 강조색 위 글자(디자인시스템 `on-accent`). 팔레트 토큰에는 없어 흰색을 쓴다.
                 .foregroundStyle(DS.Palette.onAccent)
                 .padding(.horizontal, DS.Space.s12)

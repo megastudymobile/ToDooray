@@ -37,7 +37,7 @@ private struct DateRow: View {
             .accessibilityLabel(BriefingCopy.previousDay)
 
             Text(bar.title)
-                .font(DS.Typography.bodyStrong)
+                .font(DS.Typography.headline)
                 .monospacedDigit()
 
             Button { bar.next.map { perform(.showDay($0)) } } label: {
@@ -172,7 +172,7 @@ private struct FoldedLine: View {
                 Image(systemName: symbol)
                     .font(DS.Typography.smallStrong)
                     .foregroundStyle(DS.Palette.labelSecondary)
-                Text(title).font(DS.Typography.bodyStrong)
+                Text(title).font(DS.Typography.headline)
                 Spacer(minLength: DS.Space.s8)
                 // 요약은 줄을 바꾸지 않는다. 좁으면 제목이 줄을 바꾼다.
                 Text(summary)
@@ -221,9 +221,9 @@ private struct FooterRow: View {
     var body: some View {
         HStack(spacing: DS.Space.s10) {
             VStack(alignment: .leading, spacing: DS.Space.s2) {
-                Text(footer.title).font(DS.Typography.captionStrong)
+                Text(footer.title).font(DS.Typography.bodyStrong)
                 if let detail = footer.detail {
-                    Text(detail).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
+                    Text(detail).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary)
                 }
             }
             Spacer(minLength: DS.Space.s8)

@@ -34,7 +34,7 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
     private let openMemory: () -> Void
     private var window: NSWindow?
 
-    static let defaultSize = NSSize(width: 460, height: 720)
+    static let defaultSize = NSSize(width: 560, height: 760)
     static let minimumSize = NSSize(width: 380, height: 420)
 
     init(feed: BriefingFeed, openSettings: @escaping () -> Void, briefNow: @escaping () -> Void = {}, openMemory: @escaping () -> Void = {}) {
@@ -113,7 +113,11 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
         window.title = BriefingCopy.windowTitle
         window.isReleasedWhenClosed = false
         window.contentMinSize = Self.minimumSize
-        window.setContentSize(Self.defaultSize)
+        let available = NSScreen.main.map { window.contentRect(forFrameRect: $0.visibleFrame).size } ?? Self.defaultSize
+        window.setContentSize(NSSize(
+            width: min(Self.defaultSize.width, available.width),
+            height: min(Self.defaultSize.height, available.height)
+        ))
         window.delegate = self
         window.center()
         return window

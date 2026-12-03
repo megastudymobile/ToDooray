@@ -7,8 +7,10 @@ import SwiftUI
 ///
 /// 디자인시스템의 hex 값은 다크 스크린샷 실측값이다. 앱의 원본은 macOS 의미 색과 투명도이므로
 /// 여기서도 의미 색으로 적는다. 라이트·다크는 시스템을 따른다.
-/// 와이어프레임 전용 토큰(`doc-*`)과 시스템 컨트롤이 직접 그리는 색(`control-*`, `form-*`,
-/// `titlebar-*`, `menubar-*`, `notification-bg`)은 앱이 그리지 않으므로 두지 않는다.
+/// 설정 창 색(`settings-bg`, `form-*`, `titlebar-*`)만은 와이어프레임 값을 그대로 쓴다. 지금 macOS의
+/// 기본 색은 와이어프레임과 다르기 때문이다.
+/// 와이어프레임 전용 토큰(`doc-*`)과 시스템 컨트롤이 직접 그리는 색(`control-*`, `menubar-*`,
+/// `notification-bg`)은 앱이 그리지 않으므로 두지 않는다.
 enum DS {
     enum Palette {
         // 글자
@@ -34,8 +36,14 @@ enum DS {
 
         // 창과 패널
         static let windowBg = Color(nsColor: .windowBackgroundColor)
-        /// 설정 Form 구획처럼 묶은 상자(요일별 시간 미리보기).
-        static let formSection: AnyShapeStyle = AnyShapeStyle(HierarchicalShapeStyle.quaternary.opacity(0.5))
+
+        // 설정 창(와이어프레임 03~05)
+        /// 설정 창 바탕(grouped Form 뒤).
+        static let settingsBg = Color(nsColor: AppKitPalette.settingsBg)
+        /// 설정 Form 구획 상자, 요일별 시간 미리보기 상자.
+        static let formSection = Color(light: 0xf7f7f7, dark: 0x2c2d2c)
+        /// 창 제목 줄 아래 경계.
+        static let titlebarLine = Color(light: 0xcfcfcf, dark: 0x1a1a1a)
         static let panelCard = Color(nsColor: .controlBackgroundColor).opacity(0.72)
         /// 포인터를 올린 브리핑 줄. 디자인시스템에는 없는 상태다.
         static let panelCardHover = Color(nsColor: .controlBackgroundColor).opacity(0.9)
@@ -127,5 +135,40 @@ enum DS {
         static let chip: [CGFloat] = [3, 2]
         /// 기한 지난 할 일 카드 막대(선 4).
         static let bar: [CGFloat] = [5, 3]
+    }
+
+    /// 창(NSWindow)처럼 AppKit이 직접 받는 색. SwiftUI 색은 `Palette`가 이 값을 감싼다.
+    enum AppKitPalette {
+        /// 설정 창 바탕(`settings-bg`).
+        static let settingsBg = NSColor(light: 0xe9e9e9, dark: 0x252625)
+        /// 설정 창 제목 줄(`titlebar-bg`).
+        static let titlebarBg = NSColor(light: 0xe3e3e3, dark: 0x2d2e2c)
+    }
+}
+
+extension NSColor {
+    /// 라이트·다크에서 다른 hex 색. 창의 모양(appearance)이 바뀌면 다시 고른다.
+    convenience init(light: UInt32, dark: UInt32) {
+        self.init(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(hex: isDark ? dark : light)
+        }
+    }
+
+    /// 0xRRGGBB 형식의 sRGB 색.
+    convenience init(hex: UInt32) {
+        self.init(
+            srgbRed: CGFloat((hex >> 16) & 0xff) / 255,
+            green: CGFloat((hex >> 8) & 0xff) / 255,
+            blue: CGFloat(hex & 0xff) / 255,
+            alpha: 1
+        )
+    }
+}
+
+extension Color {
+    /// 라이트·다크에서 다른 hex 색.
+    init(light: UInt32, dark: UInt32) {
+        self.init(nsColor: NSColor(light: light, dark: dark))
     }
 }

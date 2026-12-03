@@ -153,7 +153,6 @@ struct HoursSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DS.Space.s12)
-        // 구획 상자 색(form-section)은 디자인시스템이 앱 토큰으로 두지 않아 시스템 색을 그대로 쓴다.
         .background(DS.Palette.formSection, in: RoundedRectangle(cornerRadius: DS.Radius.row))
     }
 

@@ -27,6 +27,9 @@ import DooraySync
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group
 ///     choices          {"type":"choices","projects":[…]}, the settings list with each project's milestone load
 ///     milestones <id>  {"type":"milestones", ...} once the project's milestone load settles
+///     appearance light|dark|system
+///                      {"type":"ok"}: 앱 전체의 라이트·다크를 바꾼다(`NSApp.appearance`). 시스템 설정을
+///                      건드리지 않고 다크 화면을 저장할 때 쓴다. system은 시스템 설정을 다시 따른다
 ///     quit             the process exits
 ///
 /// 브리핑 창은 저장소만 읽으므로 fixture로 처음부터 끝까지 움직일 수 있다:
@@ -309,6 +312,14 @@ final class DebugConsole {
                 guard let self else { return }
                 self.emit(MilestonesEvent(projectID: projectID, load: self.model.milestoneLoads[projectID]))
             }
+        case "appearance":
+            let names: [String: NSAppearance.Name?] = ["light": .aqua, "dark": .darkAqua, "system": nil]
+            guard words.count == 2, let name = names[words[1]] else {
+                emit(Reply(type: "error", message: "usage: appearance light|dark|system"))
+                return
+            }
+            NSApp.appearance = name.flatMap(NSAppearance.init(named:))
+            emit(Reply(type: "ok"))
         case "quit":
             NSApp.terminate(nil)
         default:

@@ -16,7 +16,7 @@ struct TranscriptView: View {
             FooterRow(footer: feed.footer, perform: perform)
         }
         .frame(minWidth: BriefingWindowController.minimumSize.width, minHeight: BriefingWindowController.minimumSize.height)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(DS.Palette.windowBg)
     }
 }
 
@@ -26,26 +26,29 @@ private struct DateRow: View {
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s8) {
+            // 날짜 화살표는 작은 단추다(디자인시스템 DateRow). 톱니 단추는 보통 크기로 둔다.
             Button { bar.previous.map { perform(.showDay($0)) } } label: {
                 Image(systemName: "chevron.left").frame(width: 14)
             }
+            .controlSize(.small)
             .disabled(bar.previous == nil)
             .help(BriefingCopy.previousDay)
             .accessibilityLabel(BriefingCopy.previousDay)
 
             Text(bar.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(DS.Typography.bodyStrong)
                 .monospacedDigit()
 
             Button { bar.next.map { perform(.showDay($0)) } } label: {
                 Image(systemName: "chevron.right").frame(width: 14)
             }
+            .controlSize(.small)
             .disabled(bar.next == nil)
             .help(BriefingCopy.nextDay)
             .accessibilityLabel(BriefingCopy.nextDay)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: DS.Space.s8)
 
             Picker("", selection: Binding(get: { filter }, set: { perform(.setFilter($0)) })) {
                 Text(BriefingCopy.filterAll).tag(TranscriptFilter.all)
@@ -62,8 +65,8 @@ private struct DateRow: View {
             .accessibilityLabel(BriefingCopy.settings)
         }
         .controlSize(.regular)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, DS.Space.s12)
+        .padding(.vertical, DS.Space.s8)
     }
 }
 
@@ -76,12 +79,12 @@ private struct TranscriptList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: DS.Space.s10) {
                     ForEach(rows) { row in
                         RowView(row: row, perform: perform)
                     }
                 }
-                .padding(14)
+                .padding(DS.Space.s14)
             }
             // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 창을 열거나 날짜를 바꾸면 맨 아래로 간다.
             // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다. 내용이 짧으면 위에서부터 채운다.
@@ -147,10 +150,11 @@ private struct DayHeader: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 2)
+            .font(DS.Typography.caption)
+            .foregroundStyle(DS.Palette.labelSecondary)
+            .padding(.horizontal, DS.Space.s10)
+            .padding(.vertical, DS.Space.s2)
+            // 디자인시스템의 `divider` 색은 토큰에 없어 시스템 구분선 색을 쓴다.
             .overlay(Capsule().strokeBorder(.separator, lineWidth: 1))
             .frame(maxWidth: .infinity)
     }
@@ -165,18 +169,22 @@ private struct FoldedLine: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: DS.Space.s8) {
                 Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Spacer(minLength: 8)
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .font(DS.Typography.smallStrong)
+                    .foregroundStyle(DS.Palette.labelSecondary)
+                Text(title).font(DS.Typography.bodyStrong)
+                Spacer(minLength: DS.Space.s8)
+                // 요약은 줄을 바꾸지 않는다. 좁으면 제목이 줄을 바꾼다.
+                Text(summary)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
+                    .fixedSize()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+            .padding(.horizontal, DS.Space.s12)
+            .padding(.vertical, DS.Space.s8)
+            .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: DS.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -189,20 +197,20 @@ private struct NoteDivider: View {
     let emphasized: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.s8) {
             line
             Text(text)
-                .font(.system(size: 12, weight: emphasized ? .semibold : .regular))
-                .foregroundStyle(emphasized ? Color.accentColor : Color.secondary)
+                .font(emphasized ? DS.Typography.captionStrong : DS.Typography.caption)
+                .foregroundStyle(emphasized ? DS.Palette.accent : DS.Palette.labelSecondary)
                 .fixedSize()
             line
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, DS.Space.s2)
     }
 
     private var line: some View {
         Rectangle()
-            .fill(emphasized ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.15))
+            .fill(emphasized ? DS.Palette.noteLineAccent : DS.Palette.noteLine)
             .frame(height: 1)
     }
 }
@@ -212,20 +220,20 @@ private struct FooterRow: View {
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(footer.title).font(.system(size: 12, weight: .semibold))
+        HStack(spacing: DS.Space.s10) {
+            VStack(alignment: .leading, spacing: DS.Space.s2) {
+                Text(footer.title).font(DS.Typography.captionStrong)
                 if let detail = footer.detail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(detail).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: DS.Space.s8)
             Button(BriefingCopy.briefNow) { perform(.briefNow) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!footer.canBriefNow)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, DS.Space.s12)
+        .padding(.vertical, DS.Space.s10)
         .background(DS.Palette.bubbleBg)
     }
 }

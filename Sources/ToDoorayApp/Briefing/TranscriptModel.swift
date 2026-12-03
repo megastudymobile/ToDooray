@@ -417,7 +417,9 @@ enum TranscriptModel {
             options: options,
             status: status,
             memory: record.day == today ? memory : Memory(),
-            suggestion: record.day == today ? suggestion : nil,
+            // 제안은 그 "할 일 아님" 행동 바로 뒤에 붙으므로, 행동을 누른 날의 오늘 화면에만 둔다.
+            // 창을 연 채 날짜가 바뀌면 어제의 제안은 그 행동 없이 홀로 남지 않게 거둔다.
+            suggestion: suggestion.flatMap { record.day == today && LocalDay(containing: $0.at, in: timeZone) == today ? $0 : nil },
             now: now,
             timeZone: timeZone
         )
@@ -574,7 +576,7 @@ enum TranscriptModel {
             FullBubble.Chip(text: BriefingCopy.openChip(openCount), style: .strong),
             FullBubble.Chip(text: BriefingCopy.handledChip(briefing.handled.count), style: .plain),
         ]
-        let unavailable = Source.allCases.filter { briefing.coverage.unavailable[$0] != nil }
+        let unavailable = Source.coverageOrder.filter { briefing.coverage.unavailable[$0] != nil }
         if !unavailable.isEmpty {
             let names = unavailable.map(BriefingCopy.sourceName).joined(separator: ", ")
             chips.append(FullBubble.Chip(text: BriefingCopy.unavailableChip(names), style: .dashed))
@@ -606,11 +608,11 @@ enum TranscriptModel {
     }
 
     private static func coverageLines(_ coverage: Coverage) -> [String] {
-        let checked = Source.allCases.compactMap { source in
+        let checked = Source.coverageOrder.compactMap { source in
             coverage.checked[source].map { BriefingCopy.checked(source, $0) }
         }
         var lines = [checked.isEmpty ? BriefingCopy.nothingChecked : checked.joined(separator: " · ")]
-        for source in Source.allCases {
+        for source in Source.coverageOrder {
             if let reason = coverage.unavailable[source] {
                 lines.append(BriefingCopy.unavailable(source, reason: reason))
             }
@@ -866,4 +868,6 @@ private struct Schedule {
 private extension Source {
     /// 대화 요약은 방부터, 그다음 프로젝트, 메일, Slack 순서로 읽는다.
     static let digestOrder: [Source] = [.chat, .task, .mail, .slack]
+    /// 확인 범위와 '확인 못 함' 칩은 업무, 메신저, 메일, Slack 순서로 쓴다(와이어프레임 07-2~07-5).
+    static let coverageOrder: [Source] = [.task, .chat, .mail, .slack]
 }

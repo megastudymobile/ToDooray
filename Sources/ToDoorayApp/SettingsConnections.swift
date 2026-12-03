@@ -138,7 +138,7 @@ struct StatusBadge: View {
             .overlay(
                 Capsule().strokeBorder(
                     color,
-                    style: StrokeStyle(lineWidth: 1, dash: badge.settled ? [] : DS.Dash.chip)
+                    style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: badge.settled ? [] : DS.Dash.chip)
                 )
             )
     }

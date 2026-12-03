@@ -16,7 +16,7 @@ struct BriefingBubble<Content: View>: View {
         .padding(DS.Space.s10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.Palette.bubbleBg, in: shape)
-        .overlay(shape.strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+        .overlay(shape.strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
         .padding(.trailing, trailingRoom)
     }
 
@@ -89,8 +89,8 @@ struct FullBubbleView: View {
 
     @State private var digestsOpen = true
 
-    /// 전체 브리핑 묶음의 오른쪽 여백. 디자인시스템 Bubble의 `room="16"`이며 간격 토큰에는 16이 없다.
-    private let room: CGFloat = 16
+    /// 전체 브리핑 묶음의 오른쪽 여백. 디자인시스템 Bubble의 `room="16"`.
+    private let room = DS.Space.s16
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s4) {
@@ -157,9 +157,8 @@ struct FullBubbleView: View {
     private func digestHeader(summary: String) -> some View {
         Button { digestsOpen.toggle() } label: {
             HStack(spacing: DS.Space.s6) {
-                // 디자인시스템 아이콘(10pt, 선 굵기 2)에 맞춘 크기다. 글자 스타일 토큰에는 10pt가 없다.
                 Image(systemName: digestsOpen ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(DS.Typography.glyphSmall)
                     .frame(width: 12)
                 BubbleTitle(text: BriefingCopy.digests)
                 Text(summary).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
@@ -183,11 +182,11 @@ private struct ChipRow: View {
                     .font(chip.style == .strong ? DS.Typography.captionStrong : DS.Typography.caption)
                     .foregroundStyle(textColor(chip.style))
                     .padding(.horizontal, DS.Space.s8)
-                    .padding(.vertical, 1)
+                    .padding(.vertical, DS.Space.s1)
                     .overlay(
                         Capsule().strokeBorder(
                             chip.style == .strong ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
-                            style: StrokeStyle(lineWidth: 1, dash: chip.style == .dashed ? DS.Dash.chip : [])
+                            style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: chip.style == .dashed ? DS.Dash.chip : [])
                         )
                     )
             }
@@ -212,7 +211,7 @@ struct ActionBubbleView: View {
             Text(bubble.text)
                 .font(DS.Typography.body)
                 // 강조색 위 글자(디자인시스템 `on-accent`). 팔레트 토큰에는 없어 흰색을 쓴다.
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.Palette.onAccent)
                 .padding(.horizontal, DS.Space.s12)
                 .padding(.vertical, DS.Space.s8)
                 .background(

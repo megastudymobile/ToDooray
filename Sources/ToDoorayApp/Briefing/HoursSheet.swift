@@ -20,8 +20,7 @@ struct HoursSheet: View {
     }
 
     var body: some View {
-        // 구획 사이 16은 디자인시스템 space 토큰에 없어 그대로 적는다.
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: DS.Space.s16) {
             VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text("요일별 업무 시간").font(DS.Typography.headline)
                 Text("브리핑은 이 시간 안에서만 조회하고 알립니다.")
@@ -49,7 +48,7 @@ struct HoursSheet: View {
                     .disabled(saved == nil)
             }
         }
-        .padding(20)
+        .padding(DS.Space.s20)
         .frame(width: 460)
     }
 
@@ -94,7 +93,7 @@ struct HoursSheet: View {
         }
         .padding(DS.Space.s12)
         .background(DS.Palette.windowBg, in: RoundedRectangle(cornerRadius: DS.Radius.row))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(.separator))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.divider))
     }
 
     /// 시각 칸. 고쳐야 하는 칸은 테두리를 빨갛게 덧그린다. 칸 자체는 시스템이 그린다.
@@ -155,7 +154,7 @@ struct HoursSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DS.Space.s12)
         // 구획 상자 색(form-section)은 디자인시스템이 앱 토큰으로 두지 않아 시스템 색을 그대로 쓴다.
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: DS.Radius.row))
+        .background(DS.Palette.formSection, in: RoundedRectangle(cornerRadius: DS.Radius.row))
     }
 
     private func save() {

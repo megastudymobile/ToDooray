@@ -95,7 +95,7 @@ private struct AppIconTile: View {
     var body: some View {
         Image(systemName: "checklist")
             .font(DS.Typography.titleLarge)
-            .foregroundStyle(.white)
+            .foregroundStyle(DS.Palette.onAccent)
             .frame(width: Self.size, height: Self.size)
             .background(DS.Palette.appIcon, in: .rect(cornerRadius: DS.Radius.icon))
     }
@@ -347,7 +347,7 @@ private struct BriefingRowView: View {
     /// 와이어프레임 7번: 읽지 않은 브리핑은 강조색 점선, 브리핑이 멈춘 문제는 점선.
     @ViewBuilder private var border: some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.brief)
-        let dashed = StrokeStyle(lineWidth: 1.5, dash: DS.Dash.row)
+        let dashed = StrokeStyle(lineWidth: DS.Stroke.dash, dash: DS.Dash.row)
         switch row.style {
         case .unread:
             shape.strokeBorder(DS.Palette.accent, style: dashed)
@@ -378,10 +378,10 @@ private struct BottomBar: View {
                 Button { perform(.update) } label: {
                     Text(Copy.update(update.version))
                         .font(DS.Typography.controlSmall)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DS.Palette.onAccent)
                         .fixedSize()
                         .padding(.horizontal, DS.Space.s8)
-                        .padding(.vertical, 1)
+                        .padding(.vertical, DS.Space.s1)
                         .background(DS.Palette.accent, in: .capsule)
                 }
                 .help(Copy.updateHelp)

@@ -165,7 +165,7 @@ struct BriefingSettingsForm: View {
             .pickerStyle(.radioGroup)
             .labelsHidden()
 
-            HStack(spacing: 16) {
+            HStack(spacing: DS.Space.s16) {
                 Picker("모델", selection: Binding(
                     get: { settings.realtime.model[runner] },
                     set: { new in update { $0.realtime.model[runner] = new } }
@@ -265,7 +265,7 @@ struct BriefingSettingsForm: View {
                 }
             }
             .toggleStyle(.checkbox)
-            HStack(spacing: 16) {
+            HStack(spacing: DS.Space.s16) {
                 minutesPicker("다시 실행까지", choices: Self.cooldownChoices, value: \.cooldownMinutes, suffix: "")
                 minutesPicker("업무 확인", choices: Self.taskPollChoices, value: \.taskPollMinutes, suffix: "마다")
             }

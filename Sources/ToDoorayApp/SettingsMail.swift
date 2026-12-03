@@ -30,7 +30,7 @@ struct MailSection: View {
                         // 인증 실패는 비밀번호 칸을 점선으로 둘러 고칠 곳을 가리킨다.
                         if authFailed {
                             RoundedRectangle(cornerRadius: DS.Radius.control)
-                                .strokeBorder(DS.Palette.labelPrimary, style: StrokeStyle(lineWidth: 1.5, dash: DS.Dash.card))
+                                .strokeBorder(DS.Palette.labelPrimary, style: StrokeStyle(lineWidth: DS.Stroke.dash, dash: DS.Dash.card))
                                 .padding(-3)
                                 .allowsHitTesting(false)
                         }

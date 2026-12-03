@@ -161,8 +161,7 @@ struct OnboardingView: View {
     private var locked: Bool { !accounts.hasLoggedInRunner }
 
     var body: some View {
-        // 16과 20은 디자인시스템 간격 토큰에 없어 와이어프레임(06-1) 값을 그대로 쓴다.
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: DS.Space.s16) {
             VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text("브리핑 켜기").font(DS.Typography.titleLarge)
                 Text("네 가지만 확인하면 시작합니다. 나중에 설정에서 모두 바꿀 수 있습니다.")
@@ -208,7 +207,7 @@ struct OnboardingView: View {
                 }
             }
         }
-        .padding(20)
+        .padding(DS.Space.s20)
         .frame(width: 480)
         .onChange(of: accounts.statuses) { flow.pickLoggedInRunner(accounts) }
         .sheet(isPresented: $flow.showsHours) {
@@ -400,7 +399,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(DS.Palette.windowBg, in: RoundedRectangle(cornerRadius: DS.Radius.row))
                 // 디자인시스템의 `divider` 색은 DS.Palette에 없어 시스템 구분선 색을 그대로 쓴다.
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(.separator))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.divider))
             if let note = note() {
                 // 꼬리말은 11pt(`small`)다. 예전의 `.caption`은 macOS에서 10pt라 와이어프레임보다 작았다.
                 Text(note).font(DS.Typography.small).foregroundStyle(DS.Palette.labelSecondary)

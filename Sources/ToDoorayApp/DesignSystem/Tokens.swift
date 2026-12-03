@@ -18,9 +18,12 @@ enum DS {
         /// `tertiaryLabelColor`보다 진하게 그려지는 계층 스타일이 앱의 원래 값이다.
         static let labelTertiary = HierarchicalShapeStyle.tertiary
         static let link = Color(nsColor: .linkColor)
+        static let divider = SeparatorShapeStyle()
 
         // 강조·경고
         static let accent = Color.accentColor
+        /// 강조색 위의 글자와 체크 표시.
+        static let onAccent = Color.white
         static let danger = Color.red
 
         // 패널 업무 막대
@@ -31,6 +34,8 @@ enum DS {
 
         // 창과 패널
         static let windowBg = Color(nsColor: .windowBackgroundColor)
+        /// 설정 Form 구획처럼 묶은 상자(요일별 시간 미리보기).
+        static let formSection: AnyShapeStyle = AnyShapeStyle(HierarchicalShapeStyle.quaternary.opacity(0.5))
         static let panelCard = Color(nsColor: .controlBackgroundColor).opacity(0.72)
         /// 포인터를 올린 브리핑 줄. 디자인시스템에는 없는 상태다.
         static let panelCardHover = Color(nsColor: .controlBackgroundColor).opacity(0.9)
@@ -67,18 +72,24 @@ enum DS {
         static let smallStrong = Font.system(size: 11, weight: .semibold)
         static let controlSmall = Font.system(size: 11.5, weight: .semibold)
         static let code = Font.system(size: 12).monospaced()
+        /// 접기 화살표 같은 작은 기호.
+        static let glyphSmall = Font.system(size: 10, weight: .bold)
     }
 
     /// 간격(`space-*`).
     enum Space {
+        static let s1: CGFloat = 1
         static let s2: CGFloat = 2
         static let s4: CGFloat = 4
+        static let s5: CGFloat = 5
         static let s6: CGFloat = 6
         static let s8: CGFloat = 8
         static let s10: CGFloat = 10
         static let s12: CGFloat = 12
         static let s14: CGFloat = 14
+        static let s16: CGFloat = 16
         static let s18: CGFloat = 18
+        static let s20: CGFloat = 20
         static let s32: CGFloat = 32
     }
 
@@ -98,6 +109,14 @@ enum DS {
         static let panel: CGFloat = 30
     }
 
+    /// 선 굵기(`stroke-*`).
+    enum Stroke {
+        /// 기본 테두리.
+        static let thin: CGFloat = 1
+        /// 점선 테두리(브리핑 줄, 메일 비밀번호 칸).
+        static let dash: CGFloat = 1.5
+    }
+
     /// 점선은 '아직 끝나지 않음'이다(디자인시스템 원칙 4). 쓰는 곳의 크기에 따라 간격이 다르다.
     enum Dash {
         /// 패널 브리핑 줄(선 1.5).
@@ -106,5 +125,7 @@ enum DS {
         static let card: [CGFloat] = [4, 3]
         /// 칩과 배지(선 1).
         static let chip: [CGFloat] = [3, 2]
+        /// 기한 지난 할 일 카드 막대(선 4).
+        static let bar: [CGFloat] = [5, 3]
     }
 }

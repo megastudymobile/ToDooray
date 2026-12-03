@@ -250,8 +250,8 @@ private struct VersionLine: View {
         .font(DS.Typography.caption)
         // Room for the button, so the window keeps its height when an update shows up.
         .frame(minHeight: 20)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.horizontal, DS.Space.s20)
+        .padding(.bottom, DS.Space.s16)
         .frame(width: 440)
     }
 }
@@ -343,10 +343,10 @@ private struct FilterList: View {
                                 }
                                 loadStatus(of: project)
                             }
-                            .padding(.leading, 20)
+                            .padding(.leading, DS.Space.s20)
                         }
                     }
-                    .padding(.leading, 20)
+                    .padding(.leading, DS.Space.s20)
                 }
             }
         }

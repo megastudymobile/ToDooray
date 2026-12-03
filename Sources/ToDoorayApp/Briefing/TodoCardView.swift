@@ -83,7 +83,7 @@ struct TodoCardView: View {
             .padding(.horizontal, DS.Space.s10)
             .padding(.vertical, DS.Space.s8)
             .background(DS.Palette.cardBg, in: .rect(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.cardBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.cardBorder, lineWidth: DS.Stroke.thin))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -107,7 +107,7 @@ struct TodoCardView: View {
                 .font(DS.Typography.smallStrong)
                 .foregroundStyle(DS.Palette.accent)
                 .padding(.horizontal, DS.Space.s4)
-                .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.accent, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.accent, lineWidth: DS.Stroke.thin))
         case .reportedBefore:
             Text(BriefingCopy.reportedBefore)
                 .font(DS.Typography.small)
@@ -137,7 +137,7 @@ struct TodoCardView: View {
         .padding(.horizontal, DS.Space.s10)
         .padding(.vertical, DS.Space.s8)
         .background(DS.Palette.doneFill, in: .rect(cornerRadius: DS.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
     }
 
     private var notTodoLine: some View {
@@ -153,7 +153,7 @@ struct TodoCardView: View {
         .padding(.vertical, DS.Space.s8)
         .overlay(
             RoundedRectangle(cornerRadius: DS.Radius.card)
-                .strokeBorder(DS.Palette.cardBorder, style: StrokeStyle(lineWidth: 1, dash: DS.Dash.card))
+                .strokeBorder(DS.Palette.cardBorder, style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: DS.Dash.card))
         )
     }
 
@@ -175,8 +175,8 @@ struct SourceChip: View {
             .font(DS.Typography.smallStrong)
             .foregroundStyle(faded ? DS.Palette.labelSecondary : DS.Palette.labelPrimary)
             // 디자인시스템 SourceChip의 좌우 5pt. 간격 토큰에는 5가 없다.
-            .padding(.horizontal, 5)
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.labelSecondary, lineWidth: 1))
+            .padding(.horizontal, DS.Space.s5)
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(DS.Palette.labelSecondary, lineWidth: DS.Stroke.thin))
             .fixedSize()
     }
 }
@@ -189,8 +189,6 @@ private struct DueBar: View {
     private static let width: CGFloat = 4
     /// 한 줄 카드와 처리함 줄에서의 막대 높이.
     static let lineHeight: CGFloat = 20
-    /// 기한 지남 점선. 막대 굵기에 맞춘 간격이며 `DS.Dash`에는 막대용 값이 없다.
-    private static let overdueDash: [CGFloat] = [5, 3]
 
     var body: some View {
         switch bar {
@@ -200,7 +198,7 @@ private struct DueBar: View {
             RoundedRectangle(cornerRadius: DS.Radius.bar).fill(DS.Palette.barNoneCard).frame(width: Self.width)
         case .overdue:
             VerticalLine()
-                .stroke(DS.Palette.danger, style: StrokeStyle(lineWidth: Self.width, dash: Self.overdueDash))
+                .stroke(DS.Palette.danger, style: StrokeStyle(lineWidth: Self.width, dash: DS.Dash.bar))
                 .frame(width: Self.width)
         }
     }
@@ -225,7 +223,7 @@ private struct CardFrame: ViewModifier {
             .background(DS.Palette.cardBg, in: .rect(cornerRadius: DS.Radius.card))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.card)
-                    .strokeBorder(isOverdue ? DS.Palette.cardOverdueBorder : DS.Palette.cardBorder, lineWidth: 1)
+                    .strokeBorder(isOverdue ? DS.Palette.cardOverdueBorder : DS.Palette.cardBorder, lineWidth: DS.Stroke.thin)
             )
     }
 }

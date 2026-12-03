@@ -89,8 +89,7 @@ struct MemoryView: View {
                         .disabled(page.briefingEntryCount == 0 && page.askCount == 0)
                 }
             }
-            // 16은 디자인시스템 간격 토큰에 없어 와이어프레임(08-1) 값을 그대로 쓴다.
-            .padding(16)
+            .padding(DS.Space.s16)
             .disabled(feed.loadError != nil)
         }
         .frame(minWidth: 420, minHeight: 400)
@@ -412,12 +411,11 @@ private struct AuthorBadge: View {
     var body: some View {
         Text(text)
             .font(DS.Typography.small)
-            // 좌우 5는 디자인시스템 간격 토큰에 없어 와이어프레임(08-1) 값을 그대로 쓴다.
-            .padding(.horizontal, 5)
+            .padding(.horizontal, DS.Space.s5)
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.chip).strokeBorder(
                     isUser ? DS.Palette.labelPrimary : DS.Palette.labelSecondary,
-                    style: StrokeStyle(lineWidth: 1, dash: isUser ? [] : DS.Dash.chip)
+                    style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: isUser ? [] : DS.Dash.chip)
                 )
             )
     }
@@ -452,7 +450,7 @@ private struct MemoryBox<Content: View>: View {
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(
                     dashed ? DS.Palette.accent : DS.Palette.bubbleBorder,
-                    style: StrokeStyle(lineWidth: 1, dash: dashed ? DS.Dash.card : [])
+                    style: StrokeStyle(lineWidth: DS.Stroke.thin, dash: dashed ? DS.Dash.card : [])
                 )
             )
     }

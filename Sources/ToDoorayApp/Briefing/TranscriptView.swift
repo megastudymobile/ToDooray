@@ -154,8 +154,7 @@ private struct DayHeader: View {
             .foregroundStyle(DS.Palette.labelSecondary)
             .padding(.horizontal, DS.Space.s10)
             .padding(.vertical, DS.Space.s2)
-            // 디자인시스템의 `divider` 색은 토큰에 없어 시스템 구분선 색을 쓴다.
-            .overlay(Capsule().strokeBorder(.separator, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(DS.Palette.divider, lineWidth: DS.Stroke.thin))
             .frame(maxWidth: .infinity)
     }
 }
@@ -184,7 +183,7 @@ private struct FoldedLine: View {
             .padding(.horizontal, DS.Space.s12)
             .padding(.vertical, DS.Space.s8)
             .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

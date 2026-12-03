@@ -6,8 +6,8 @@ struct EmptyStateView: View {
     let state: EmptyState
     let perform: (TranscriptAction) -> Void
 
-    /// 상자 안쪽 여백. 디자인시스템 빈 화면 상자의 16pt이며 간격 토큰에는 16이 없다.
-    private let inset: CGFloat = 16
+    /// 상자 안쪽 여백. 디자인시스템 빈 화면 상자의 16pt.
+    private let inset = DS.Space.s16
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s8) {
@@ -40,7 +40,7 @@ struct EmptyStateView: View {
         .padding(inset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: DS.Radius.window))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.window).strokeBorder(DS.Palette.bubbleBorder, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.window).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
         .padding(.top, DS.Space.s8)
     }
 

@@ -241,7 +241,7 @@ struct PanelModel: Equatable {
 /// 패널의 브리핑 줄. 와이어프레임 7번의 오른쪽 칸을 상태마다 하나씩 만든다.
 struct BriefingRow: Equatable {
     enum Style: String, Equatable {
-        /// 실선 테두리. 평소, 감지, 확인 중, 업무 시간 밖.
+        /// 테두리 없음. 평소, 감지, 확인 중, 업무 시간 밖.
         case plain
         /// 강조색 점선 테두리. 읽지 않은 브리핑.
         case unread
@@ -352,6 +352,7 @@ enum Copy {
     static func more(_ count: Int) -> String { "외 \(count)건" }
     static let overdue = "마감 지남"
     static let noDue = "마감 없음"
+    static let working = "진행 중"
     static let needsSetup = "Dooray 연결이 필요해요"
     static let authFailed = "토큰이 맞지 않아요"
     static let openSettings = "설정 열기"
@@ -456,6 +457,9 @@ enum Format {
             return "\(key) · \(Copy.overdue) · \(day(due, now: now, calendar: calendar, withWeekday: false)) \(time(due, calendar))"
         case .dueToday:
             return "\(key) · 오늘 \(time(due, calendar)) · \(remaining(until: due, now: now))"
+        case .upcoming where item.task.state == .working:
+            // 와이어프레임 01-1: 마감이 내일 이후인데 '오늘'에 있는 까닭을 밝힌다.
+            return "\(key) · \(Copy.working) · \(when(due, now: now, calendar: calendar))"
         case .upcoming, .noDue:
             return "\(key) · \(when(due, now: now, calendar: calendar))"
         }

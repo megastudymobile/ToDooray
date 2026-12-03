@@ -18,7 +18,8 @@ struct QuestionBubbleView: View {
                     .font(DS.Typography.caption)
                     .foregroundStyle(DS.Palette.labelSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                AnswerFields(form: bubble.form, values: $values)
+                // 와이어프레임 07-4: 버블에서는 칸 이름을 안내 글로 쓴다. 메모리 창은 예시를 쓴다(08-1).
+                AnswerFields(form: bubble.form, values: $values, placeholder: .label)
                 if let error = bubble.error {
                     Text(error).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
                 }
@@ -97,8 +98,17 @@ struct RuleSuggestionBubbleView: View {
 
 /// 확인 요청 답하기와 항목 고치기의 칸들. 상태는 고르고, 나머지는 한 줄로 적는다.
 struct AnswerFields: View {
+    /// 빈 칸에 보이는 안내 글.
+    enum Placeholder {
+        /// `예: 파트장`처럼 적을 값의 예시. 메모리 창(08-1).
+        case example
+        /// 칸 이름. 브리핑 창의 확인 요청 버블(07-4).
+        case label
+    }
+
     let form: AnswerForm
     @Binding var values: [MemoryField: String]
+    var placeholder = Placeholder.example
 
     static func initialValues(_ form: AnswerForm) -> [MemoryField: String] {
         Dictionary(uniqueKeysWithValues: form.fields.map { ($0.field, $0.initial) })
@@ -109,7 +119,7 @@ struct AnswerFields: View {
             VStack(alignment: .leading, spacing: DS.Space.s4) {
                 Text(field.label).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 if field.choices.isEmpty {
-                    TextField(field.placeholder, text: binding(field.field))
+                    TextField(placeholder == .label ? field.label : field.placeholder, text: binding(field.field))
                         .textFieldStyle(.roundedBorder)
                         .font(DS.Typography.body)
                 } else {

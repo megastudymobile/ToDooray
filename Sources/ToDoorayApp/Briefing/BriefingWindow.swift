@@ -56,6 +56,9 @@ final class BriefingWindowController: NSObject, NSWindowDelegate {
         // 액세서리 앱의 창은 앱이 활성화된 뒤에야 앞으로 나온다.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        // 와이어프레임처럼 창을 열 때 입력 칸에 포커스를 두지 않는다. AppKit은 처음 키 창이 될 때 첫 입력 칸을
+        // 고르므로, 열자마자 글자가 선택된 칸에 잘못 입력하지 않게 포커스를 비운다. Tab으로는 그대로 옮겨 간다.
+        window.makeFirstResponder(nil)
         feed.opened()
     }
 

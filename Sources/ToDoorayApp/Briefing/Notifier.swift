@@ -78,7 +78,7 @@ struct BriefingNotification: Equatable, Sendable {
     }
 }
 
-/// 알림 문구. 와이어프레임 1번(알림 두 방식)과 14번(문제 상태)을 따른다.
+/// 알림 문구. 와이어프레임 02-1(알림 종류)을 따른다.
 enum NotificationCopy {
     static func briefingTitle(_ kind: Briefing.Kind) -> String {
         switch kind {

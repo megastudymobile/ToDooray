@@ -10,19 +10,19 @@ struct QuestionBubbleView: View {
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             BubbleLabel(text: bubble.label)
             BriefingBubble {
                 BubbleTitle(text: bubble.title)
                 Text(bubble.detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 AnswerFields(form: bubble.form, values: $values)
                 if let error = bubble.error {
-                    Text(error).font(.system(size: 12)).foregroundStyle(.red)
+                    Text(error).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.s6) {
                     Button(MemoryCopy.save) { perform(.answerAsk(bubble.topic, values)) }
                         .buttonStyle(.borderedProminent)
                         .disabled(AnswerForm.answers(values, keepingBlanks: false).isEmpty)
@@ -30,7 +30,7 @@ struct QuestionBubbleView: View {
                     Spacer(minLength: 0)
                     Button(MemoryCopy.open) { perform(.openMemory) }
                         .buttonStyle(.link)
-                        .font(.system(size: 12))
+                        .font(DS.Typography.caption)
                 }
                 .controlSize(.small)
             }
@@ -48,37 +48,37 @@ struct RuleSuggestionBubbleView: View {
     @State private var editing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             BubbleLabel(text: bubble.label)
             BriefingBubble {
                 BubbleTitle(text: MemoryCopy.ruleTitle)
                 if editing, bubble.saved == nil {
                     TextField(MemoryCopy.newRulePlaceholder, text: Binding(get: { bubble.text }, set: { perform(.editRule($0)) }), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 13))
+                        .font(DS.Typography.body)
                         .onSubmit { editing = false }
                 } else {
                     Text(bubble.text)
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .font(DS.Typography.body)
+                        .padding(.horizontal, DS.Space.s10)
+                        .padding(.vertical, DS.Space.s8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(DS.Palette.cardBg, in: .rect(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DS.Palette.cardBorder, lineWidth: 1))
+                        .background(DS.Palette.cardBg, in: .rect(cornerRadius: DS.Radius.row))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.row).strokeBorder(DS.Palette.cardBorder, lineWidth: 1))
                 }
                 if let error = bubble.error {
-                    Text(error).font(.system(size: 12)).foregroundStyle(.red)
+                    Text(error).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
                 }
                 if let saved = bubble.saved {
-                    HStack(spacing: 6) {
-                        Text(saved).font(.system(size: 12)).foregroundStyle(.secondary)
+                    HStack(spacing: DS.Space.s6) {
+                        Text(saved).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                         Spacer(minLength: 0)
                         Button(MemoryCopy.open) { perform(.openMemory) }
                             .buttonStyle(.link)
-                            .font(.system(size: 12))
+                            .font(DS.Typography.caption)
                     }
                 } else {
-                    HStack(spacing: 6) {
+                    HStack(spacing: DS.Space.s6) {
                         Button(MemoryCopy.saveRule) {
                             editing = false
                             perform(.saveRule)
@@ -106,12 +106,12 @@ struct AnswerFields: View {
 
     var body: some View {
         ForEach(form.fields) { field in
-            VStack(alignment: .leading, spacing: 4) {
-                Text(field.label).font(.system(size: 12)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
+                Text(field.label).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 if field.choices.isEmpty {
                     TextField(field.placeholder, text: binding(field.field))
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 13))
+                        .font(DS.Typography.body)
                 } else {
                     Picker(field.label, selection: binding(field.field)) {
                         Text("모름").tag("")

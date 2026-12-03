@@ -448,6 +448,31 @@ private let unreadTwo = UnreadBriefing(
         #expect(fallback.body == "고른 모델(opus · medium)로 시작하지 못했습니다. 브리핑은 나갔습니다")
         #expect(fallback.target == .settings)
     }
+
+    /// 와이어프레임 02-1의 문제 알림 다섯 가지와, 대기 건이 없을 때의 문장.
+    @Test func problemNotificationsMatchTheWireframe() {
+        func made(_ problem: BriefingProblem, pending: Int) -> (title: String, body: String) {
+            let notification = BriefingNotification.make(.problem(problem, pending: pending), style: .summary, timeZone: seoulZone)
+            return (notification.title, notification.body)
+        }
+        #expect(made(.runnerMissing(.claude), pending: 2) == ("Claude · 설치되지 않음", "claude 실행 파일을 찾지 못했습니다"))
+        #expect(made(.loginRequired(.claude), pending: 2) == ("Claude · 로그인 필요", "대기 중인 요청 2건은 로그인 뒤에 다시 확인합니다"))
+        #expect(made(.timedOut, pending: 2) == ("브리핑을 중단했습니다", "10분 안에 끝나지 않았습니다. 대기 중인 요청은 5분 뒤에 다시 확인합니다"))
+        #expect(made(.doorayAuth, pending: 2) == ("Dooray에 연결하지 못했습니다", "업무 목록과 브리핑이 모두 멈춥니다"))
+        #expect(made(.runFailed, pending: 2) == ("브리핑을 실행하지 못했습니다", "대기 중인 요청 2건은 대기 시간이 지나면 다시 확인합니다"))
+        #expect(made(.loginRequired(.claude), pending: 0).body == "로그인 뒤에 브리핑을 다시 시작합니다")
+        #expect(made(.runFailed, pending: 0).body == "다음 새 요청 때 다시 실행합니다")
+    }
+
+    /// 같은 원인의 알림은 식별자가 같아 알림 센터에서 하나로 바뀐다.
+    @Test func theSameCauseReplacesTheEarlierNotification() {
+        func id(_ problem: BriefingProblem, pending: Int) -> String {
+            BriefingNotification.make(.problem(problem, pending: pending), style: .summary, timeZone: seoulZone).id
+        }
+        #expect(id(.loginRequired(.claude), pending: 2) == id(.loginRequired(.claude), pending: 0))
+        #expect(id(.runFailed, pending: 1) == id(.runFailed, pending: 3))
+        #expect(id(.runFailed, pending: 1) != id(.timedOut, pending: 1))
+    }
 }
 
 /// 알림 센터 대신 보낸 알림을 기록한다.

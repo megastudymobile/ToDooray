@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "day": "2026-12-02",
+  "briefings": [
+    {
+      "id": "00000000-0000-0000-0002-000000001120",
+      "kind": "realtime",
+      "createdAt": "2026-12-02T11:20:00+09:00",
+      "runner": "claude",
+      "todos": [
+        {
+          "refs": ["slack:CEXAMPLE:1764642000.000100"],
+          "title": "앱 버전 확인",
+          "nextAction": "배포 기록을 확인하고 스레드에 답한다.",
+          "due": "12/2(수) 16:00",
+          "dueAt": "2026-12-02T16:00:00+09:00",
+          "place": "QA 채널",
+          "receivedAt": "2026-12-02T11:20:00+09:00"
+        }
+      ],
+      "handled": [],
+      "digests": [],
+      "coverage": { "checked": { "slack": 4 }, "unavailable": {}, "partial": [] }
+    },
+    {
+      "id": "00000000-0000-0000-0002-000000001402",
+      "kind": "realtime",
+      "createdAt": "2026-12-02T14:02:00+09:00",
+      "runner": "claude",
+      "todos": [
+        {
+          "refs": ["task:12"],
+          "title": "결제 오류 재현 결과 공유",
+          "nextAction": "QA 담당 김예시에게 업무 댓글로 재현 결과를 답한다.",
+          "due": "12/3(목)",
+          "dueAt": "2026-12-04T00:00:00+09:00",
+          "place": "예시-프로젝트/12",
+          "receivedAt": "2026-12-02T14:02:00+09:00"
+        },
+        {
+          "refs": ["chat:2001:2201"],
+          "title": "주간 보고 초안 공유",
+          "nextAction": "예시 팀 방에 초안을 올린다.",
+          "place": "예시 팀 방",
+          "receivedAt": "2026-12-02T13:58:00+09:00"
+        }
+      ],
+      "handled": [],
+      "digests": [],
+      "coverage": { "checked": { "task": 2, "chat": 5 }, "unavailable": {}, "partial": [] }
+    },
+    {
+      "id": "00000000-0000-0000-0002-000000001420",
+      "kind": "realtime",
+      "createdAt": "2026-12-02T14:20:00+09:00",
+      "runner": "claude",
+      "todos": [],
+      "handled": [],
+      "digests": [],
+      "coverage": { "checked": { "chat": 1 }, "unavailable": {}, "partial": [] }
+    }
+  ],
+  "actions": [
+    { "action": "done", "ref": "slack:CEXAMPLE:1764642000.000100", "at": "2026-12-02T11:42:00+09:00" }
+  ]
+}

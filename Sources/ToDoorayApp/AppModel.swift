@@ -1,9 +1,10 @@
 import AppKit
+import Briefing
 import DooraySync
 import Observation
 
 /// Owns the app state, the sync lifecycle and the update check. It is the only writer of
-/// `state`, `now`, `settings`, `filter`, `milestoneLoads` and `update`. Views, the status
+/// `state`, `now`, `settings`, `filter`, `milestoneLoads`, `update` and `briefing`. Views, the status
 /// item, the panel and the debug console read them.
 @MainActor
 @Observable
@@ -14,6 +15,8 @@ final class AppModel {
     private(set) var now: Date
     private(set) var settings: Settings
     private(set) var filter: TaskFilter
+    /// 브리핑 탭의 값. 바꾸는 곳은 `setBriefing`뿐이다.
+    private(set) var briefing: BriefingPreferences
     /// Keyed by project id. Filled only while the settings window shows a project's
     /// milestones, never by the poll.
     private(set) var milestoneLoads: [String: MilestoneLoad] = [:]
@@ -29,6 +32,14 @@ final class AppModel {
     /// a state line even when a failed check changes nothing else.
     private(set) var lastUpdateCheckEnd: Date?
     var currentVersion: AppVersion? { feed?.currentVersion }
+
+    /// 브리핑 상태와 알림 규칙. `handleBriefing`만 바꾼다.
+    private(set) var briefingMonitor = BriefingMonitor()
+    /// 메뉴바와 패널이 그리는 브리핑 상태.
+    var briefingState: BriefingState { briefingMonitor.state }
+    /// 사용자가 패널의 브리핑 켜기 안내를 닫았는지. 이번 실행 동안만 기억한다.
+    private(set) var briefingPromoDismissed = false
+    @ObservationIgnored let notifier: Notifier?
 
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let feed: ReleaseFeed?
@@ -50,14 +61,27 @@ final class AppModel {
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
+    /// 실시간 브리핑과 오늘 전체 브리핑을 돌리는 감시기. `attachWatcher` 전에는 없다.
+    @ObservationIgnored private(set) var watcher: Watcher?
+    /// 감시기가 브리핑을 저장했다. 브리핑 창이 기록을 다시 읽는다.
+    @ObservationIgnored var onBriefingStored: (() -> Void)?
+    #if DEBUG
+    /// 디버그 콘솔이 감시기의 일을 한 줄씩 출력한다.
+    @ObservationIgnored var onWatchEvent: ((WatchEvent) -> Void)?
+    /// 시계가 멈춰 있으면 분 단위 heartbeat는 감시기를 돌리지 않는다. 같은 시각을 되풀이해 읽을
+    /// 뿐이기 때문이다. 콘솔의 `briefing tick`이 시계를 옮기며 돌린다.
+    @ObservationIgnored private var clockFrozen = false
+    #endif
 
-    init(store: SettingsStore, feed: ReleaseFeed?, clock: @escaping () -> Date = Date.init) {
+    init(store: SettingsStore, feed: ReleaseFeed?, notifier: Notifier? = nil, clock: @escaping () -> Date = Date.init) {
         self.store = store
         self.feed = feed
+        self.notifier = notifier
         self.clock = clock
         now = clock()
         settings = store.load()
         filter = store.loadFilter()
+        briefing = store.loadBriefing()
     }
 
     func start() {
@@ -136,6 +160,51 @@ final class AppModel {
         store.saveFilter(filter)
     }
 
+    func setBriefing(_ briefing: BriefingPreferences) {
+        self.briefing = briefing
+        store.saveBriefing(briefing)
+        // 끄기와 켜기가 다음 heartbeat를 기다리지 않고 메뉴바에 보이게 한다.
+        scheduledBriefingTick()
+    }
+
+    /// 브리핑 감시기를 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
+    /// 감시 커서를 그 안에 둔다. `memory`는 판단 맥락을 읽고 전체 브리핑의 제안을 보탠다.
+    func attachWatcher(runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL, memory: MemoryStore? = nil) {
+        let watcher = Watcher(
+            runner: runner,
+            store: briefingStore,
+            cursorFile: BriefingCursorFile(directory: directory),
+            memory: memory,
+            clock: { [weak self] in self?.clock() ?? Date() }
+        )
+        watcher.onEvent = { [weak self] event in self?.receive(event) }
+        self.watcher = watcher
+    }
+
+    /// 감시기가 지금 따르는 설정.
+    var watchConfig: WatchConfig {
+        let isOn = briefing.enabled && briefing.onboarded
+        return WatchConfig(isOn: isOn && briefing.settings.realtime.enabled, fullOn: isOn, settings: briefing.settings)
+    }
+
+    /// 패널의 "지금 확인". 대기 시간을 건너뛰고 지금 확인해서 새 요청이 있으면 바로 실시간 브리핑을
+    /// 실행한다. 실행 중이면 아무것도 하지 않는다.
+    @discardableResult
+    func briefNow() -> Task<Bool, Never> {
+        guard !suspended, let watcher, let client else { return Task { false } }
+        let config = watchConfig
+        return Task { await watcher.runNow(config: config, sources: client) }
+    }
+
+    /// 브리핑 창의 "지금 브리핑". 일정을 기다리지 않고 오늘 전체 브리핑을 지금 실행한다. 실행 중이면
+    /// 아무것도 하지 않는다.
+    @discardableResult
+    func briefFullNow() -> Task<Bool, Never> {
+        guard !suspended, let watcher, let client else { return Task { false } }
+        let config = watchConfig
+        return Task { await watcher.runFullNow(config: config, sources: client) }
+    }
+
     var filterChoices: [ProjectChoice] {
         filter.choices(
             tasks: state.snapshot?.tasks ?? [],
@@ -187,16 +256,82 @@ final class AppModel {
         }
     }
 
+    /// 감시기가 브리핑 상태를 바꾼다. 상태가 정한 알림을 `style` 방식으로 보내고, 그 결과를 기다릴 수
+    /// 있는 작업을 돌려준다.
+    @discardableResult
+    func handleBriefing(_ event: BriefingEvent, notify style: NotifyStyle = .summary) -> Task<[NotificationPost], Never> {
+        let alerts = briefingMonitor.handle(event, now: clock(), timeZone: .current)
+        guard let notifier, !alerts.isEmpty else { return Task { [] } }
+        return Task {
+            var posts: [NotificationPost] = []
+            for alert in alerts {
+                posts.append(await notifier.post(alert, style: style))
+            }
+            return posts
+        }
+    }
+
+    /// 앱 시계의 지금. `now`와 달리 분마다 기다리지 않아 초 단위 표시에 쓴다. 관찰되지 않으므로
+    /// 부르는 쪽이 다시 그릴 때를 정한다.
+    var currentTime: Date { clock() }
+
+    func dismissBriefingPromo() {
+        briefingPromoDismissed = true
+    }
+
     func webURL(for task: DoorayTask) -> URL? {
         settings.webBase.map(task.webURL(tenant:))
     }
 
     #if DEBUG
+    /// 디버그 콘솔이 브리핑 상태를 바로 넣는다. 알림은 보내지 않는다.
+    func forceBriefing(_ state: BriefingState) {
+        briefingMonitor.force(state)
+    }
+
     func freezeClock(at date: Date) {
         clock = { date }
         now = date
+        clockFrozen = true
+    }
+
+    /// 콘솔의 `briefing tick`. 시계를 `date`로 옮겨 heartbeat를 한 번 돌리고, 그 동기화와 감시 확인,
+    /// 그 틱이 시작한 실행이 끝날 때까지 기다린다.
+    func debugHeartbeat(at date: Date) async {
+        freezeClock(at: date)
+        refresh(.timer)
+        let sync = syncTask
+        await tickBriefing()?.value
+        await sync?.value
+        await watcher?.waitForRun()
     }
     #endif
+
+    /// 감시기의 일을 메뉴바·패널 상태와 알림으로 바꾼다.
+    private func receive(_ event: WatchEvent) {
+        #if DEBUG
+        onWatchEvent?(event)
+        #endif
+        if case .delivered = event { onBriefingStored?() }
+        guard let mapped = BriefingEvent(event, nextFull: watcher?.nextFullRun(config: watchConfig)) else { return }
+        handleBriefing(mapped, notify: briefing.settings.realtime.notify)
+    }
+
+    /// heartbeat, 깨어남, 설정 변경이 부른다.
+    private func scheduledBriefingTick() {
+        #if DEBUG
+        if clockFrozen { return }
+        #endif
+        tickBriefing()
+    }
+
+    /// 감시기 틱 하나를 시작한다. 잠자는 중이거나 Dooray 연결이 없으면 하지 않는다.
+    @discardableResult
+    private func tickBriefing() -> Task<Void, Never>? {
+        guard !suspended, let watcher, let client else { return nil }
+        let config = watchConfig
+        return Task { await watcher.tick(config: config, sources: client) }
+    }
 
     private func adoptIdentity(reason: RefreshReason) {
         generation += 1
@@ -220,6 +355,7 @@ final class AppModel {
         now = clock()
         refresh(.timer)
         checkForUpdate()
+        scheduledBriefingTick()
     }
 
     /// Timed with the real clock, not `clock`, which a Debug run may have frozen.
@@ -267,6 +403,7 @@ final class AppModel {
             guard let self, !Task.isCancelled else { return }
             self.suspended = false
             self.refresh(.wake)
+            self.scheduledBriefingTick()
         }
     }
 }

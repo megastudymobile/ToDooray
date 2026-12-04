@@ -1,0 +1,36 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000911",
+      "seq": 911,
+      "sentAt": "2026-12-02T01:29:30Z",
+      "text": "점심은 12시에 1층에서 모여요",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000003"
+        }
+      }
+    },
+    {
+      "id": "2100000000000000910",
+      "seq": 910,
+      "sentAt": "2026-12-02T00:40:00Z",
+      "text": "오늘 배포는 오후 4시입니다",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000003"
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}

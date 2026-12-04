@@ -13,11 +13,13 @@ public actor DoorayClient {
     private let apiBase: URL
     private let token: APIToken
     private let transport: any HTTPTransport
-    private let policy: SyncPolicy
+    let policy: SyncPolicy
     private let log = Logger(subsystem: "ToDooray", category: "sync")
 
     private var memberID: MemberID?
     private var workflowTables: [ProjectID: WorkflowTable] = [:]
+    /// 응답에서 보았거나 수집이 조회한 멤버 이름. 실패한 조회는 남기지 않는다.
+    var memberNames: [MemberID: String] = [:]
     /// When any request sees 429, every request waits until this instant.
     private var resumeAt: Date?
 
@@ -70,11 +72,19 @@ public actor DoorayClient {
             .map { Milestone(id: $0.id, name: $0.name) }
     }
 
-    private func member() async throws(DoorayError) -> MemberID {
+    func member() async throws(DoorayError) -> MemberID {
         if let memberID { return memberID }
         let me: MemberDTO = try await one(.me)
         memberID = me.id
+        if let name = me.name, !name.isEmpty { memberNames[me.id] = clipped(name, limit: 100) }
         return me.id
+    }
+
+    /// 내 이름. 실시간 브리핑이 "내 이름이 들어간 메시지"를 알아보는 데 쓴다. 내 멤버 ID를 이미
+    /// 읽었으면 요청을 보내지 않는다. 이름을 알 수 없으면 빈 문자열이다.
+    public func myName() async throws(DoorayError) -> String {
+        let me = try await member()
+        return memberNames[me] ?? ""
     }
 
     /// nil when the project answers 403 or 404.
@@ -121,29 +131,36 @@ public actor DoorayClient {
 
     /// Stops at `totalCount`, at an empty page, or at `policy.maxPages`, so a wrong or shifting
     /// `totalCount` cannot loop forever. Callers dedupe by id.
-    private func allPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> [Item] {
+    func allPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> [Item] {
+        try await collectPages(endpoint).items
+    }
+
+    /// `policy.maxPages`에서 멈췄고 더 읽을 것이 남았는지도 알려 주는 `allPages`.
+    func collectPages<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> (items: [Item], truncated: Bool) {
         var items: [Item] = []
         for index in 0..<policy.maxPages {
             let envelope: Envelope<[Item]> = try await send(endpoint, page: Page(index: index, size: policy.pageSize))
             let batch = envelope.result ?? []
             items += batch
-            if batch.isEmpty { break }
-            if let totalCount = envelope.totalCount {
-                if items.count >= totalCount { break }
-            } else if batch.count < policy.pageSize {
-                break
-            }
+            if isLastPage(batch.count, total: items.count, envelope.totalCount) { return (items, false) }
         }
-        return items
+        return (items, true)
     }
 
-    private func one<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> Item {
+    /// `docs/dooray-api.md`의 페이지 넘기기 중단 규칙. 페이지 한도는 따로 본다.
+    func isLastPage(_ batchCount: Int, total: Int, _ totalCount: Int?) -> Bool {
+        if batchCount == 0 { return true }
+        if let totalCount { return total >= totalCount }
+        return batchCount < policy.pageSize
+    }
+
+    func one<Item: Decodable & Sendable>(_ endpoint: Endpoint) async throws(DoorayError) -> Item {
         let envelope: Envelope<Item> = try await send(endpoint, page: nil)
         guard let result = envelope.result else { throw .invalidResponse("result") }
         return result
     }
 
-    private func send<Payload: Decodable>(_ endpoint: Endpoint, page: Page?) async throws(DoorayError) -> Envelope<Payload> {
+    func send<Payload: Decodable>(_ endpoint: Endpoint, page: Page?) async throws(DoorayError) -> Envelope<Payload> {
         let request = HTTPRequest(
             url: endpoint.url(base: apiBase, page: page),
             headers: ["Authorization": "dooray-api \(token.reveal())", "Accept": "application/json"]

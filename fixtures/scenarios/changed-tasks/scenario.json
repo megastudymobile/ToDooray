@@ -1,0 +1,141 @@
+{
+  "description": "프로젝트 두 개에서 09:00 이후 바뀐 업무. 그룹으로 배정된 업무(내 댓글과 남의 댓글, 이벤트, 범위 밖 댓글), 참조만 된 업무, 내가 등록한 닫힌 업무, HTML 본문이 있는 새 배정 업무가 관련 업무다. 나와 관계없는 새 업무는 others로만 넘긴다. 관계없고 새 업무도 아닌 업무와 범위 밖에서 수정된 업무는 버린다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "taskChanges",
+    "since": "2026-12-02T09:00:00+09:00"
+  },
+  "requests": [
+    {
+      "path": "/common/v1/members/me",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/members-me.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects",
+      "query": {
+        "member": "me",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/projects-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000001-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000101/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000101.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000102/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000102.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000201/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000201.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000203/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000203.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000201",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000201.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000004",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000004.json"
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

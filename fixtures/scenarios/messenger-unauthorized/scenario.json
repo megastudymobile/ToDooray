@@ -1,0 +1,56 @@
+{
+  "description": "방 하나의 로그 호출이 401이면 다른 방을 읽었어도 스캔 전체가 unauthorized로 끝난다. 401은 방 하나의 실패로 기록하지 않는다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "messenger",
+    "defaultSince": "2026-12-02T09:00:00+09:00",
+    "roomSince": {}
+  },
+  "requests": [
+    {
+      "path": "/messenger/v1/channels",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/channels.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000031/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000031-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000032/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 401
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000002",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000002.json"
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

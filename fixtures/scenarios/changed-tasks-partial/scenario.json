@@ -1,0 +1,178 @@
+{
+  "description": "한 페이지 3개, 최대 1페이지라 프로젝트 목록이 4개 중 3개에서 끊긴다(projectLimit). FE는 업무 목록이 403(postsFailed), APP는 다섯 페이지가 모두 범위 안이고 더 남았다(postLimit). OPS의 참조 업무는 댓글 호출이 500(commentsFailed)이라 본문도 읽지 않고, 새 배정 업무는 본문 호출이 404(postFailed)다. 실패해도 나머지 업무는 넘긴다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "pageSize": 3,
+  "maxPages": 1,
+  "scan": {
+    "kind": "taskChanges",
+    "since": "2026-12-02T09:00:00+09:00"
+  },
+  "requests": [
+    {
+      "path": "/common/v1/members/me",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/members-me.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects",
+      "query": {
+        "member": "me",
+        "page": "0",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/projects-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 403
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "1",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "2",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-2.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "3",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-3.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "4",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000002-4.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "3"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000003-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000351/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 500
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000352/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000352.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000352",
+      "responses": [
+        {
+          "status": 404
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

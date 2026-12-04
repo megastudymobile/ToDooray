@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Briefing
 import DooraySync
 
 /// Makes the real app scriptable in Debug builds. It is compiled out of Release.
@@ -12,12 +13,146 @@ import DooraySync
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
+///     settings <tab>   위와 같고, 창을 `connect`, `filter`, `briefing` 탭으로 바꾼다
+///     settings height <points>
+///                      {"type":"ok"}: 브리핑 탭과 연결 탭의 높이를 바꾼다. 탭 전체를 한 장에 저장할 때 쓴다
+///     hours            {"type":"window","name":"hours",…}: 브리핑 탭에서 요일별 시간 시트를 열고,
+///                      시트가 뜬 뒤에 응답한다. `hours close`는 저장하지 않고 닫는다
+///     onboarding       {"type":"onboarding",…}: 처음 켜기 창을 열고, 두 실행기의 로그인 상태를
+///                      확인한 뒤에 응답한다. 상태는 구독 종류만 담는다
+///     onboarding policy on|off   {"type":"onboarding",…}: 사내 정책 확인 체크
+///     onboarding start {"type":"onboarding",…}: "브리핑 시작"을 누른다. 시작할 수 없으면 error
 ///     now <ISO 8601>   {"type":"ok"}, and the render clock is frozen there
 ///     filter <json>    {"type":"ok"}, and the task filter is set; `filter null` clears it.
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group
 ///     choices          {"type":"choices","projects":[…]}, the settings list with each project's milestone load
 ///     milestones <id>  {"type":"milestones", ...} once the project's milestone load settles
+///     appearance light|dark|system
+///                      {"type":"ok"}: 앱 전체의 라이트·다크를 바꾼다(`NSApp.appearance`). 시스템 설정을
+///                      건드리지 않고 다크 화면을 저장할 때 쓴다. system은 시스템 설정을 다시 따른다
 ///     quit             the process exits
+///
+/// 브리핑 창은 저장소만 읽으므로 fixture로 처음부터 끝까지 움직일 수 있다:
+///
+///     briefing load <file.json>        {"type":"loaded","day":"2026-12-02","briefings":3,"actions":1}.
+///                                      날짜 기록 fixture를 저장소의 덧붙이기 경로로 쓴다.
+///                                      이미 파일이 있는 날짜는 거절한다
+///     briefing open [YYYY-MM-DD [briefingId]]
+///                                      {"type":"briefing", ...}: 그 날짜(생략하면 오늘)로 창을
+///                                      열고, 다 그린 뒤에 응답한다. briefingId를 주면 알림을 눌렀을
+///                                      때처럼 그 버블로 스크롤하고 `focus`에 그 줄이 나온다
+///     briefing filter all|open         {"type":"briefing", ...}: "전체" 또는 "미처리만"으로 바꾼다
+///     briefing act done|notTodo|undo <ref>
+///                                      {"type":"briefing", ...}: 행동을 오늘 파일에 덧붙인 뒤
+///                                      응답한다. 예: `briefing act done task:12`
+///     briefing status on|off           {"type":"briefing", ...}: on은 기본 브리핑 설정을 쓴다.
+///                                      빈 상태와 아래 줄을 확인할 때 쓴다
+///     briefing settings [json]         {"type":"briefingSettings","briefing":{…}}: 브리핑 탭의 값을
+///                                      바꾼다. 생략하면 읽기만 한다. JSON은
+///                                      `{"enabled":true,"onboarded":true,"settings":{…}}`이고 빠진 키는
+///                                      기본값이다. `settings`는 `BriefingSettings`의 JSON이다
+///     briefing retention <today|days7|days30|days90|year1>
+///                                      {"type":"retention",…}: 탭의 보관 기간 선택과 같다. 줄이면
+///                                      확인 창을 띄우고 `pending`에 지울 날짜를 담는다
+///     briefing retention confirm|cancel
+///                                      {"type":"retention",…}: 확인 창의 "지우기" 또는 "취소".
+///                                      지우기는 저장한 뒤 오래된 날짜 파일을 지우고 응답한다
+///     briefing seen <ISO 8601>         {"type":"briefing", ...}: 이 시각 뒤의 브리핑 앞에
+///                                      "여기부터 새 브리핑" 표시를 그린다
+///     briefing resize <w> <h>          {"type":"briefing", ...}: 창 내용 크기를 바꾼다. 긴 대화를
+///                                      한 장에 저장할 때 쓴다
+///
+/// 메뉴바·패널의 브리핑 상태와 macOS 알림:
+///
+///     briefing state <json>            {"type":"ok"}, 그리고 상태 줄. 브리핑 상태를 바로 넣는다.
+///                                      알림은 보내지 않는다. `state`는 off, outsideHours
+///                                      (nextStart), idle(lastChecked, nextFull), detected(count,
+///                                      runAt), running(count, startedAt), unread(count, title, at,
+///                                      briefingId), problem(problem, runner, pending) 중 하나.
+///                                      problem은 runnerMissing, loginRequired, timedOut,
+///                                      doorayAuth, runFailed. 예: `briefing state {"state":"problem",
+///                                      "problem":"loginRequired","runner":"claude","pending":2}`
+///     briefing notify <file.json> [summary|count]
+///                                      {"type":"notified","state":…,"posts":[{"id","title","body",
+///                                      "error"}]}. 브리핑 하나의 fixture를 저장소에 덧붙이고(이미
+///                                      있으면 그대로) 감시기와 같은 경로(`handleBriefing(.delivered)`)로
+///                                      알림을 보낸다. `error`는 보내지 못한 이유
+///     notifications                    {"type":"notifications","authorization":…,"delivered":[…]}:
+///                                      알림 권한과 알림 센터에 쌓인 알림(`getDeliveredNotifications`)
+///     notifications request            위와 같고, 그 전에 알림 권한을 요청한다. 정하지 않았으면
+///                                      macOS 대화상자가 뜨므로 사람이 실행한다
+///     notifications click briefing:<id>@<YYYY-MM-DD>|settings
+///                                      알림을 눌렀을 때와 같은 경로(`Notifier.open(userInfo:)`)로
+///                                      연다. 브리핑이면 창이 열린 뒤 {"type":"briefing", ...},
+///                                      설정이면 {"type":"window","name":"settings", ...}
+///
+///     slack            {"type":"slack","statuses":{"claude":{…},"codex":{…}}}: 연결 탭이 아는 실행기별
+///                      Slack 상태. 연결 탭을 연 뒤에는 오늘 브리핑의 확인 범위도 반영돼 있다
+///     slack probe [claude|codex]
+///                      위와 같고, 그 전에 그 실행기(생략하면 브리핑 실행기)로 "지금 확인"을 실제로
+///                      돌린다. 실행기에 묻는 것은 채널 목록 한 번이고, 상태에는 워크스페이스 이름과
+///                      채널 수만 담긴다. 메시지 글은 나오지 않는다
+///
+///     mail             {"type":"mail","hasAccount":…,"enabled":…,"active":…,"status":…,"checking":…,
+///                      "watcherReadsMail":…}: 연결 탭의 메일 계정 상태와 감시기가 메일을 읽을 수 있는지.
+///                      주소와 비밀번호는 담지 않는다
+///     mail force connected|authFailed|unreachable|failed|none
+///                      위와 같고, 그 전에 상태를 바로 넣는다. 화면 캡처용이다
+///
+///     snapshot settings|briefing|panel|onboarding|sheet|memory <png path>
+///                                      {"type":"snapshot","name":…,"path":…,"size":[w,h]}: 열린
+///                                      창을 cacheDisplay(in:to:)로 그려 PNG로 저장한다. `sheet`는
+///                                      설정 창(없으면 처음 켜기 창)에 붙은 시트나 확인 창이다.
+///                                      `screencapture -l`과 달리 화면 기록 권한이 필요 없다.
+///                                      Liquid Glass 같은 효과 레이어는 그려지지 않는다
+///
+/// 브리핑 감시기(실시간 브리핑과 오늘 전체 브리핑). 시계를 옮기며 heartbeat를 돌리므로 한 시간치
+/// 확인을 몇 초에 돌린다:
+///
+///     briefing tick <ISO 8601>         {"type":"tick","at":…,"started":["full"|"realtime"],"watch":{…}}.
+///                                      시계를 그 시각에 멈추고 분 단위 heartbeat를 한 번 돌린다(작업
+///                                      목록 동기화, 감시 확인, 전체 브리핑 차례 확인). 동기화, 확인,
+///                                      그 틱이 시작한 AI 실행이 모두 끝난 뒤에 응답한다. `started`는
+///                                      그 틱이 시작한 실행의 종류다. 전체 브리핑 차례가 온 틱은
+///                                      `["full"]`이고 그 틱은 실시간 확인을 하지 않는다. 시계가 멈춰
+///                                      있는 동안(`TODOORAY_NOW`, `now`, 이 명령) 실제 heartbeat는
+///                                      감시기를 돌리지 않는다
+///     briefing watch                   {"type":"watch",…}: 상태(`phase`), 실행 중인 종류(`running`),
+///                                      대기·실행 중 요청 수, 실행 시각, 모아 둔 메시지·업무 수, 두
+///                                      커서(`live`: 읽은 범위, `saved`: 파일에 있는 처리한 범위)의
+///                                      요약, 마지막 전체 브리핑 시각(`lastFullAt`)과 다음 시각(`nextFull`)
+///     briefing now                     {"type":"ok","accepted":true|false}: 패널의 "지금 확인"과 같다.
+///                                      확인과 그 실행이 끝난 뒤에 응답한다
+///     briefing full                    {"type":"ok","accepted":true|false}: 브리핑 창의 "지금 브리핑"과
+///                                      같다. 일정과 관계없이 오늘 전체 브리핑을 실행하고, 수집과 그
+///                                      실행이 끝난 뒤에 응답한다. 업무 시간 밖이거나 실행 중이면 false
+///
+/// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"fullStarted"|
+/// "delivered"|"failed"|"modelFellBack"|"checked"|"waitingForFull"|"outsideHours"|"turnedOff",…} 한
+/// 줄을 출력한다. `delivered`에는 브리핑 종류(`kind`), ID, 할 일의 ref가, `fullStarted`에는 일정의
+/// 실행 시각(`slot`, "지금 브리핑"이면 없음)이 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
+/// (`tools/fake-runner/fake-runner.sh`). 실행기의 작업 폴더는 `TODOORAY_BRIEFINGS` 옆의 `runner`다.
+///
+/// briefing 응답에는 보고 있는 `day`, 날짜 화살표, 줄 종류 `kinds`(순서대로), 카드마다 줄 위치·ref·
+/// 상태, 확인 요청 버블(`questions`)과 판단 규칙 제안(`suggestion`), 명령을 받은 때부터 응답까지의
+/// `elapsedMs`가 들어 있다.
+///
+/// 브리핑 메모리(`MemoryConsole.swift`). 메모리 파일은 `TODOORAY_BRIEFINGS` 폴더의 `memory.json`이다:
+///
+///     memory                           {"type":"memory","memory":{…},"page":{…},"error":…}: 저장된 메모리(파일과
+///                                      같은 JSON)와 메모리 창이 보여 주는 요약(확인 요청 문장, 항목별 배지)
+///     memory set <json>                위와 같고, 그 전에 메모리를 통째로 바꾼다. JSON은 `memory.json`과 같은
+///                                      모양(`{"version":1,"me":{},"rules":[],"people":{},…}`)이다
+///     memory learn <json>              {"type":"learned","result":{…}} 뒤에 메모리 줄. 전체 브리핑이 낸 것처럼
+///                                      제안을 보탠다. JSON은 `memory.py learn --json`과 같은 모양이다.
+///                                      규칙에 맞지 않으면 error에 이유가 나온다
+///     memory open [person|project|term]
+///                                      {"type":"window","name":"memory",…}: 메모리 창을 그 탭으로 연다
+///     memory answer <json>             {"type":"briefing",…}: 확인 요청 버블의 "저장"과 같은 길로 답한다.
+///                                      `{"kind":"person","name":"천예시","fields":{"team":"QA팀","role":"파트장"}}`
+///     memory mute <kind> <name>        {"type":"briefing",…}: 확인 요청 버블의 "묻지 않기"
+///     briefing rule edit <문장>         {"type":"briefing",…}: 판단 규칙 제안의 문장을 고친다
+///     briefing rule save|once          {"type":"briefing",…}: 제안의 "규칙으로 저장" 또는 "이번만"
 ///
 /// A state line is also printed whenever the app state, the update status or the menu bar
 /// form changes, or an update check ends, so a driver waits for `"kind":"loaded"` or
@@ -30,40 +165,79 @@ import DooraySync
 /// command. Without `releasesURL` or `TODOORAY_RELEASES_URL` the run checks for no update.
 /// `TODOORAY_NOW=<ISO 8601>` freezes the clock from launch, and `TODOORAY_VERSION=<x.y.z>`
 /// pins the version the update check compares against.
+/// `TODOORAY_BRIEFINGS=<dir>`는 브리핑 저장소를 Application Support 대신 그 폴더에 둔다.
+/// `TODOORAY_CONFIG` 파일의 `briefing`은 브리핑 탭의 값이고 `briefing settings`와 같은 JSON이다.
+/// `TODOORAY_LAUNCH_AGENTS=<dir>`는 기존 브리핑 감시 LaunchAgent를 `~/Library/LaunchAgents` 대신
+/// 그 폴더에서 찾는다. 기존 설정 파일은 기존 브리핑과 같이 `DOORAY_BRIEFING_SETTINGS`나
+/// `XDG_CONFIG_HOME`으로 가리킨다.
 @MainActor
 final class DebugConsole {
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["TODOORAY_CONSOLE"] == "1"
     }
 
-    private let model: AppModel
+    let model: AppModel
     private let statusItem: StatusItemController
     private let panel: PanelController
     private let settingsWindow: SettingsWindowController
+    let briefingWindow: BriefingWindowController
+    private let onboardingWindow: OnboardingWindowController
+    let memoryWindow: MemoryWindowController
+    /// `briefing tick`이 도는 동안 그 틱이 시작한 실행의 종류를 모은다.
+    private var tickStarts: [String]?
 
-    init(model: AppModel, statusItem: StatusItemController, panel: PanelController, settingsWindow: SettingsWindowController) {
+    init(
+        model: AppModel,
+        statusItem: StatusItemController,
+        panel: PanelController,
+        settingsWindow: SettingsWindowController,
+        briefingWindow: BriefingWindowController,
+        onboardingWindow: OnboardingWindowController,
+        memoryWindow: MemoryWindowController
+    ) {
         self.model = model
         self.statusItem = statusItem
         self.panel = panel
         self.settingsWindow = settingsWindow
+        self.briefingWindow = briefingWindow
+        self.onboardingWindow = onboardingWindow
+        self.memoryWindow = memoryWindow
     }
 
     func start() {
         Task { [weak self] in
             do {
+                // 명령을 하나씩 처리해서, 드라이버의 다음 줄이 이전 응답의 상태를 보게 한다.
                 for try await line in FileHandle.standardInput.bytes.lines {
-                    self?.handle(line)
+                    await self?.handle(line)
                 }
             } catch {}
             NSApp.terminate(nil)
         }
         rerunOnChange { [weak self] in self?.emitState() }
         statusItem.onChange = { [weak self] in self?.emitState() }
+        model.onWatchEvent = { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .runStarted: tickStarts?.append("realtime")
+            case .fullStarted: tickStarts?.append("full")
+            default: break
+            }
+            emit(WatchEventLine(event))
+        }
     }
 
-    private func handle(_ line: String) {
+    private func handle(_ line: String) async {
         let words = line.split(separator: " ", maxSplits: 1).map(String.init)
         switch words.first {
+        case "briefing":
+            await handleBriefing(words.count == 2 ? words[1] : "")
+        case "memory":
+            await handleMemory(words.count == 2 ? words[1] : "")
+        case "snapshot":
+            snapshot(words.count == 2 ? words[1] : "")
+        case "notifications":
+            await handleNotifications(words.count == 2 ? words[1] : "")
         case "state":
             emitState()
         case "open":
@@ -76,8 +250,39 @@ final class DebugConsole {
             model.refresh(.manual)
             emit(Reply(type: "ok"))
         case "settings":
-            settingsWindow.show()
+            var tab: SettingsTab?
+            if words.count == 2, words[1].hasPrefix("height ") {
+                guard let height = Double(words[1].dropFirst("height ".count)), height >= 200 else {
+                    emit(Reply(type: "error", message: "usage: settings height <points>"))
+                    return
+                }
+                settingsWindow.selection.briefingFormHeight = height
+                settingsWindow.selection.connectFormHeight = height
+                emit(Reply(type: "ok"))
+                return
+            }
+            if words.count == 2 {
+                guard let named = SettingsTab(rawValue: words[1]) else {
+                    emit(Reply(type: "error", message: "usage: settings [connect | filter | briefing]"))
+                    return
+                }
+                tab = named
+            }
+            settingsWindow.show(tab: tab)
             emit(WindowEvent(name: "settings", window: settingsWindow.visibleWindow))
+        case "hours" where words.count == 1:
+            settingsWindow.show(tab: .briefing)
+            settingsWindow.selection.showsHours = true
+            emit(WindowEvent(name: "hours", window: await waitForSheet()))
+        case "hours" where words.count == 2 && words[1] == "close":
+            settingsWindow.selection.showsHours = false
+            emit(Reply(type: "ok"))
+        case "onboarding":
+            await handleOnboarding(words.count == 2 ? words[1] : "")
+        case "slack":
+            await handleSlack(words.count == 2 ? words[1] : "")
+        case "mail":
+            handleMail(words.count == 2 ? words[1] : "")
         case "now":
             guard words.count == 2, let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
                 emit(Reply(type: "error", message: "usage: now <ISO 8601>"))
@@ -107,6 +312,14 @@ final class DebugConsole {
                 guard let self else { return }
                 self.emit(MilestonesEvent(projectID: projectID, load: self.model.milestoneLoads[projectID]))
             }
+        case "appearance":
+            let names: [String: NSAppearance.Name?] = ["light": .aqua, "dark": .darkAqua, "system": nil]
+            guard words.count == 2, let name = names[words[1]] else {
+                emit(Reply(type: "error", message: "usage: appearance light|dark|system"))
+                return
+            }
+            NSApp.appearance = name.flatMap(NSAppearance.init(named:))
+            emit(Reply(type: "ok"))
         case "quit":
             NSApp.terminate(nil)
         default:
@@ -118,7 +331,431 @@ final class DebugConsole {
         emit(DebugState(model: model, statusItem: statusItem, panel: panel))
     }
 
-    private func emit(_ value: some Encodable) {
+    // MARK: 브리핑
+
+    private func handleBriefing(_ arguments: String) async {
+        if arguments == "settings" || arguments.hasPrefix("settings ") {
+            setBriefingSettings(String(arguments.dropFirst("settings".count)).trimmingCharacters(in: .whitespaces))
+            return
+        }
+        if arguments.hasPrefix("retention ") {
+            await changeRetention(String(arguments.dropFirst("retention ".count)))
+            return
+        }
+        if arguments.hasPrefix("rule ") {
+            await handleRuleSuggestion(String(arguments.dropFirst("rule ".count)))
+            return
+        }
+        let started = ContinuousClock.now
+        let feed = briefingWindow.feed
+        let words = arguments.split(separator: " ").map(String.init)
+        switch (words.first, words.count) {
+        case ("load", 2):
+            await loadFixture(at: words[1])
+            return
+        case ("state", _):
+            setBriefingState(String(arguments.dropFirst("state".count)).trimmingCharacters(in: .whitespaces))
+            return
+        case ("notify", 2), ("notify", 3):
+            await notify(fixture: words[1], style: words.count == 3 ? words[2] : "summary")
+            return
+        case ("tick", 2):
+            guard let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
+                emit(Reply(type: "error", message: "usage: briefing tick <ISO 8601>"))
+                return
+            }
+            tickStarts = []
+            await model.debugHeartbeat(at: date)
+            let started = tickStarts ?? []
+            tickStarts = nil
+            emit(TickEvent(at: date, started: started, watch: WatchSummary(model: model)))
+            return
+        case ("watch", 1):
+            emit(WatchSummary(model: model))
+            return
+        case ("now", 1):
+            let accepted = await model.briefNow().value
+            await model.watcher?.waitForRun()
+            emit(BriefNowReply(accepted: accepted))
+            return
+        case ("full", 1):
+            let accepted = await model.briefFullNow().value
+            await model.watcher?.waitForRun()
+            emit(BriefNowReply(accepted: accepted))
+            return
+        case ("open", 1):
+            await briefingWindow.show()
+        case ("open", 2), ("open", 3):
+            guard let day = LocalDay(words[1]) else {
+                emit(Reply(type: "error", message: "usage: briefing open [YYYY-MM-DD [briefingId]]"))
+                return
+            }
+            var focus: UUID?
+            if words.count == 3 {
+                guard let id = UUID(uuidString: words[2]) else {
+                    emit(Reply(type: "error", message: "usage: briefing open [YYYY-MM-DD [briefingId]]"))
+                    return
+                }
+                focus = id
+            }
+            await briefingWindow.show(day: day, focus: focus)
+        case ("filter", 2):
+            guard let filter = TranscriptFilter(rawValue: words[1]) else {
+                emit(Reply(type: "error", message: "usage: briefing filter all|open"))
+                return
+            }
+            feed.options.filter = filter
+        case ("act", 3):
+            guard let ref = ItemRef(words[2]), let kind = Self.actionKind(words[1], ref) else {
+                emit(Reply(type: "error", message: "usage: briefing act done|notTodo|undo <ref>"))
+                return
+            }
+            do throws(BriefingStoreError) {
+                try await feed.act(kind)
+            } catch {
+                emit(Reply(type: "error", message: BriefingFeed.describe(error)))
+                return
+            }
+        case ("status", 2) where ["on", "off"].contains(words[1]):
+            feed.status = words[1] == "on" ? .on(BriefingSettings()) : .off
+        case ("resize", 3):
+            guard let width = Double(words[1]), let height = Double(words[2]), let window = briefingWindow.visibleWindow else {
+                emit(Reply(type: "error", message: "usage: briefing resize <width> <height>, with the window open"))
+                return
+            }
+            window.setContentSize(NSSize(width: width, height: height))
+        case ("seen", 2):
+            guard let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
+                emit(Reply(type: "error", message: "usage: briefing seen <ISO 8601>"))
+                return
+            }
+            feed.options.seenUntil = date
+        default:
+            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize|settings|retention|state|notify|tick|watch|now …"))
+            return
+        }
+        // 응답 전에 그려서, 걸린 시간에 창 갱신까지 들어가게 한다.
+        if let window = briefingWindow.visibleWindow {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        let elapsed = ContinuousClock.now - started
+        emit(BriefingWindowEvent(feed: feed, window: briefingWindow.visibleWindow, elapsed: elapsed))
+    }
+
+    private static func actionKind(_ name: String, _ ref: ItemRef) -> UserAction.Kind? {
+        switch name {
+        case "done": .done(ref)
+        case "notTodo": .notTodo(ref)
+        case "undo": .undo(ref)
+        default: nil
+        }
+    }
+
+    /// 날짜 기록 fixture의 브리핑과 행동을 모두 저장소를 거쳐 덧붙인다. 파일이 앱이 쓰는 방식 그대로 만들어진다.
+    private func loadFixture(at path: String) async {
+        let store = briefingWindow.feed.store
+        let record: DayRecord
+        do {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            record = try decoder.decode(DayRecord.self, from: Data(contentsOf: URL(filePath: path)))
+        } catch {
+            emit(Reply(type: "error", message: "cannot read \(path): \(error)"))
+            return
+        }
+        let timeZone = TimeZone.current
+        let instants = record.briefings.map(\.createdAt) + record.actions.map(\.at)
+        guard instants.allSatisfy({ LocalDay(containing: $0, in: timeZone) == record.day }) else {
+            emit(Reply(type: "error", message: "every briefing and action must fall on \(record.day) in \(timeZone.identifier)"))
+            return
+        }
+        do throws(BriefingStoreError) {
+            guard try await !store.availableDays().contains(record.day) else {
+                emit(Reply(type: "error", message: "\(record.day) already has a file"))
+                return
+            }
+            for briefing in record.briefings {
+                try await store.append(briefing)
+            }
+            for action in record.actions {
+                try await store.append(action)
+            }
+        } catch {
+            emit(Reply(type: "error", message: BriefingFeed.describe(error)))
+            return
+        }
+        if briefingWindow.visibleWindow != nil {
+            await briefingWindow.feed.reload()
+        }
+        emit(LoadedEvent(day: record.day.description, briefings: record.briefings.count, actions: record.actions.count))
+    }
+
+    // MARK: 브리핑 설정
+
+    private func setBriefingSettings(_ json: String) {
+        if !json.isEmpty {
+            do {
+                model.setBriefing(try JSONDecoder().decode(BriefingPreferences.self, from: Data(json.utf8)))
+            } catch {
+                emit(Reply(type: "error", message: "usage: briefing settings [json]: \(error)"))
+                return
+            }
+        }
+        emit(BriefingSettingsEvent(briefing: model.briefing))
+    }
+
+    private func changeRetention(_ argument: String) async {
+        let editor = settingsWindow.briefing.retention
+        switch argument {
+        case "confirm":
+            guard editor.pending != nil else {
+                emit(Reply(type: "error", message: "no retention change is waiting"))
+                return
+            }
+            await editor.confirm()
+        case "cancel":
+            editor.cancel()
+        default:
+            guard let retention = Retention(rawValue: argument) else {
+                emit(Reply(type: "error", message: "usage: briefing retention today|days7|days30|days90|year1|confirm|cancel"))
+                return
+            }
+            await editor.request(retention)
+        }
+        emit(RetentionEvent(retention: model.briefing.settings.retention, editor: editor))
+    }
+
+    // MARK: Slack 연결
+
+    private func handleSlack(_ argument: String) async {
+        let slack = settingsWindow.briefing.slack
+        let words = argument.split(separator: " ").map(String.init)
+        switch (words.first, words.count) {
+        case (nil, _):
+            break
+        case ("probe", 1), ("probe", 2):
+            let settings = model.briefing.settings
+            let runner = words.count == 2 ? RunnerName(rawValue: words[1]) : settings.realtime.runner
+            guard let runner else {
+                emit(Reply(type: "error", message: "usage: slack probe [claude|codex]"))
+                return
+            }
+            await slack.check(runner, settings: settings).value
+        default:
+            emit(Reply(type: "error", message: "usage: slack | slack probe [claude|codex]"))
+            return
+        }
+        emit(SlackEvent(slack))
+    }
+
+    private func handleMail(_ argument: String) {
+        let mail = settingsWindow.briefing.mail
+        let now = model.currentTime
+        switch argument {
+        case "": break
+        case "force connected": mail.force(.connected(at: now))
+        case "force authFailed": mail.force(.authFailed(at: now))
+        case "force unreachable": mail.force(.unreachable(at: now))
+        case "force failed": mail.force(.failed(at: now))
+        case "force none": mail.force(nil)
+        default:
+            emit(Reply(type: "error", message: "usage: mail | mail force connected|authFailed|unreachable|failed|none"))
+            return
+        }
+        emit(MailLine(mail, watcherReadsMail: model.watcher?.mailSource != nil))
+    }
+
+    private func handleOnboarding(_ argument: String) async {
+        switch argument {
+        case "":
+            onboardingWindow.show()
+            await onboardingWindow.accounts.refresh().value
+        case "policy on", "policy off":
+            guard let flow = onboardingWindow.flow else {
+                emit(Reply(type: "error", message: "onboarding is not open"))
+                return
+            }
+            flow.policyAccepted = argument == "policy on"
+        case "start":
+            guard onboardingWindow.start() else {
+                emit(Reply(type: "error", message: "cannot start: check the policy box and log in to the chosen runner"))
+                return
+            }
+        default:
+            emit(Reply(type: "error", message: "usage: onboarding [policy on|off | start]"))
+            return
+        }
+        // 응답 전에 그려서, 바로 뒤의 snapshot이 바뀐 화면을 저장하게 한다.
+        if let window = onboardingWindow.visibleWindow {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        emit(OnboardingEvent(controller: onboardingWindow, model: model))
+    }
+
+    /// 설정 창에 시트가 붙을 때까지 2초까지 기다린다.
+    private func waitForSheet() async -> NSWindow? {
+        for _ in 0..<40 {
+            if let sheet = settingsWindow.visibleSheet { return sheet }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+
+    // MARK: 브리핑 상태와 알림
+
+    private func setBriefingState(_ json: String) {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let input: BriefingStateInput
+        do {
+            input = try decoder.decode(BriefingStateInput.self, from: Data(json.utf8))
+        } catch {
+            emit(Reply(type: "error", message: "usage: briefing state <json>: \(error)"))
+            return
+        }
+        guard let state = input.state(timeZone: .current) else {
+            emit(Reply(type: "error", message: "briefing state: missing or unknown fields for \(input.state)"))
+            return
+        }
+        model.forceBriefing(state)
+        emit(Reply(type: "ok"))
+    }
+
+    /// 브리핑 하나를 저장소에 덧붙이고 감시기와 같은 경로로 알림을 보낸다.
+    private func notify(fixture path: String, style name: String) async {
+        guard let style = NotifyStyle(rawValue: name) else {
+            emit(Reply(type: "error", message: "usage: briefing notify <file.json> [summary|count]"))
+            return
+        }
+        let briefing: Briefing
+        do {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            briefing = try decoder.decode(Briefing.self, from: Data(contentsOf: URL(filePath: path)))
+        } catch {
+            emit(Reply(type: "error", message: "cannot read \(path): \(error)"))
+            return
+        }
+        let store = briefingWindow.feed.store
+        let day = LocalDay(containing: briefing.createdAt, in: .current)
+        do throws(BriefingStoreError) {
+            if try await !store.record(for: day).briefings.contains(where: { $0.id == briefing.id }) {
+                try await store.append(briefing)
+            }
+        } catch {
+            emit(Reply(type: "error", message: BriefingFeed.describe(error)))
+            return
+        }
+        if briefingWindow.visibleWindow != nil {
+            await briefingWindow.feed.reload()
+        }
+        let posts = await model.handleBriefing(.delivered(briefing, nextFull: nil), notify: style).value
+        emit(NotifiedEvent(briefingID: briefing.id, state: model.briefingState.name, posts: posts))
+    }
+
+    private func handleNotifications(_ argument: String) async {
+        if argument.hasPrefix("click ") {
+            await click(String(argument.dropFirst("click ".count)))
+            return
+        }
+        guard let notifier = model.notifier, ["", "request"].contains(argument) else {
+            emit(Reply(type: "error", message: "usage: notifications [request | click <target>]"))
+            return
+        }
+        var requestError: String?
+        if argument == "request" {
+            do {
+                _ = try await notifier.requestAuthorization()
+            } catch {
+                requestError = error.localizedDescription
+            }
+        }
+        let authorization = await notifier.authorization()
+        let delivered = await notifier.delivered()
+        emit(NotificationsEvent(authorization: authorization.rawValue, requestError: requestError, delivered: delivered))
+    }
+
+    /// 알림 센터를 거치지 않고, 눌린 알림의 userInfo를 그대로 넘긴다.
+    private func click(_ target: String) async {
+        let userInfo: [String: String]
+        if target == "settings" {
+            userInfo = NotificationTarget.settings.userInfo
+        } else if target.hasPrefix("briefing:"), let at = target.firstIndex(of: "@"),
+                  let id = UUID(uuidString: String(target[target.index(target.startIndex, offsetBy: "briefing:".count)..<at])),
+                  let day = LocalDay(String(target[target.index(after: at)...])) {
+            userInfo = NotificationTarget.briefing(id: id, day: day).userInfo
+        } else {
+            emit(Reply(type: "error", message: "usage: notifications click briefing:<id>@<YYYY-MM-DD> | settings"))
+            return
+        }
+        guard let notifier = model.notifier else { return }
+        let started = ContinuousClock.now
+        notifier.open(userInfo: userInfo)
+        // 알림을 누르면 창은 비동기로 열린다. 열릴 때까지 기다린다.
+        for _ in 0..<40 {
+            if target == "settings" ? settingsWindow.visibleWindow != nil : briefingWindow.feed.focus != nil && briefingWindow.visibleWindow != nil {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if target == "settings" {
+            emit(WindowEvent(name: "settings", window: settingsWindow.visibleWindow))
+        } else {
+            if let window = briefingWindow.visibleWindow {
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+            }
+            emit(BriefingWindowEvent(feed: briefingWindow.feed, window: briefingWindow.visibleWindow, elapsed: ContinuousClock.now - started))
+        }
+    }
+
+    // MARK: 화면 저장
+
+    private func snapshot(_ arguments: String) {
+        let words = arguments.split(separator: " ", maxSplits: 1).map(String.init)
+        guard words.count == 2, ["settings", "briefing", "panel", "onboarding", "sheet", "memory"].contains(words[0]) else {
+            emit(Reply(type: "error", message: "usage: snapshot settings|briefing|panel|onboarding|sheet|memory <png path>"))
+            return
+        }
+        let window: NSWindow? = switch words[0] {
+        case "settings": settingsWindow.visibleWindow
+        case "briefing": briefingWindow.visibleWindow
+        case "memory": memoryWindow.visibleWindow
+        case "onboarding": onboardingWindow.visibleWindow
+        case "sheet": settingsWindow.visibleSheet ?? onboardingWindow.visibleWindow?.attachedSheet
+        default: panel.visibleWindow
+        }
+        guard let window else {
+            emit(Reply(type: "error", message: "\(words[0]) is not open"))
+            return
+        }
+        // 프레임 뷰는 제목 줄까지 그린다. 콘텐츠 뷰만으로는 제목이 없다.
+        guard let view = window.contentView?.superview ?? window.contentView else {
+            emit(Reply(type: "error", message: "\(words[0]) has no view"))
+            return
+        }
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            emit(Reply(type: "error", message: "cannot make a bitmap"))
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        do {
+            guard let png = bitmap.representation(using: .png, properties: [:]) else {
+                emit(Reply(type: "error", message: "cannot encode PNG"))
+                return
+            }
+            try png.write(to: URL(filePath: words[1]))
+        } catch {
+            emit(Reply(type: "error", message: "cannot write \(words[1]): \(error.localizedDescription)"))
+            return
+        }
+        emit(SnapshotEvent(name: words[0], path: words[1], size: [bitmap.pixelsWide, bitmap.pixelsHigh]))
+    }
+
+    func emit(_ value: some Encodable) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
@@ -128,12 +765,541 @@ final class DebugConsole {
     }
 }
 
-private struct Reply: Encodable {
+/// `briefing state`가 받는 JSON. 상태마다 필요한 필드만 쓴다.
+private struct BriefingStateInput: Decodable {
+    let state: String
+    var nextStart: Date?
+    var lastChecked: Date?
+    var nextFull: Date?
+    var runAt: Date?
+    var startedAt: Date?
+    var at: Date?
+    var count: Int?
+    var title: String?
+    var briefingId: UUID?
+    var problem: String?
+    var runner: RunnerName?
+    var pending: Int?
+
+    func state(timeZone: TimeZone) -> BriefingState? {
+        switch state {
+        case "off":
+            return .off
+        case "outsideHours":
+            return .outsideHours(nextStart: nextStart)
+        case "idle":
+            return .idle(lastChecked: lastChecked, nextFull: nextFull)
+        case "detected":
+            guard let count, let runAt else { return nil }
+            return .detected(count: count, runAt: runAt)
+        case "running":
+            guard let count, let startedAt else { return nil }
+            return .running(count: count, startedAt: startedAt)
+        case "unread":
+            guard let count, let title, let at else { return nil }
+            return .unread(UnreadBriefing(
+                count: count,
+                firstTitle: title,
+                at: at,
+                briefingID: briefingId,
+                day: briefingId == nil ? nil : LocalDay(containing: at, in: timeZone)
+            ))
+        case "problem":
+            let kind: BriefingProblem? = switch problem {
+            case "runnerMissing": runner.map(BriefingProblem.runnerMissing)
+            case "loginRequired": runner.map(BriefingProblem.loginRequired)
+            case "timedOut": .timedOut
+            case "doorayAuth": .doorayAuth
+            case "runFailed": .runFailed
+            default: nil
+            }
+            guard let kind else { return nil }
+            return .problem(kind, pending: pending ?? 0)
+        default:
+            return nil
+        }
+    }
+}
+
+private struct NotifiedEvent: Encodable {
+    struct Post: Encodable {
+        let id: String
+        let title: String
+        let body: String
+        let target: String?
+        let error: String?
+    }
+
+    let type = "notified"
+    let briefingId: UUID
+    /// 알림을 보낸 뒤의 브리핑 상태 이름.
+    let state: String
+    let posts: [Post]
+
+    init(briefingID: UUID, state: String, posts: [NotificationPost]) {
+        briefingId = briefingID
+        self.state = state
+        self.posts = posts.map { post in
+            Post(
+                id: post.notification.id,
+                title: post.notification.title,
+                body: post.notification.body,
+                target: targetName(post.notification.target),
+                error: post.error
+            )
+        }
+    }
+}
+
+private struct NotificationsEvent: Encodable {
+    struct Item: Encodable {
+        let id: String
+        let title: String
+        let body: String
+        let date: Date
+        let target: String?
+    }
+
+    let type = "notifications"
+    /// notDetermined, denied, authorized, provisional, ephemeral.
+    let authorization: String
+    let requestError: String?
+    let delivered: [Item]
+
+    init(authorization: String, requestError: String?, delivered: [DeliveredNotification]) {
+        self.authorization = authorization
+        self.requestError = requestError
+        self.delivered = delivered.map { item in
+            Item(id: item.id, title: item.title, body: item.body, date: item.date, target: item.target.flatMap(targetName))
+        }
+    }
+}
+
+/// `briefing:<id>@<day>` 또는 `settings`.
+private func targetName(_ target: NotificationTarget) -> String? {
+    switch target {
+    case .briefing(let id, let day): "briefing:\(id.uuidString)@\(day)"
+    case .settings: "settings"
+    }
+}
+
+/// 연결 탭의 메일 계정 상태. 주소와 비밀번호는 담지 않는다.
+private struct MailLine: Encodable {
+    let type = "mail"
+    let hasAccount: Bool
+    let enabled: Bool
+    let active: Bool
+    let status: String
+    let checkedAt: Date?
+    let checking: Bool
+    let watcherReadsMail: Bool
+
+    @MainActor
+    init(_ mail: MailConnection, watcherReadsMail: Bool) {
+        self.watcherReadsMail = watcherReadsMail
+        hasAccount = mail.hasAccount
+        enabled = mail.settings.enabled
+        active = mail.isActive
+        checking = mail.checking
+        checkedAt = mail.status?.checkedAt
+        status = switch mail.status {
+        case nil: "unchecked"
+        case .connected: "connected"
+        case .authFailed: "authFailed"
+        case .unreachable: "unreachable"
+        case .failed: "failed"
+        }
+    }
+}
+
+struct Reply: Encodable {
     let type: String
     var message: String?
 }
 
-private struct WindowEvent: Encodable {
+private struct BriefNowReply: Encodable {
+    let type = "ok"
+    let accepted: Bool
+}
+
+/// 감시기가 보낸 일 하나.
+private struct WatchEventLine: Encodable {
+    let type = "watchEvent"
+    let event: String
+    var at: Date?
+    var count: Int?
+    var runAt: Date?
+    var nextStart: Date?
+    var briefingId: UUID?
+    var refs: [String]?
+    var todos: Int?
+    var handled: Int?
+    var digests: Int?
+    var kind: String?
+    var slot: Date?
+    var failure: String?
+    var model: String?
+
+    init(_ watchEvent: WatchEvent) {
+        switch watchEvent {
+        case .turnedOff:
+            event = "turnedOff"
+        case .outsideHours(let nextStart):
+            event = "outsideHours"
+            self.nextStart = nextStart
+        case .waitingForFull:
+            event = "waitingForFull"
+        case .checked(let at):
+            event = "checked"
+            self.at = at
+        case .detected(let count, let runAt):
+            event = "detected"
+            self.count = count
+            self.runAt = runAt
+        case .runStarted(let count, let at):
+            event = "runStarted"
+            self.count = count
+            self.at = at
+        case .fullStarted(let at, let slot):
+            event = "fullStarted"
+            self.at = at
+            self.slot = slot
+        case .delivered(let briefing):
+            event = "delivered"
+            kind = briefing.kind.rawValue
+            at = briefing.createdAt
+            briefingId = briefing.id
+            todos = briefing.todos.count
+            handled = briefing.handled.count
+            digests = briefing.digests.count
+            refs = briefing.todos.flatMap(\.refs).map(\.description)
+        case .modelFellBack(let choice):
+            event = "modelFellBack"
+            model = BriefingEvent.describe(choice)
+        case .runFailed(let failure, _, let pending):
+            event = "failed"
+            self.failure = String(describing: failure)
+            count = pending
+        case .doorayUnauthorized(let pending):
+            event = "failed"
+            failure = "doorayUnauthorized"
+            count = pending
+        }
+    }
+}
+
+private struct TickEvent: Encodable {
+    let type = "tick"
+    let at: Date
+    /// 이 틱이 시작한 실행의 종류, `full` 또는 `realtime`.
+    let started: [String]
+    let watch: WatchSummary
+}
+
+/// `briefing watch`. 감시기의 상태와 커서 요약.
+private struct WatchSummary: Encodable {
+    struct Cursor: Encodable {
+        let rooms: Int
+        let chatCheckedAt: Date?
+        let taskCheckedAt: Date?
+        let slackCheckedAt: Date?
+
+        init(_ cursor: BriefingCursor) {
+            rooms = cursor.rooms.count
+            chatCheckedAt = cursor.chatCheckedAt
+            taskCheckedAt = cursor.taskCheckedAt
+            slackCheckedAt = cursor.slackCheckedAt
+        }
+    }
+
+    var type = "watch"
+    /// idle, detected, running, failed. 감시기가 없으면 nil.
+    let phase: String?
+    /// 실행 중인 브리핑의 종류, `realtime` 또는 `full`.
+    let running: String?
+    /// 오늘 마지막 전체 브리핑이 끝난 시각.
+    let lastFullAt: Date?
+    /// 오늘 남은 다음 전체 브리핑 시각.
+    let nextFull: Date?
+    let pending: Int
+    let inFlight: Int
+    let runAt: Date?
+    let lastRunEnd: Date?
+    let failure: String?
+    let bufferedMessages: Int
+    let bufferedTasks: Int
+    let taskPolledAt: Date?
+    let live: Cursor?
+    let saved: Cursor?
+    /// 메뉴바·패널의 브리핑 상태 이름.
+    let state: String
+
+    @MainActor
+    init(model: AppModel) {
+        let watcher = model.watcher
+        let machine = watcher?.machine
+        phase = machine?.phase.name
+        running = machine?.runningKind?.rawValue
+        lastFullAt = watcher?.fullSchedule.lastRunAt
+        nextFull = watcher?.nextFullRun(config: model.watchConfig)
+        pending = machine?.pending.count ?? 0
+        inFlight = machine?.inFlight.count ?? 0
+        runAt = machine?.runAt
+        lastRunEnd = machine?.lastRunEnd
+        if case .failed(let failure, _) = machine?.phase {
+            self.failure = String(describing: failure)
+        } else {
+            failure = nil
+        }
+        bufferedMessages = watcher?.bufferCounts.messages ?? 0
+        bufferedTasks = watcher?.bufferCounts.tasks ?? 0
+        taskPolledAt = watcher?.taskPolledAt
+        live = watcher.map { Cursor($0.live) }
+        saved = watcher.map { Cursor($0.saved) }
+        state = model.briefingState.name
+    }
+}
+
+private struct LoadedEvent: Encodable {
+    let type = "loaded"
+    let day: String
+    let briefings: Int
+    let actions: Int
+}
+
+private struct BriefingSettingsEvent: Encodable {
+    let type = "briefingSettings"
+    let briefing: BriefingPreferences
+}
+
+private struct RetentionEvent: Encodable {
+    struct Pending: Encodable {
+        let to: String
+        let title: String
+        /// 확인하면 지워지는 날짜, 오래된 순.
+        let days: [String]
+    }
+
+    let type = "retention"
+    /// 저장된 보관 기간.
+    let retention: String
+    let pending: Pending?
+    let message: String?
+
+    @MainActor
+    init(retention: Retention, editor: RetentionEditor) {
+        self.retention = retention.rawValue
+        pending = editor.pending.map {
+            Pending(to: $0.change.to.rawValue, title: $0.change.confirmationTitle, days: $0.days.map(\.description))
+        }
+        message = editor.message
+    }
+}
+
+/// 처음 켜기 창. 로그인 상태는 화면 문구 그대로이고 구독 종류만 담는다.
+/// 실행기별 Slack 상태. 실행기가 쓴 글은 담지 않는다(`failed`의 이유도 앱이 정한 글이다).
+private struct SlackEvent: Encodable {
+    struct Status: Encodable {
+        let status: String
+        var workspace: String?
+        var channelCount: Int?
+        var checkedAt: Date?
+        var reason: String?
+        var checking: Bool
+    }
+
+    let type = "slack"
+    let statuses: [String: Status]
+
+    @MainActor
+    init(_ slack: SlackConnection) {
+        var statuses: [String: Status] = [:]
+        for runner in RunnerName.allCases {
+            let checking = slack.checking.contains(runner)
+            statuses[runner.rawValue] = switch slack.status(runner) {
+            case nil:
+                Status(status: "unchecked", checking: checking)
+            case .connected(let workspace, let channels, let checkedAt):
+                Status(status: "connected", workspace: workspace, channelCount: channels, checkedAt: checkedAt, checking: checking)
+            case .needsAuth(let checkedAt):
+                Status(status: "needsAuth", checkedAt: checkedAt, checking: checking)
+            case .unsupported:
+                Status(status: "unsupported", checking: checking)
+            case .failed(let reason):
+                Status(status: "failed", reason: reason, checking: checking)
+            }
+        }
+        self.statuses = statuses
+    }
+}
+
+private struct OnboardingEvent: Encodable {
+    let type = "onboarding"
+    let open: Bool
+    let windowNumber: Int?
+    let runner: String?
+    let accounts: [String: String]
+    let locked: Bool
+    let canStart: Bool
+    let legacyNote: String?
+    /// 저장된 브리핑 탭의 값. "브리핑 시작" 뒤에 켜졌는지 확인한다.
+    let enabled: Bool
+    let onboarded: Bool
+
+    @MainActor
+    init(controller: OnboardingWindowController, model: AppModel) {
+        let window = controller.visibleWindow
+        let flow = controller.flow
+        let accounts = controller.accounts
+        open = window != nil
+        windowNumber = window?.windowNumber
+        runner = flow?.draft.realtime.runner.rawValue
+        self.accounts = Dictionary(uniqueKeysWithValues: RunnerName.allCases.map {
+            ($0.rawValue, BriefingText.loginStatus(accounts.status($0)))
+        })
+        locked = !accounts.hasLoggedInRunner
+        canStart = flow?.canStart(accounts: accounts) ?? false
+        legacyNote = flow?.legacyNote
+        enabled = model.briefing.enabled
+        onboarded = model.briefing.onboarded
+    }
+}
+
+private struct SnapshotEvent: Encodable {
+    let type = "snapshot"
+    let name: String
+    let path: String
+    /// 픽셀 단위. Retina 화면에서는 포인트의 두 배.
+    let size: [Int]
+}
+
+/// 드라이버가 보는 브리핑 창. 뷰가 배치하는 것과 같은 줄이다.
+struct BriefingWindowEvent: Encodable {
+    struct Dates: Encodable {
+        let title: String
+        let previous: String?
+        let next: String?
+    }
+
+    struct Card: Encodable {
+        /// `kinds` 안의 위치.
+        let row: Int
+        let ref: String
+        let title: String
+        /// `open`, `done`, `notTodo` 중 하나.
+        let state: String
+        let due: String?
+        let overdue: Bool
+        let badge: String?
+        let compact: Bool
+        let actionable: Bool
+        let links: [String]
+    }
+
+    struct Question: Encodable {
+        let kind: String
+        let name: String
+        let title: String
+        let fields: [String]
+        let error: String?
+    }
+
+    struct Suggestion: Encodable {
+        let text: String
+        let saved: String?
+        let error: String?
+    }
+
+    let type = "briefing"
+    let day: String
+    let open: Bool
+    let windowNumber: Int?
+    let frame: [Double]?
+    let filter: String
+    /// `on` 또는 `off`.
+    let status: String
+    let dateBar: Dates
+    let kinds: [String]
+    let cards: [Card]
+    /// 대화 화면이 빈 상태로 끝나면 그 종류.
+    let empty: String?
+    let footer: String
+    let error: String?
+    let elapsedMs: Double
+    /// 창이 스크롤해 보여 준 줄. 알림을 눌러 열었을 때만 있다.
+    let focus: String?
+    /// 확인 요청 버블. 보이는 순서.
+    let questions: [Question]
+    /// 판단 규칙 제안 버블.
+    let suggestion: Suggestion?
+    /// 전체 브리핑의 확인 범위 줄. 가장 최근에 펼친 전체 브리핑의 것.
+    let coverage: [String]?
+
+    @MainActor
+    init(feed: BriefingFeed, window: NSWindow?, elapsed: Duration) {
+        let rows = feed.rows
+        day = feed.shownDay.description
+        open = window != nil
+        windowNumber = window?.windowNumber
+        frame = window.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height] }
+        filter = feed.options.filter.rawValue
+        status = feed.status == .off ? "off" : "on"
+        let bar = feed.dateBar
+        dateBar = Dates(title: bar.title, previous: bar.previous?.description, next: bar.next?.description)
+        kinds = rows.map(\.kind)
+        cards = rows.enumerated().flatMap { index, row in
+            row.cards.map { card in
+                let state = switch card.state {
+                case .open: "open"
+                case .done: "done"
+                case .notTodo: "notTodo"
+                }
+                return Card(
+                    row: index,
+                    ref: card.ref.description,
+                    title: card.title,
+                    state: state,
+                    due: card.due,
+                    overdue: card.isOverdue,
+                    badge: card.badge.map { $0 == .new ? "new" : "reportedBefore" },
+                    compact: card.isCompact,
+                    actionable: card.isActionable,
+                    links: card.links.map(\.url.absoluteString)
+                )
+            }
+        }
+        empty = if case .empty(let state) = rows.last { state.kind.rawValue } else { nil }
+        footer = feed.footer.title
+        error = feed.loadError
+        focus = feed.focus?.rowID
+        questions = rows.compactMap { row in
+            guard case .question(let bubble) = row else { return nil }
+            return Question(
+                kind: bubble.topic.kind.rawValue, name: bubble.topic.name, title: bubble.title,
+                fields: bubble.form.fields.map(\.field.rawValue), error: bubble.error
+            )
+        }
+        suggestion = rows.lazy.compactMap { row -> Suggestion? in
+            guard case .ruleSuggestion(let bubble) = row else { return nil }
+            return Suggestion(text: bubble.text, saved: bubble.saved, error: bubble.error)
+        }.first
+        coverage = rows.compactMap { row -> [String]? in
+            guard case .full(let bubble) = row else { return nil }
+            return bubble.coverage
+        }.last
+        let parts = elapsed.components
+        elapsedMs = (Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15).rounded(toPlaces: 1)
+    }
+}
+
+private extension Double {
+    func rounded(toPlaces places: Int) -> Double {
+        let scale = pow(10, Double(places))
+        return (self * scale).rounded() / scale
+    }
+}
+
+struct WindowEvent: Encodable {
     let type = "window"
     let name: String
     let windowNumber: Int?
@@ -237,8 +1403,13 @@ private struct PanelEvent: Encodable {
 /// has no field that could hold the token.
 private struct DebugState: Encodable {
     struct MenuBar: Encodable {
+        /// 업무 제목. 브리핑 표시는 `badge`에 따로 있다.
         let full: String
         let compact: String
+        /// 브리핑 표시의 긴 글(`• 새 요청 2`, `!`). 없으면 nil.
+        let badge: String?
+        /// 지금 단계(`form`)에서 메뉴바에 보이는 글. 아이콘 옆의 글 그대로다.
+        let text: String
         let symbol: String
         let form: String
         let onScreen: Bool
@@ -285,6 +1456,31 @@ private struct DebugState: Encodable {
         }
     }
 
+    /// 패널의 브리핑 줄. 뷰가 그리는 것과 같은 값이다.
+    struct BriefingLine: Encodable {
+        /// `BriefingState.name`.
+        let state: String
+        /// `BriefingRow.Style`. 줄이 없으면 nil.
+        let style: String?
+        let title: String?
+        let detail: String?
+        let button: String?
+        let buttonEnabled: Bool?
+        let progress: Bool
+
+        @MainActor
+        init(model: AppModel) {
+            state = model.briefingState.name
+            let row = BriefingRow.make(model.briefingState, promoDismissed: model.briefingPromoDismissed, now: model.currentTime, calendar: .current)
+            style = row?.style.rawValue
+            title = row?.title
+            detail = row?.detail
+            button = row?.button?.title
+            buttonEnabled = row?.button?.isEnabled
+            progress = row?.showsProgress ?? false
+        }
+    }
+
     let type = "state"
     let kind: String
     /// The `DoorayError` name for `stale` and `failed`.
@@ -307,6 +1503,7 @@ private struct DebugState: Encodable {
     let syncing: Bool
     let canRefresh: Bool
     let update: Update
+    let briefing: BriefingLine
 
     @MainActor
     init(model: AppModel, statusItem: StatusItemController, panel: PanelController) {
@@ -314,6 +1511,7 @@ private struct DebugState: Encodable {
         syncing = model.isSyncing
         canRefresh = model.canRefresh
         update = Update(model: model)
+        briefing = BriefingLine(model: model)
         let calendar = Calendar.current
         switch state {
         case .needsSetup: (kind, error) = ("needsSetup", nil)
@@ -326,10 +1524,12 @@ private struct DebugState: Encodable {
         now = model.now
         fetchedAt = state.snapshot?.fetchedAt
 
-        let title = StatusTitle.make(state: state, filter: model.filter, now: model.now, calendar: calendar)
+        let title = StatusItemController.title(of: model)
         menuBar = MenuBar(
             full: title.full,
             compact: title.compact,
+            badge: title.badge?.full,
+            text: statusItem.shownText,
             symbol: title.symbol.rawValue,
             form: statusItem.form.rawValue,
             onScreen: statusItem.placement == .onScreen,

@@ -1,0 +1,237 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2000000000000000901",
+      "title": "",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "direct",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T01:09:30Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000902",
+      "title": "개발팀",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-02T00:40:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000003"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000903",
+      "title": "프론트엔드",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000904",
+      "title": "릴리스",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000905",
+      "title": "디자인 리뷰",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "private",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    },
+    {
+      "id": "2000000000000000906",
+      "title": "",
+      "organization": {
+        "id": "9000000000000000001"
+      },
+      "type": "direct",
+      "capacity": 300,
+      "status": "normal",
+      "displayed": true,
+      "archivedAt": null,
+      "createdAt": "2026-01-05T00:00:00Z",
+      "updatedAt": "2026-12-01T09:00:00Z",
+      "users": {
+        "participants": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001"
+            }
+          },
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002"
+            }
+          }
+        ]
+      },
+      "me": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000001"
+        },
+        "role": "member"
+      }
+    }
+  ]
+}

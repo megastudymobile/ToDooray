@@ -1,0 +1,3 @@
+S: * OK [CAPABILITY IMAP4rev1 LITERAL+ AUTH=PLAIN] Dooray IMAP ready
+C: T1 LOGIN "me@example.com" "fixture-pass\"word"
+S: T1 NO [AUTHENTICATIONFAILED] Authentication failed.

@@ -1,4 +1,5 @@
 import AppKit
+import Briefing
 import DooraySync
 
 /// The app target is one line: `ToDooray.run()`.
@@ -22,6 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var panel: PanelController?
     private var settingsWindow: SettingsWindowController?
+    private var briefingWindow: BriefingWindowController?
+    private var onboardingWindow: OnboardingWindowController?
+    private var memoryWindow: MemoryWindowController?
     #if DEBUG
     private var console: DebugConsole?
     #endif
@@ -29,8 +33,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
 
-        let model = AppModel(store: SettingsStore(), feed: ReleaseFeed(), clock: Self.clock())
-        let settingsWindow = SettingsWindowController(model: model)
+        let notifier = Notifier.system()
+        let store = SettingsStore()
+        let model = AppModel(store: store, feed: ReleaseFeed(), notifier: notifier)
+        let mail = MailConnection(store: store)
+        #if DEBUG
+        if let frozen = Self.frozenNow() { model.freezeClock(at: frozen) }
+        #endif
+        let briefingDirectory = Self.briefingDirectory()
+        let briefingStore = BriefingStore(directory: briefingDirectory)
+        let memoryStore = MemoryStore(directory: briefingDirectory, legacy: Self.legacyMemoryFile())
+        let runner = Runner(directory: Self.runnerDirectory())
+        model.attachWatcher(runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore)
+        let memoryFeed = MemoryFeed(store: memoryStore) { [weak model] in model?.now ?? Date() }
+        let memoryWindow = MemoryWindowController(feed: memoryFeed)
+        let accounts = RunnerAccounts(runner: runner)
+        // 감시기는 메일 계정이 저장돼 있고 브리핑에 포함할 때만 메일을 읽는다. 메일 설정이 바뀔 때마다 바꾼다.
+        rerunOnChange { [weak model, weak mail] in
+            model?.watcher?.mailSource = mail?.source()
+        }
+        let onboardingWindow = OnboardingWindowController(model: model, accounts: accounts, mail: mail) {
+            (try? await notifier.requestAuthorization()) ?? false
+        }
+        let briefingFeed = BriefingFeed(store: briefingStore, memory: memoryFeed, model: model)
+        let slack = SlackConnection(loadBriefings: { [weak model] in
+            guard let model else { return [] }
+            let today = LocalDay(containing: model.now, in: .current)
+            return (try? await briefingStore.record(for: today))?.briefings ?? []
+        })
+        let settingsWindow = SettingsWindowController(model: model, briefing: BriefingTabContext(
+            accounts: accounts,
+            retention: RetentionEditor(model: model, store: briefingStore) { [weak briefingFeed] in
+                await briefingFeed?.reload()
+            },
+            openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() },
+            slack: slack,
+            mail: mail,
+            openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
+        ))
+        let briefingWindow = BriefingWindowController(
+            feed: briefingFeed,
+            openSettings: { [weak settingsWindow] in settingsWindow?.show() },
+            briefNow: { [weak model] in model?.briefFullNow() },
+            openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
+        )
+        // 감시기가 저장한 브리핑과 보탠 메모리가 열린 창에 바로 보이게 한다.
+        model.onBriefingStored = { [weak briefingFeed] in
+            Task { await briefingFeed?.reload() }
+        }
+        // 브리핑 창의 켜짐·꺼짐 표시는 설정을 따라간다.
+        rerunOnChange { [weak model, weak briefingFeed] in
+            guard let model, let briefingFeed else { return }
+            briefingFeed.status = model.briefing.status
+        }
         let statusItem = StatusItemController(model: model) { [weak self] in
             self?.panel?.toggle()
         }
@@ -40,16 +95,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             perform: { [weak self] in self?.perform($0) }
         )
         panel.onVisibilityChange = { [weak statusItem] in statusItem?.setHighlighted($0) }
+        notifier.onOpen = { [weak self] target in self?.open(target) }
 
         self.model = model
         self.settingsWindow = settingsWindow
+        self.briefingWindow = briefingWindow
+        self.onboardingWindow = onboardingWindow
+        self.memoryWindow = memoryWindow
         self.statusItem = statusItem
         self.panel = panel
         model.start()
 
         #if DEBUG
         if DebugConsole.isEnabled {
-            let console = DebugConsole(model: model, statusItem: statusItem, panel: panel, settingsWindow: settingsWindow)
+            let console = DebugConsole(
+                model: model,
+                statusItem: statusItem,
+                panel: panel,
+                settingsWindow: settingsWindow,
+                briefingWindow: briefingWindow,
+                onboardingWindow: onboardingWindow,
+                memoryWindow: memoryWindow
+            )
             console.start()
             self.console = console
             return
@@ -73,8 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func perform(_ action: PanelAction) {
-        // Refreshing keeps the panel open so the user sees the list update.
-        if action != .refresh {
+        // Refreshing keeps the panel open so the user sees the list update. 브리핑 안내를 닫을
+        // 때도 패널은 그대로 둔다.
+        if action != .refresh, action != .dismissBriefingPromo {
             panel?.close()
         }
         switch action {
@@ -86,6 +154,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let url = model?.settings.webBase { NSWorkspace.shared.open(url) }
         case .openSettings:
             settingsWindow?.show()
+        case .openBriefing:
+            // 읽지 않은 브리핑이 있으면 그 브리핑으로 스크롤한다.
+            if case .unread(let unread) = model?.briefingState, let id = unread.briefingID {
+                Task { await briefingWindow?.show(day: unread.day, focus: id) }
+            } else {
+                Task { await briefingWindow?.show() }
+            }
+        case .briefNow:
+            model?.briefNow()
+        case .dismissBriefingPromo:
+            model?.dismissBriefingPromo()
         case .update:
             if let release = model?.update.release { NSWorkspace.shared.open(release.downloadURL) }
         case .quit:
@@ -93,15 +172,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static func clock() -> () -> Date {
+    /// 사용자가 누른 알림이 가리키는 곳을 연다.
+    private func open(_ target: NotificationTarget) {
+        panel?.close()
+        switch target {
+        case .briefing(let id, let day):
+            Task { await briefingWindow?.show(day: day, focus: id) }
+        case .settings:
+            settingsWindow?.show()
+        }
+    }
+
+    /// Debug 실행은 `TODOORAY_BRIEFINGS`로 임시 폴더를 가리켜 실제 브리핑 기록을 건드리지 않는다.
+    private static func briefingDirectory() -> URL {
         #if DEBUG
-        if let text = ProcessInfo.processInfo.environment["TODOORAY_NOW"],
-           let frozen = try? Date.ISO8601FormatStyle().parse(text) {
-            return { frozen }
+        if let path = ProcessInfo.processInfo.environment["TODOORAY_BRIEFINGS"], !path.isEmpty {
+            return URL(filePath: path, directoryHint: .isDirectory)
         }
         #endif
-        return Date.init
+        return BriefingStore.standardDirectory
     }
+
+    /// 처음 한 번 가져올 기존 브리핑의 메모리 파일(정한 것 2). Debug 실행에서 `TODOORAY_BRIEFINGS`를 쓰면
+    /// `DOORAY_BRIEFING_MEMORY`로 가리킨 파일만 가져와, 실제 기존 메모리를 읽지 않는다.
+    private static func legacyMemoryFile() -> URL? {
+        let environment = ProcessInfo.processInfo.environment
+        #if DEBUG
+        if environment["TODOORAY_BRIEFINGS"]?.isEmpty == false, environment["DOORAY_BRIEFING_MEMORY"]?.isEmpty != false {
+            return nil
+        }
+        #endif
+        return LegacyMemory.file(environment: environment, home: LegacyBriefing.homeFolder())
+    }
+
+    /// 실행기의 작업 폴더. Debug 실행에서 `TODOORAY_BRIEFINGS`를 쓰면 그 옆의 `runner` 폴더다.
+    private static func runnerDirectory() -> URL {
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["TODOORAY_BRIEFINGS"], !path.isEmpty {
+            return URL(filePath: path, directoryHint: .isDirectory).deletingLastPathComponent().appending(path: "runner")
+        }
+        #endif
+        return (try? Runner.applicationSupportDirectory())
+            ?? URL.applicationSupportDirectory.appending(path: "ToDooray/runner", directoryHint: .isDirectory)
+    }
+
+    #if DEBUG
+    /// `TODOORAY_NOW`가 있으면 시계를 그 시각에 멈춘다.
+    private static func frozenNow() -> Date? {
+        ProcessInfo.processInfo.environment["TODOORAY_NOW"].flatMap { try? Date.ISO8601FormatStyle().parse($0) }
+    }
+    #endif
 
     /// An accessory app never shows this menu, but without it ⌘V, ⌘C and ⌘W do nothing in
     /// the settings window.

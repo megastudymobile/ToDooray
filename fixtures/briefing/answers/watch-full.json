@@ -1,0 +1,45 @@
+{
+  "todos": [
+    {
+      "refs": [
+        "chat:2000000000000000901:2100000000000000901"
+      ],
+      "title": "로그인 오류 재현 결과 공유",
+      "nextAction": "이동료에게 1:1 메신저로 오늘 오후까지 재현 결과를 보낸다.",
+      "due": "오늘 오후",
+      "dueAt": "2026-12-02",
+      "place": "이동료"
+    },
+    {
+      "refs": [
+        "task:5000000000000000901"
+      ],
+      "title": "로그인 오류 재현 경로 정리",
+      "nextAction": "업무에 재현 경로와 로그를 정리해 올린다.",
+      "due": null,
+      "dueAt": null,
+      "place": "FE/1301"
+    }
+  ],
+  "handled": [],
+  "digests": [
+    {
+      "source": "chat",
+      "place": "개발팀",
+      "text": "박팀장이 오늘 배포를 오후 4시로 알렸다."
+    },
+    {
+      "source": "task",
+      "place": "FE",
+      "text": "박팀장이 로그인 오류 재현 경로 정리 업무를 만들어 나에게 배정했다 (로그인 오류 재현 경로 정리)."
+    }
+  ],
+  "coverage": {
+    "slack": {
+      "status": "notRequested",
+      "messages": 0,
+      "reason": null
+    },
+    "notes": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "todos": [
+    {
+      "refs": [
+        "task:9001"
+      ],
+      "title": "제목만 있음"
+    }
+  ],
+  "handled": [],
+  "digests": [],
+  "coverage": {
+    "slack": {
+      "status": "read",
+      "messages": 0,
+      "reason": null
+    },
+    "notes": []
+  }
+}

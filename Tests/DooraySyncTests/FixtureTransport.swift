@@ -16,9 +16,19 @@ struct Scenario: Sendable, CustomStringConvertible {
     let timeZone: TimeZone
     let token: String
     let pageSize: Int?
+    let maxPages: Int?
     let runs: Int
     let routes: [Route]
     let expectation: Expectation
+    /// 브리핑 수집 시나리오에서 채운다. 이 시나리오는 `fetchOpenTasks` 대신 수집을 돌린다.
+    let scan: Scan?
+    let expectFile: URL
+
+    /// scenario.json의 `scan` 객체.
+    enum Scan: Sendable {
+        case messenger(roomSince: [String: Date], defaultSince: Date)
+        case taskChanges(since: Date)
+    }
 
     struct Route: Sendable {
         let path: String
@@ -73,7 +83,17 @@ struct Scenario: Sendable, CustomStringConvertible {
         return calendar
     }
 
+    /// `fetchOpenTasks` 시나리오.
     static func all() throws -> [Scenario] {
+        try everything().filter { $0.scan == nil }
+    }
+
+    /// 브리핑 수집 시나리오.
+    static func scans() throws -> [Scenario] {
+        try everything().filter { $0.scan != nil }
+    }
+
+    private static func everything() throws -> [Scenario] {
         let root = fixturesRoot.appending(path: "scenarios")
         return try FileManager.default.contentsOfDirectory(atPath: root.path)
             .filter { !$0.hasPrefix(".") }
@@ -90,9 +110,18 @@ struct Scenario: Sendable, CustomStringConvertible {
         let timeZone: String
         let token: String
         let pageSize: Int?
+        let maxPages: Int?
         let runs: Int?
         let requests: [FileRoute]
         let expect: String
+        let scan: FileScan?
+    }
+
+    private struct FileScan: Decodable {
+        let kind: String
+        let defaultSince: String?
+        let roomSince: [String: String]?
+        let since: String?
     }
 
     private struct FileRoute: Decodable {
@@ -122,6 +151,7 @@ struct Scenario: Sendable, CustomStringConvertible {
         self.timeZone = timeZone
         token = file.token
         pageSize = file.pageSize
+        maxPages = file.maxPages
         runs = file.runs ?? 1
         routes = try file.requests.map { route in
             Route(
@@ -137,10 +167,26 @@ struct Scenario: Sendable, CustomStringConvertible {
                 }
             )
         }
-        expectation = try decoder.decode(
-            Expectation.self,
-            from: Data(contentsOf: directory.appending(path: file.expect))
-        )
+        expectFile = directory.appending(path: file.expect)
+        // 수집 시나리오는 expected.json 모양이 따로 있고, ScanScenarioTests가 읽는다.
+        expectation = try decoder.decode(Expectation.self, from: file.scan == nil ? Data(contentsOf: expectFile) : Data("{}".utf8))
+        scan = try file.scan.map { scan throws -> Scan in
+            func date(_ text: String?) throws -> Date {
+                guard let text, let date = parseISO8601(text) else { throw Malformed(reason: "scan") }
+                return date
+            }
+            switch scan.kind {
+            case "messenger":
+                return .messenger(
+                    roomSince: try (scan.roomSince ?? [:]).mapValues { try date($0) },
+                    defaultSince: try date(scan.defaultSince)
+                )
+            case "taskChanges":
+                return .taskChanges(since: try date(scan.since))
+            default:
+                throw Malformed(reason: "scan.kind")
+            }
+        }
     }
 }
 
@@ -171,7 +217,7 @@ actor FixtureTransport: HTTPTransport {
             (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") },
             uniquingKeysWith: { first, _ in first }
         )
-        guard let index = scenario.routes.firstIndex(where: { $0.path == components?.path && $0.query == query }) else {
+        guard let index = scenario.routes.firstIndex(where: { $0.path == components?.path && Self.matches($0.query, query) }) else {
             unmatched.append(request)
             return HTTPResponse(status: 599, headers: [:], body: Data())
         }
@@ -222,20 +268,23 @@ struct ScenarioHarness {
     let clock: TestClock
     let client: DoorayClient
 
-    init(_ scenario: Scenario, maxConcurrentRequests: Int = SyncPolicy.standard.maxConcurrentRequests) {
+    /// `token`은 시나리오의 토큰을 덮어써서, 모의 서버가 401로 답하게 한다.
+    init(_ scenario: Scenario, maxConcurrentRequests: Int = SyncPolicy.standard.maxConcurrentRequests, token: String? = nil) {
         let clock = TestClock(now: scenario.now)
         let transport = FixtureTransport(scenario)
         var policy = SyncPolicy.standard
         policy.pageSize = scenario.pageSize ?? policy.pageSize
+        policy.maxPages = scenario.maxPages ?? policy.maxPages
         policy.maxConcurrentRequests = maxConcurrentRequests
         policy.sleep = { clock.sleep($0) }
         policy.now = { clock.now }
+        policy.timeZone = scenario.timeZone
         self.scenario = scenario
         self.transport = transport
         self.clock = clock
         client = DoorayClient(
             apiBase: URL(string: "https://api.test")!,
-            token: APIToken(scenario.token)!,
+            token: APIToken(token ?? scenario.token)!,
             transport: transport,
             policy: policy
         )
@@ -261,5 +310,13 @@ struct ScenarioHarness {
         Agenda.items(tasks, now: scenario.now, calendar: scenario.calendar).map {
             Scenario.ExpectedTask(id: $0.task.id, key: $0.task.key, urgency: $0.urgency.name, state: $0.task.state.rawValue)
         }
+    }
+}
+
+extension FixtureTransport {
+    /// 키가 모두 같아야 하고, 값이 `*`인 키는 어떤 값과도 맞는다. 규칙은 fixtures/README.md에 있다.
+    static func matches(_ expected: [String: String], _ actual: [String: String]) -> Bool {
+        expected.keys.sorted() == actual.keys.sorted()
+            && expected.allSatisfy { key, value in value == "*" || actual[key] == value }
     }
 }

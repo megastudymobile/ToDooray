@@ -1,20 +1,69 @@
 import AppKit
+import Briefing
 import ServiceManagement
 import SwiftUI
+
+/// 설정 탭. raw value는 디버그 콘솔이 받는 이름이다.
+enum SettingsTab: String {
+    case connect
+    case filter
+    case briefing
+}
+
+/// 어느 설정 탭을 골랐는지. `show(tab:)`이 바꿀 수 있도록 뷰 밖에 둔다.
+@MainActor
+@Observable
+final class SettingsTabSelection {
+    var tab = SettingsTab.connect
+    /// 브리핑 탭의 요일별 시간 시트가 떠 있는지.
+    var showsHours = false
+    /// 브리핑 탭의 높이. 내용이 더 길면 탭 안에서 스크롤한다. 디버그 콘솔이 늘려 탭 전체를 한 장에
+    /// 저장한다.
+    var briefingFormHeight: CGFloat = 640
+    /// 연결 탭의 높이. Slack 구획이 더해져 내용이 화면보다 길 수 있어 브리핑 탭처럼 탭 안에서
+    /// 스크롤한다. 디버그 콘솔의 `settings height`가 함께 바꾼다.
+    var connectFormHeight: CGFloat = 640
+    /// 기존 브리핑의 실시간 감시 LaunchAgent가 있는지. 창을 열 때마다 다시 본다.
+    var hasOldWatcher = false
+}
+
+/// 브리핑 탭이 쓰는 것. 앱이 한 번 만들어 넘긴다.
+struct BriefingTabContext {
+    let accounts: RunnerAccounts
+    let retention: RetentionEditor
+    let openOnboarding: () -> Void
+    /// 연결 탭의 Slack 상태.
+    let slack: SlackConnection
+    /// 연결 탭의 메일 계정. 브리핑 탭의 실시간 감시 "메일"도 이것을 본다.
+    let mail: MailConnection
+    /// "메모리 보기".
+    var openMemory: () -> Void = {}
+}
 
 @MainActor
 final class SettingsWindowController {
     private let model: AppModel
+    let briefing: BriefingTabContext
+    let selection = SettingsTabSelection()
     private var window: NSWindow?
 
-    init(model: AppModel) {
+    init(model: AppModel, briefing: BriefingTabContext) {
         self.model = model
+        self.briefing = briefing
     }
 
     var visibleWindow: NSWindow? { window?.isVisible == true ? window : nil }
 
-    func show() {
+    /// 설정 창에 붙어 있는 시트(요일별 시간, 확인 창).
+    var visibleSheet: NSWindow? { visibleWindow?.attachedSheet }
+
+    /// `tab`으로 창을 연다. `tab`이 nil이면 마지막에 보던 탭으로 연다.
+    func show(tab: SettingsTab? = nil) {
+        if let tab { selection.tab = tab }
+        selection.hasOldWatcher = LegacyBriefing.hasOldWatcher()
         model.reloadMilestones()
+        // 오늘 브리핑이 Slack을 읽지 못했으면 연결 탭의 상태를 "인증 필요"로 바꾼다.
+        Task { [briefing] in await briefing.slack.refreshFromBriefings() }
         let window = self.window ?? makeWindow()
         self.window = window
         // An accessory app's text fields get key focus only once the app is active.
@@ -23,7 +72,13 @@ final class SettingsWindowController {
     }
 
     private func makeWindow() -> NSWindow {
-        let content = NSHostingController(rootView: SettingsView(model: model))
+        let content = NSHostingController(rootView: SettingsView(
+            model: model,
+            selection: selection,
+            briefing: briefing
+        ))
+        // 고른 탭을 따라가므로, 탭이 바뀌면 창이 커질 뿐 아니라 작아지기도 한다.
+        content.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable]
         window.title = "ToDooray 설정"
@@ -37,6 +92,8 @@ final class SettingsWindowController {
 
 struct SettingsView: View {
     let model: AppModel
+    @Bindable var selection: SettingsTabSelection
+    let briefing: BriefingTabContext
 
     @State private var draft = SettingsDraft()
     @State private var saveMessage: String?
@@ -44,14 +101,52 @@ struct SettingsView: View {
     @State private var loginItemMessage: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            form
-            VersionLine(model: model)
+        // 와이어프레임 03-1: 위 가운데 세그먼트, 그 아래 탭 내용, 맨 아래 버전 줄. 탭 상자는 없다.
+        // 창·제목 줄·구획 색은 시스템 grouped Form이 칠한다(브리핑 이전 v1.1.1과 같은 테마).
+        // 세그먼트와 버전 줄은 Form의 위아래 여백(safe area)에 두어 Form과 같은 바탕 위에 놓는다.
+        selectedForm
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("설정 탭", selection: $selection.tab) {
+                    Text("연결").tag(SettingsTab.connect)
+                    Text("표시할 업무").tag(SettingsTab.filter)
+                    Text("브리핑").tag(SettingsTab.briefing)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.top, DS.Space.s12)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VersionLine(model: model)
+            }
+            .frame(width: 440)
+            .onAppear(perform: showStoredSettings)
+    }
+
+    @ViewBuilder
+    private var selectedForm: some View {
+        switch selection.tab {
+        case .connect:
+            connectForm
+        case .filter:
+            filterForm
+        case .briefing:
+            BriefingSettingsForm(
+                model: model,
+                accounts: briefing.accounts,
+                retention: briefing.retention,
+                selection: selection,
+                openOnboarding: briefing.openOnboarding,
+                mail: briefing.mail,
+                openMemory: briefing.openMemory
+            )
         }
     }
 
-    private var form: some View {
+    private var connectForm: some View {
         Form {
+            ReadSourcesSection(model: model, slack: briefing.slack, mail: briefing.mail)
+
             Section {
                 SecureField(
                     "개인 API 토큰",
@@ -60,6 +155,8 @@ struct SettingsView: View {
                 )
                 TextField("Dooray 웹 주소", text: $draft.webAddress, prompt: Text("회사이름.dooray.com"))
                 TextField("API 주소", text: $draft.apiBase, prompt: Text(Settings.defaultAPIBase.absoluteString))
+            } header: {
+                Text("Dooray")
             } footer: {
                 HStack {
                     Text("토큰은 이 Mac의 키체인에만 저장합니다.")
@@ -72,7 +169,7 @@ struct SettingsView: View {
                 Toggle("로그인 시 실행", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
                 if let loginItemMessage {
                     HStack {
-                        Text(loginItemMessage).font(.callout).foregroundStyle(.secondary)
+                        Text(loginItemMessage).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                         Spacer()
                         Button("로그인 항목 열기") { SMAppService.openSystemSettingsLoginItems() }
                     }
@@ -81,18 +178,26 @@ struct SettingsView: View {
 
             Section {
                 HStack {
-                    Text(saveMessage ?? status).font(.callout).foregroundStyle(.secondary)
+                    Text(saveMessage ?? status).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                     Spacer()
                     Button("저장", action: save).keyboardShortcut(.defaultAction)
                 }
             }
 
+            MailSection(mail: briefing.mail)
+
+            SlackSection(model: model, slack: briefing.slack)
+        }
+        .formStyle(.grouped)
+        .frame(height: selection.connectFormHeight)
+    }
+
+    private var filterForm: some View {
+        Form {
             FilterSection(model: model)
         }
         .formStyle(.grouped)
-        .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear(perform: showStoredSettings)
     }
 
     private var status: String {
@@ -149,7 +254,7 @@ private struct VersionLine: View {
     var body: some View {
         HStack {
             if let version = model.currentVersion {
-                Text("버전 \(version.description)").foregroundStyle(.secondary)
+                Text("버전 \(version.description)").foregroundStyle(DS.Palette.labelSecondary)
             }
             Spacer()
             if let release = model.update.release {
@@ -157,12 +262,15 @@ private struct VersionLine: View {
                     .controlSize(.small)
             }
         }
-        .font(.callout)
+        .font(DS.Typography.caption)
         // Room for the button, so the window keeps its height when an update shows up.
         .frame(minHeight: 20)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
+        .padding(.horizontal, DS.Space.s20)
+        .padding(.top, DS.Space.s8)
+        .padding(.bottom, DS.Space.s16)
         .frame(width: 440)
+        // 스크롤하는 Form 내용이 이 줄 밑으로 비쳐 글자가 겹치지 않게, grouped Form과 같은 창 바탕색으로 덮는다.
+        .background(DS.Palette.windowBg)
     }
 }
 
@@ -188,8 +296,8 @@ private struct FilterSection: View {
             Group {
                 if choices.isEmpty {
                     Text("업무를 불러오면 프로젝트가 여기에 보여요")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(DS.Typography.caption)
+                        .foregroundStyle(DS.Palette.labelSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -230,14 +338,14 @@ private struct FilterList: View {
     let loadMilestones: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
             ForEach(choices) { project in
                 let selection = filter.projects?[project.id]
                 Toggle(isOn: binding(selection != nil) { $0.setProject(project, picked: $1) }) {
                     counted(project.code, project.taskCount)
                 }
                 if let selection {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: DS.Space.s6) {
                         Toggle("모든 단계", isOn: binding(selection.milestones == nil) {
                             $0.setEveryMilestone(of: project, picked: $1)
                             if !$1 { loadMilestones(project.id) }
@@ -253,10 +361,10 @@ private struct FilterList: View {
                                 }
                                 loadStatus(of: project)
                             }
-                            .padding(.leading, 20)
+                            .padding(.leading, DS.Space.s20)
                         }
                     }
-                    .padding(.leading, 20)
+                    .padding(.leading, DS.Space.s20)
                 }
             }
         }
@@ -267,10 +375,10 @@ private struct FilterList: View {
     private func loadStatus(of project: ProjectChoice) -> some View {
         switch milestoneLoads[project.id] {
         case .loading:
-            Text("단계 불러오는 중…").font(.callout).foregroundStyle(.secondary)
+            Text("단계 불러오는 중…").font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
         case .failed:
             HStack {
-                Text("단계를 불러오지 못했어요").font(.callout).foregroundStyle(.secondary)
+                Text("단계를 불러오지 못했어요").font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 Button("다시 시도") { loadMilestones(project.id) }.controlSize(.small)
             }
         case .loaded, nil:
@@ -279,7 +387,7 @@ private struct FilterList: View {
     }
 
     private func counted(_ name: String, _ count: Int) -> Text {
-        count == 0 ? Text(name) : Text(name) + Text("  \(count)건").foregroundStyle(.secondary)
+        count == 0 ? Text(name) : Text(name) + Text("  \(count)건").foregroundStyle(DS.Palette.labelSecondary)
     }
 
     private func binding(_ isOn: Bool, _ change: @escaping (inout TaskFilter, Bool) -> Void) -> Binding<Bool> {

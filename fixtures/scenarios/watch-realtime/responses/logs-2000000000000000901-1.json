@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000901",
+      "seq": 901,
+      "sentAt": "2026-12-02T01:09:30Z",
+      "text": "오늘 오후까지 로그인 오류 재현 결과 공유 부탁드려요",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": true
+}

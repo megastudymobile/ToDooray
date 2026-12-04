@@ -1,0 +1,145 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["todos", "handled", "digests", "coverage", "memory"],
+  "properties": {
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["refs", "title", "nextAction", "due", "dueAt", "place"],
+        "properties": {
+          "refs": {"type": "array", "items": {"type": "string"}},
+          "title": {"type": "string"},
+          "nextAction": {"type": "string"},
+          "due": {"type": ["string", "null"]},
+          "dueAt": {"type": ["string", "null"]},
+          "place": {"type": "string"}
+        }
+      }
+    },
+    "handled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["refs", "summary", "evidence", "place"],
+        "properties": {
+          "refs": {"type": "array", "items": {"type": "string"}},
+          "summary": {"type": "string"},
+          "evidence": {"type": "string"},
+          "place": {"type": "string"}
+        }
+      }
+    },
+    "digests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "place", "text"],
+        "properties": {
+          "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]},
+          "place": {"type": "string"},
+          "text": {"type": "string"}
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slack", "notes", "excluded"],
+      "properties": {
+        "slack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "messages", "reason"],
+          "properties": {
+            "status": {"type": "string", "enum": ["read", "unavailable", "notRequested"]},
+            "messages": {"type": "integer"},
+            "reason": {"type": ["string", "null"]}
+          }
+        },
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "summary"],
+            "properties": {
+              "rule": {"type": "integer"},
+              "summary": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "memory": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["people", "projects", "terms", "asks"],
+          "properties": {
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "team", "role", "source"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "team": {"type": ["string", "null"]},
+                  "role": {"type": ["string", "null"]},
+                  "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]}
+                }
+              }
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "status", "source"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "status": {"type": "string", "enum": ["진행", "관찰", "종료"]},
+                  "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]}
+                }
+              }
+            },
+            "terms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "note", "source"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "note": {"type": "string"},
+                  "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]}
+                }
+              }
+            },
+            "asks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "name", "missing"],
+                "properties": {
+                  "kind": {"type": "string", "enum": ["person", "project", "term"]},
+                  "name": {"type": "string"},
+                  "missing": {"type": "array", "items": {"type": "string", "enum": ["team", "role", "status", "myRole", "note"]}}
+                }
+              }
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    }
+  }
+}

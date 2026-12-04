@@ -1,0 +1,58 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": {
+    "id": "5000000000000000201",
+    "subject": "결제 화면 개편",
+    "project": {
+      "id": "3000000000000000002",
+      "code": "APP"
+    },
+    "taskNumber": "APP/120",
+    "closed": false,
+    "createdAt": "2026-12-02T01:00:00Z",
+    "dueDateFlag": false,
+    "updatedAt": "2026-12-02T01:30:00Z",
+    "number": 120,
+    "priority": "normal",
+    "workflowClass": "registered",
+    "workflow": {
+      "id": "4000000000000000011",
+      "name": "할 일"
+    },
+    "tags": [],
+    "users": {
+      "from": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000003",
+          "name": "박팀장"
+        },
+        "emailUser": null,
+        "group": null,
+        "workflow": null
+      },
+      "to": [
+        {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000001",
+            "name": "김담당"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        }
+      ],
+      "cc": []
+    },
+    "fileIdList": [],
+    "body": {
+      "mimeType": "text/html",
+      "content": "<h1>목표</h1>\n<p>결제 화면을 <b>새 디자인</b>으로 바꿉니다.</p><ul><li>카드 등록</li><li>간편 결제 &lt;베타&gt;</li></ul>"
+    }
+  }
+}

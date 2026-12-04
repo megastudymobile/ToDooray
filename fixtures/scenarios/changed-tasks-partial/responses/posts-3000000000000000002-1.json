@@ -1,0 +1,151 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5000000000000002010",
+      "subject": "다른 사람 업무 4",
+      "project": {
+        "id": "3000000000000000002",
+        "code": "APP"
+      },
+      "taskNumber": "APP/503",
+      "closed": false,
+      "createdAt": "2026-11-01T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T04:20:00Z",
+      "number": 503,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002",
+              "name": "이동료"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": []
+    },
+    {
+      "id": "5000000000000002011",
+      "subject": "다른 사람 업무 5",
+      "project": {
+        "id": "3000000000000000002",
+        "code": "APP"
+      },
+      "taskNumber": "APP/504",
+      "closed": false,
+      "createdAt": "2026-11-01T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T04:10:00Z",
+      "number": 504,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002",
+              "name": "이동료"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": []
+    },
+    {
+      "id": "5000000000000002012",
+      "subject": "다른 사람 업무 6",
+      "project": {
+        "id": "3000000000000000002",
+        "code": "APP"
+      },
+      "taskNumber": "APP/505",
+      "closed": false,
+      "createdAt": "2026-11-01T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T04:00:00Z",
+      "number": 505,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002",
+              "name": "이동료"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": []
+    }
+  ],
+  "totalCount": 20
+}

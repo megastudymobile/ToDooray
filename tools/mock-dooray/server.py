@@ -55,7 +55,7 @@ class Scenario:
                 entry["status"] = 401
                 return 401, {}, b"", 0
             for route in self.routes:
-                if route["path"] == path and route["query"] == query:
+                if route["path"] == path and query_matches(route["query"], query):
                     response = route["responses"][min(route["hits"], len(route["responses"]) - 1)]
                     route["hits"] += 1
                     entry["status"] = response["status"]
@@ -63,6 +63,11 @@ class Scenario:
             entry["status"] = 599
             self.unmatched.append(entry)
             return 599, {}, json.dumps({"unmatched": entry}).encode(), 0
+
+
+def query_matches(expected, actual):
+    """Every key must be present on both sides. A "*" value matches any value."""
+    return expected.keys() == actual.keys() and all(v == "*" or actual[k] == v for k, v in expected.items())
 
 
 class Handler(BaseHTTPRequestHandler):

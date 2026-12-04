@@ -1,0 +1,23 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "2100000000000000601",
+      "seq": 601,
+      "sentAt": "어제 오후",
+      "text": "시각을 읽을 수 없는 메시지",
+      "flags": "0",
+      "sender": {
+        "type": "member",
+        "member": {
+          "organizationMemberId": "1000000000000000002"
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}

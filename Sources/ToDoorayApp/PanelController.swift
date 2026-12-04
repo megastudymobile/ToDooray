@@ -6,6 +6,11 @@ enum PanelAction: Equatable {
     case openTask(DoorayTask)
     case openDooray
     case openSettings
+    case openBriefing
+    /// 대기 중인 요청을 기다리지 않고 지금 확인한다.
+    case briefNow
+    /// 꺼짐 상태의 브리핑 켜기 안내를 닫는다.
+    case dismissBriefingPromo
     case refresh
     case update
     case quit
@@ -34,6 +39,8 @@ final class PanelController {
 
     var isOpen: Bool { panel?.isVisible == true }
     var windowNumber: Int? { isOpen ? panel?.windowNumber : nil }
+    /// 화면에 떠 있는 동안의 패널 창.
+    var visibleWindow: NSWindow? { isOpen ? panel : nil }
     /// The visible glass, without the transparent shadow margin around it.
     var frame: NSRect? {
         guard isOpen, let panel else { return nil }

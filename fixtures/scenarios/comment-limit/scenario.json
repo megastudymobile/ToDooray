@@ -1,0 +1,89 @@
+{
+  "description": "OPS-41은 최근 댓글 20개가 모두 09:00 뒤이고 전체는 27개라 commentLimit이다. 읽은 20개는 넘긴다. OPS-42도 전체가 20개보다 많지만 가장 오래된 댓글이 09:00 전이라 다 읽은 것이다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "taskChanges",
+    "since": "2026-12-02T09:00:00+09:00"
+  },
+  "requests": [
+    {
+      "path": "/common/v1/members/me",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/members-me.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects",
+      "query": {
+        "member": "me",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/projects-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts",
+      "query": {
+        "order": "-postUpdatedAt",
+        "updatedAt": "2026-12-02T09:00:00+09:00",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/posts-3000000000000000003-0.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000301/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000301.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000302/logs",
+      "query": {
+        "order": "-createdAt",
+        "page": "0",
+        "size": "20"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comments-5000000000000000302.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000002",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000002.json"
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

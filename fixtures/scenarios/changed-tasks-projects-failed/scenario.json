@@ -1,0 +1,36 @@
+{
+  "description": "프로젝트 목록 호출이 500이면 업무를 하나도 읽지 못하지만 스캔은 projectsFailed로 끝난다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "taskChanges",
+    "since": "2026-12-02T09:00:00+09:00"
+  },
+  "requests": [
+    {
+      "path": "/common/v1/members/me",
+      "responses": [
+        {
+          "status": 200,
+          "body": "../basic/responses/members-me.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects",
+      "query": {
+        "member": "me",
+        "page": "0",
+        "size": "100"
+      },
+      "responses": [
+        {
+          "status": 500
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

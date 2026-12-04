@@ -1,0 +1,219 @@
+{
+  "header": {
+    "isSuccessful": true,
+    "resultCode": 0,
+    "resultMessage": ""
+  },
+  "result": [
+    {
+      "id": "5000000000000000101",
+      "subject": "로그인 오류 수정",
+      "project": {
+        "id": "3000000000000000001",
+        "code": "FE"
+      },
+      "taskNumber": "FE/301",
+      "closed": false,
+      "createdAt": "2026-11-28T01:00:00Z",
+      "dueDateFlag": true,
+      "updatedAt": "2026-12-02T04:30:00Z",
+      "number": 301,
+      "priority": "normal",
+      "workflowClass": "working",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "진행 중"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "group",
+            "member": null,
+            "emailUser": null,
+            "workflow": null,
+            "group": {
+              "projectMemberGroupId": "6000000000000000001",
+              "members": [
+                {
+                  "organizationMemberId": "1000000000000000002",
+                  "name": "이동료"
+                },
+                {
+                  "organizationMemberId": "1000000000000000001",
+                  "name": "김담당"
+                }
+              ]
+            }
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": [],
+      "dueDate": "2026-12-03T09:00:00Z"
+    },
+    {
+      "id": "5000000000000000102",
+      "subject": "디자인 시스템 정리",
+      "project": {
+        "id": "3000000000000000001",
+        "code": "FE"
+      },
+      "taskNumber": "FE/302",
+      "closed": false,
+      "createdAt": "2026-11-20T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T03:00:00Z",
+      "number": 302,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000002",
+            "name": "이동료"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002",
+              "name": "이동료"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001",
+              "name": "김담당"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ]
+      },
+      "fileIdList": []
+    },
+    {
+      "id": "5000000000000000103",
+      "subject": "관계없는 기존 업무",
+      "project": {
+        "id": "3000000000000000001",
+        "code": "FE"
+      },
+      "taskNumber": "FE/303",
+      "closed": false,
+      "createdAt": "2026-11-15T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-02T02:00:00Z",
+      "number": 303,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000002",
+              "name": "이동료"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": []
+    },
+    {
+      "id": "5000000000000000104",
+      "subject": "어제 수정된 업무",
+      "project": {
+        "id": "3000000000000000001",
+        "code": "FE"
+      },
+      "taskNumber": "FE/304",
+      "closed": false,
+      "createdAt": "2026-11-10T01:00:00Z",
+      "dueDateFlag": false,
+      "updatedAt": "2026-12-01T11:00:00Z",
+      "number": 304,
+      "priority": "normal",
+      "workflowClass": "registered",
+      "workflow": {
+        "id": "4000000000000000011",
+        "name": "할 일"
+      },
+      "tags": [],
+      "users": {
+        "from": {
+          "type": "member",
+          "member": {
+            "organizationMemberId": "1000000000000000003",
+            "name": "박팀장"
+          },
+          "emailUser": null,
+          "group": null,
+          "workflow": null
+        },
+        "to": [
+          {
+            "type": "member",
+            "member": {
+              "organizationMemberId": "1000000000000000001",
+              "name": "김담당"
+            },
+            "emailUser": null,
+            "group": null,
+            "workflow": null
+          }
+        ],
+        "cc": []
+      },
+      "fileIdList": []
+    }
+  ],
+  "totalCount": 4
+}

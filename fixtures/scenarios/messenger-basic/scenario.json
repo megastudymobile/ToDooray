@@ -1,0 +1,113 @@
+{
+  "description": "방 다섯 개. 1:1 방은 1개, 10개 단계로 읽고 내 메시지가 섞여 있다. 그룹 방은 이전 확인 시각 이후만 보고, 긴급 낱말이 든 봇 메시지만 남긴다. 보관된 방은 읽지 않는다. 기준 시각 뒤로 바뀌지 않은 방은 읽지 않고 확인으로 친다. 바뀌었지만 새 메시지가 없는 방은 1개만 읽는다.",
+  "tags": [],
+  "now": "2026-12-02T14:00:00+09:00",
+  "timeZone": "Asia/Seoul",
+  "token": "test-token",
+  "scan": {
+    "kind": "messenger",
+    "defaultSince": "2026-12-02T09:00:00+09:00",
+    "roomSince": {
+      "2000000000000000002": "2026-12-02T11:00:00+09:00"
+    }
+  },
+  "requests": [
+    {
+      "path": "/messenger/v1/channels",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/channels.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000001/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000001-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000001/logs",
+      "query": {
+        "size": "10"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000001-10.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000002/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000002-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000002/logs",
+      "query": {
+        "size": "10"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000002-10.json"
+        }
+      ]
+    },
+    {
+      "path": "/messenger/v1/channels/2000000000000000005/logs",
+      "query": {
+        "size": "1"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/logs-2000000000000000005-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000001",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000001.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000002",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000002.json"
+        }
+      ]
+    },
+    {
+      "path": "/common/v1/members/1000000000000000003",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/member-1000000000000000003.json"
+        }
+      ]
+    }
+  ],
+  "expect": "expected.json"
+}

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "day": "2026-12-01",
+  "briefings": [
+    {
+      "id": "00000000-0000-0000-0001-000000000930",
+      "kind": "full",
+      "createdAt": "2026-12-01T09:30:00+09:00",
+      "runner": "claude",
+      "todos": [
+        {
+          "refs": ["task:20"],
+          "title": "로그인 화면 문구 검토",
+          "nextAction": "문구 시안에 의견을 업무 댓글로 남긴다.",
+          "due": "12/4(금)",
+          "dueAt": "2026-12-05T00:00:00+09:00",
+          "place": "예시-프로젝트/20",
+          "receivedAt": "2026-11-30T17:40:00+09:00"
+        },
+        {
+          "refs": ["task:21"],
+          "title": "회의록 공유",
+          "nextAction": "어제 회의록을 팀 방에 올린다.",
+          "place": "예시-프로젝트/21",
+          "receivedAt": "2026-12-01T09:05:00+09:00"
+        }
+      ],
+      "handled": [],
+      "digests": [],
+      "coverage": { "checked": { "task": 3, "chat": 8 }, "unavailable": {}, "partial": [] }
+    },
+    {
+      "id": "00000000-0000-0000-0001-000000001310",
+      "kind": "realtime",
+      "createdAt": "2026-12-01T13:10:00+09:00",
+      "runner": "claude",
+      "todos": [
+        {
+          "refs": ["chat:2001:2101"],
+          "title": "테스트 기기 반납",
+          "nextAction": "오늘 안에 테스트 기기를 반납한다.",
+          "place": "예시 팀 방",
+          "receivedAt": "2026-12-01T13:02:00+09:00"
+        }
+      ],
+      "handled": [],
+      "digests": [],
+      "coverage": { "checked": { "chat": 2 }, "unavailable": {}, "partial": [] }
+    }
+  ],
+  "actions": [
+    { "action": "done", "ref": "task:21", "at": "2026-12-01T10:00:00+09:00" },
+    { "action": "notTodo", "ref": "chat:2001:2101", "at": "2026-12-01T13:20:00+09:00" }
+  ]
+}

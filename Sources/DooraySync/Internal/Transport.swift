@@ -52,6 +52,8 @@ struct SyncPolicy: Sendable {
     var workflowTTL: TimeInterval = 6 * 60 * 60
     var sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     var now: @Sendable () -> Date = { Date() }
+    /// 바뀐 업무의 `updatedAt`처럼 날짜 필터에 적는 시간대 오프셋.
+    var timeZone: TimeZone = .current
 
     static let standard = SyncPolicy()
 }

@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["connector", "workspace", "channelCount", "tools", "reason"],
+  "properties": {
+    "connector": {"type": "string", "enum": ["available", "needsAuth", "unavailable", "failed"]},
+    "workspace": {"type": ["string", "null"]},
+    "channelCount": {"type": ["integer", "null"]},
+    "tools": {"type": "array", "items": {"type": "string"}},
+    "reason": {"type": ["string", "null"]}
+  }
+}

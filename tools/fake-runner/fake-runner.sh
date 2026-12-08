@@ -2,8 +2,8 @@
 # Author: JunyoungJung · 2026-12-02
 #
 # Runner 테스트에서 `claude`와 `codex` 대신 쓰는 가짜 실행기. 받은 명령줄의 실행기처럼 답한다.
-# `exec ...`이면 Codex(답을 `-o` 파일에 씀), 그 밖에는 Claude(표준 출력에 `structured_output`이
-# 든 결과 객체를 씀)다.
+# `exec ...`이면 Codex(답을 `-o` 파일에 씀), 그 밖에는 Claude(`stream-json`처럼 한 줄에 사건 하나씩
+# 쓰고, 마지막 줄에 `structured_output`이 든 결과 객체를 씀)다.
 #
 #   FAKE_RUNNER_MODE       success | empty | invalid | sleep | fallback | fail   (기본 success)
 #                          fallback은 모델·추론 강도 옵션이 있으면 바로 실패하고, 없으면 success처럼 답한다.
@@ -13,6 +13,9 @@
 #   FAKE_RUNNER_LOG        폴더. 호출마다 인자를 `args`에 한 줄씩 덧붙이고(끝에 `--` 줄), 표준 입력을
 #                          `stdin`에 복사한다. sleep은 자기 자식 프로세스의 pid를 `child.pid`에 쓴다.
 #   FAKE_RUNNER_LOGGED_IN  yes | no. `auth status`와 `login status`의 답(기본 yes)
+#   FAKE_RUNNER_SLACK_CALLS success에서 답하기 전에 Slack 도구를 부른 것처럼 알리는 횟수(기본 0). 그 뒤에
+#                          답을 내는 도구 호출(Claude)이나 답 메시지(Codex)를 알린다.
+#   FAKE_RUNNER_STEP_SECONDS 위의 알림 사이마다 기다리는 초(기본 0). 진행 표시를 화면으로 볼 때 쓴다.
 #   app-server 명령의 FAKE_RUNNER_MODE: catalog-error는 모델 목록 요청을 거부한다.
 set -u
 
@@ -103,9 +106,37 @@ invalid) payload='{"todos":"not a list","handled":[],"digests":[],"coverage":{"s
 *) payload=$(cat "$answer") ;;
 esac
 
+# stream-json의 결과 객체는 한 줄이다. JSON 문자열 안에는 줄바꿈이 없으므로 줄바꿈을 지워도 된다.
+[ "$style" = claude ] && payload=$(printf '%s' "$payload" | tr -d '\n')
+
+# 실행기가 일하는 동안 내는 진행 사건.
+step_seconds=${FAKE_RUNNER_STEP_SECONDS:-0}
+[ "$style" = claude ] && printf '%s\n' '{"type":"system","subtype":"init"}'
+if [ "$mode" = success ]; then
+    calls=${FAKE_RUNNER_SLACK_CALLS:-0}
+    while [ "$calls" -gt 0 ]; do
+        sleep "$step_seconds"
+        if [ "$style" = codex ]; then
+            printf '%s\n' '{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"codex_apps","tool":"slack_search","status":"completed"}}'
+        else
+            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__claude_ai_Slack__slack_search_public","input":{}}]}}'
+        fi
+        calls=$((calls - 1))
+    done
+    if [ -n "${FAKE_RUNNER_SLACK_CALLS:-}" ]; then
+        sleep "$step_seconds"
+        if [ "$style" = codex ]; then
+            printf '%s\n' '{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":""}}'
+        else
+            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"StructuredOutput","input":{}}]}}'
+        fi
+        sleep "$step_seconds"
+    fi
+fi
+
 if [ "$style" = codex ]; then
     printf '%s' "$payload" >"$answer_file"
-    echo "done"
+    printf '%s\n' '{"type":"turn.completed"}'
 elif [ -z "$payload" ]; then
     echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":null}'
 else

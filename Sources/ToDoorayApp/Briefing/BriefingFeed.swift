@@ -58,6 +58,7 @@ final class BriefingFeed {
             webBase: model.settings.webBase,
             memory: memory.memory,
             suggestion: suggestion,
+            progress: model.briefingMonitor.progress,
             now: model.now,
             timeZone: timeZone
         )
@@ -84,7 +85,9 @@ final class BriefingFeed {
     }
 
     private func footer(at now: Date) -> TranscriptFooter {
-        TranscriptFooter.make(status: status, state: model.briefingState, now: now, timeZone: timeZone)
+        TranscriptFooter.make(
+            status: status, state: model.briefingState, progress: model.briefingMonitor.progress, now: now, timeZone: timeZone
+        )
     }
 
     /// `day`와 그 전에 파일이 있는 날짜를 읽는다. 읽지 못한 날짜는 빈 화면 대신 이유를 보여 준다.

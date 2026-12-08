@@ -134,6 +134,16 @@ import Testing
 
         let empty = Data(#"{"type":"result","result":"","structured_output":null}"#.utf8)
         #expect(Runner.structuredOutput(in: empty).data.isEmpty)
+
+        let stream = Data("""
+        {"type":"system","subtype":"init"}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{}}]}}
+        {"type":"result","total_cost_usd":0.25,"structured_output":{"c":3}}
+
+        """.utf8)
+        let streamed = Runner.structuredOutput(in: stream)
+        #expect(String(decoding: streamed.data, as: UTF8.self) == #"{"c":3}"#)
+        #expect(streamed.cost == 0.25)
     }
 }
 

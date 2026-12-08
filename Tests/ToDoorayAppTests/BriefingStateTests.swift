@@ -68,7 +68,7 @@ private let unreadTwo = UnreadBriefing(
             ),
             Case(
                 state: .running(count: 2, startedAt: at("2026-12-02T14:19:18+09:00")),
-                badge: nil, title: "확인하는 중", detail: "새 요청 2건 · 0:42 경과", button: .briefNow(enabled: false)
+                badge: nil, title: "새 요청 2건을 확인하는 중", detail: "0:42 경과", button: .briefNow(enabled: false)
             ),
             // 읽지 않은 브리핑은 아래 줄을 바꾸지 않고 메뉴바와 머리 카드로 알린다.
             Case(
@@ -99,13 +99,71 @@ private let unreadTwo = UnreadBriefing(
         #expect(off == TranscriptFooter(title: "브리핑이 꺼져 있습니다", button: .briefNow(enabled: false)))
     }
 
-    @Test func onlyTheRunningFooterTicksAndDrawsProgress() {
-        #expect(footer(.running(count: 1, startedAt: afternoon)).showsProgress == true)
+    @Test func onlyTheRunningFooterTicks() {
         #expect(footer(.running(count: 1, startedAt: afternoon)).ticksEverySecond == true)
         #expect(footer(.detected(count: 1, runAt: afternoon)).ticksEverySecond == false)
-        #expect(footer(.running(count: 1, startedAt: at("2026-12-02T14:07:55+09:00"))).detail == "새 요청 1건 · 12:05 경과")
+        #expect(footer(.running(count: 1, startedAt: at("2026-12-02T14:07:55+09:00"))).detail == "12:05 경과")
         // 오늘 전체 브리핑은 새 요청 수가 없다.
-        #expect(footer(.running(count: 0, startedAt: at("2026-12-02T14:07:55+09:00"))).detail == "오늘 전체 브리핑 · 12:05 경과")
+        #expect(footer(.running(count: 0, startedAt: at("2026-12-02T14:07:55+09:00"))).title == "오늘 전체 브리핑을 만드는 중")
+    }
+
+    @Test func theMakingFooterCountsSteps() {
+        var full = RunProgress.full(runner: .claude, readsMail: true, readsSlack: true, startedAt: at("2026-12-02T14:19:33+09:00"))
+        full.complete(.messenger, count: 48)
+        full.complete(.tasks, count: 6)
+        full.complete(.mail, count: 3)
+        let making = TranscriptFooter.make(
+            status: .on(BriefingSettings()), state: .running(count: 0, startedAt: full.startedAt), progress: full,
+            now: afternoon, timeZone: seoulZone
+        )
+        #expect(making == TranscriptFooter(
+            title: "오늘 전체 브리핑을 만드는 중", detail: "4/5 단계 · 0:27 경과", button: .briefNow(enabled: false), ticksEverySecond: true
+        ))
+
+        let realtime = RunProgress.realtime(requests: 2, runner: .claude, judgedByJev: true, readsSlack: false, startedAt: at("2026-12-02T14:19:18+09:00"))
+        // 읽지 않은 브리핑이 있어도 만드는 중을 보여 준다. 실행이 멈춘 문제만 그보다 앞선다.
+        let overUnread = TranscriptFooter.make(
+            status: .on(BriefingSettings()), state: .unread(unreadTwo), progress: realtime, now: afternoon, timeZone: seoulZone
+        )
+        #expect(overUnread.title == "새 요청 2건을 확인하는 중")
+        #expect(overUnread.detail == "2/2 단계 · 0:42 경과")
+        let stopped = TranscriptFooter.make(
+            status: .on(BriefingSettings()), state: .problem(.timedOut, pending: 0), progress: realtime, now: afternoon, timeZone: seoulZone
+        )
+        #expect(stopped.isProblem)
+    }
+
+    @Test func progressLastsUntilTheRunEnds() {
+        var monitor = BriefingMonitor()
+        let start = at("2026-12-02T14:21:00+09:00")
+        let full = RunProgress.full(runner: .claude, readsMail: false, readsSlack: false, startedAt: start)
+        _ = monitor.handle(.progress(full), now: at("2026-12-02T14:21:00+09:00"), timeZone: seoulZone)
+        #expect(monitor.progress == full)
+        #expect(monitor.state == .running(count: 0, startedAt: start))
+
+        // 실시간 확인의 Dooray 인증 실패는 실행을 멈추지 않는다.
+        _ = monitor.handle(.failed(.doorayAuth, pending: 0), now: at("2026-12-02T14:21:10+09:00"), timeZone: seoulZone)
+        #expect(monitor.progress == full)
+        _ = monitor.handle(.runAbandoned(nextFull: nil), now: at("2026-12-02T14:21:20+09:00"), timeZone: seoulZone)
+        #expect(monitor.progress == nil)
+        #expect(monitor.state == .problem(.doorayAuth, pending: 0))
+
+        _ = monitor.handle(.progress(full), now: at("2026-12-02T14:22:00+09:00"), timeZone: seoulZone)
+        _ = monitor.handle(.failed(.timedOut, pending: 0), now: at("2026-12-02T14:22:30+09:00"), timeZone: seoulZone)
+        #expect(monitor.progress == nil)
+
+        _ = monitor.handle(.progress(full), now: at("2026-12-02T14:23:00+09:00"), timeZone: seoulZone)
+        _ = monitor.handle(.turnedOff, now: at("2026-12-02T14:23:30+09:00"), timeZone: seoulZone)
+        #expect(monitor.progress == nil)
+    }
+
+    @Test func anAbandonedRunGoesBackToIdle() {
+        var monitor = BriefingMonitor()
+        let full = RunProgress.full(runner: .claude, readsMail: false, readsSlack: false, startedAt: afternoon)
+        let next = at("2026-12-02T15:30:00+09:00")
+        _ = monitor.handle(.progress(full), now: at("2026-12-02T14:20:00+09:00"), timeZone: seoulZone)
+        _ = monitor.handle(.runAbandoned(nextFull: next), now: at("2026-12-02T14:20:01+09:00"), timeZone: seoulZone)
+        #expect(monitor.state == .idle(lastChecked: nil, nextFull: next))
     }
 
     @Test func onlyTheStoppedFooterIsAProblem() {

@@ -149,9 +149,10 @@ import DooraySync
 ///                                      실행이 끝난 뒤에 응답한다. 꺼져 있거나 실행 중이면 false
 ///
 /// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"fullStarted"|
-/// "delivered"|"failed"|"modelFellBack"|"checked"|"waitingForFull"|"outsideHours"|"turnedOff",…} 한
-/// 줄을 출력한다. `delivered`에는 브리핑 종류(`kind`), ID, 할 일의 ref가, `fullStarted`에는 일정의
-/// 실행 시각(`slot`, "지금 브리핑"이면 없음)이 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
+/// "progress"|"runAbandoned"|"delivered"|"failed"|"modelFellBack"|"checked"|"waitingForFull"|
+/// "outsideHours"|"turnedOff",…} 한 줄을 출력한다. `delivered`에는 브리핑 종류(`kind`), ID, 할 일의
+/// ref가, `fullStarted`에는 일정의 실행 시각(`slot`, "지금 브리핑"이면 없음)이, `progress`에는 종류와
+/// 지금 단계(`step`, 예: "slack 4/5")가 들어 있다. AI는 `TODOORAY_CLAUDE`·`TODOORAY_CODEX`로 바꾼다
 /// (`tools/fake-runner/fake-runner.sh`). 실행기의 작업 폴더는 `TODOORAY_BRIEFINGS` 옆의 `runner`다.
 ///
 /// briefing 응답에는 보고 있는 `day`, 날짜 화살표, 줄 종류 `kinds`(순서대로), 카드마다 줄 위치·ref·
@@ -1097,6 +1098,8 @@ private struct WatchEventLine: Encodable {
     var slot: Date?
     var failure: String?
     var model: String?
+    /// `progress`의 지금 단계와 번호: `slack 4/5`.
+    var step: String?
 
     init(_ watchEvent: WatchEvent) {
         switch watchEvent {
@@ -1142,6 +1145,14 @@ private struct WatchEventLine: Encodable {
             event = "failed"
             failure = "doorayUnauthorized"
             count = pending
+        case .progress(let progress):
+            event = "progress"
+            kind = progress.kind.rawValue
+            at = progress.startedAt
+            count = progress.items.first { $0.step == .slack }?.count
+            step = "\(progress.items[progress.current].step.rawValue) \(progress.number)/\(progress.total)"
+        case .runAbandoned:
+            event = "runAbandoned"
         }
     }
 }
@@ -1369,6 +1380,20 @@ struct BriefingTabEvent: Encodable {
         let error: String?
     }
 
+    struct Progress: Encodable {
+        struct Step: Encodable {
+            let name: String
+            let meta: String?
+            /// done, now, waiting.
+            let state: String
+        }
+
+        let label: String
+        let title: String
+        let detail: String
+        let steps: [Step]
+    }
+
     let type = "briefing"
     let day: String
     let open: Bool
@@ -1387,8 +1412,8 @@ struct BriefingTabEvent: Encodable {
     let footerDetail: String?
     /// 아래 줄 단추: briefNow, briefNowDisabled, checkNow, openSettings.
     let footerButton: String
-    /// 아래 줄이 진행 막대를 그리는지(확인하는 중).
-    let footerProgress: Bool
+    /// "만드는 중" 메시지의 단계. 만드는 중이 아니면 nil.
+    let progress: Progress?
     /// 아래 줄이 브리핑을 실행하지 못한 상태인지.
     let footerProblem: Bool
     let error: String?
@@ -1444,7 +1469,13 @@ struct BriefingTabEvent: Encodable {
         case .checkNow: "checkNow"
         case .openSettings: "openSettings"
         }
-        footerProgress = shownFooter.showsProgress
+        progress = rows.lazy.compactMap { row -> Progress? in
+            guard case .progress(let bubble) = row else { return nil }
+            return Progress(
+                label: bubble.label, title: bubble.title, detail: bubble.detail,
+                steps: bubble.steps.map { Progress.Step(name: $0.name, meta: $0.meta, state: "\($0.state)") }
+            )
+        }.first
         footerProblem = shownFooter.isProblem
         error = feed.loadError
         focus = feed.focus?.rowID

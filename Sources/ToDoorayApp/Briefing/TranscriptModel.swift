@@ -48,6 +48,8 @@ enum TranscriptRow: Equatable, Identifiable {
     case question(QuestionBubble)
     /// "할 일 아님"을 누른 뒤 판단 규칙을 제안하는 버블. 그 행동 바로 뒤에 놓인다.
     case ruleSuggestion(RuleSuggestionBubble)
+    /// 만드는 중인 브리핑의 단계. 오늘 화면 맨 아래에 두고, 실행이 끝나면 그 자리에 브리핑이 온다.
+    case progress(ProgressBubble)
     /// `여기부터 새 브리핑`
     case newMarker
     /// 새 항목을 찾지 못한 실시간 실행. 얇은 구분선으로 보여 준다.
@@ -68,12 +70,16 @@ enum TranscriptRow: Equatable, Identifiable {
         case .action: "action"
         case .question: "question"
         case .ruleSuggestion: "ruleSuggestion"
+        case .progress: "progress"
         case .newMarker: "newMarker"
         case .quietRun: "quietRun"
         case .workEnded: "workEnded"
         case .empty: "empty"
         }
     }
+
+    /// "만드는 중" 줄의 `id`. 이 줄이 생기면 탭이 맨 아래로 스크롤한다.
+    static let progressRowID = "progress"
 
     /// 브리핑 버블 줄의 `id`. 알림을 눌러 창을 열 때 이 줄로 스크롤한다.
     static func briefingRowID(_ id: UUID) -> String { "briefing-\(id)" }
@@ -89,6 +95,7 @@ enum TranscriptRow: Equatable, Identifiable {
         case .action(let bubble): "action-\(bubble.index)"
         case .question(let bubble): "question-\(bubble.topic.kind.rawValue)-\(bubble.topic.name)"
         case .ruleSuggestion: "ruleSuggestion"
+        case .progress: Self.progressRowID
         case .newMarker: "newMarker"
         case .quietRun(let text): "quiet-\(text)"
         case .workEnded: "workEnded"
@@ -119,6 +126,42 @@ struct CarriedOver: Equatable {
     /// `브리핑 · 어제에서 넘어온 미처리 1건`
     var label: String
     var cards: [TodoCard]
+}
+
+/// "만드는 중" 메시지 (와이어프레임 01-8 C-2). 묶음 하나에 메시지 상자 하나, 그 안에 단계 목록.
+struct ProgressBubble: Equatable {
+    struct Step: Equatable, Identifiable {
+        var id: RunProgress.Step
+        /// `Claude가 Slack 조회 중…`. 지금 단계는 끝에 "중…"을 붙인다.
+        var name: String
+        /// `48건`, `3번`. 셀 것이 없으면 nil.
+        var meta: String?
+        var state: RunProgress.ItemState
+    }
+
+    /// `브리핑 · 오늘 전체 · 만드는 중`
+    var label: String
+    /// `오늘 전체 브리핑`
+    var title: String
+    /// `4/5 단계`
+    var detail: String
+    var steps: [Step]
+
+    init(_ progress: RunProgress) {
+        label = BriefingCopy.label(progress.kind, time: BriefingCopy.making)
+        title = BriefingCopy.progressTitle(progress.kind, requests: progress.requestCount)
+        detail = BriefingCopy.stepCount(progress.number, of: progress.total)
+        steps = progress.items.enumerated().map { index, item in
+            let state = progress.state(at: index)
+            let name = BriefingCopy.stepName(item.step, runner: progress.runner, judgedByJev: progress.judgedByJev)
+            return Step(
+                id: item.step,
+                name: state == .now ? BriefingCopy.stepNow(name) : name,
+                meta: item.count.map { BriefingCopy.stepMeta(item.step, count: $0) },
+                state: state
+            )
+        }
+    }
 }
 
 struct CollapsedFull: Equatable {
@@ -357,6 +400,7 @@ enum TranscriptModel {
     /// - `webBase`: 업무 링크에 쓰는 Dooray 테넌트 주소. 설정 전에는 nil.
     /// - `memory`: 확인 요청 버블을 만드는 메모리. 확인 요청은 오늘 화면에만 보인다.
     /// - `suggestion`: "할 일 아님" 뒤의 판단 규칙 제안. 창에만 있는 상태다.
+    /// - `progress`: 만드는 중인 브리핑의 단계. 오늘 화면 맨 아래에 "만드는 중" 메시지로 둔다.
     static func make(
         record: DayRecord,
         carryover: Carryover?,
@@ -365,6 +409,7 @@ enum TranscriptModel {
         webBase: URL?,
         memory: Memory = Memory(),
         suggestion: RuleSuggestion? = nil,
+        progress: RunProgress? = nil,
         now: Date,
         timeZone: TimeZone
     ) -> [TranscriptRow] {
@@ -415,7 +460,10 @@ enum TranscriptModel {
             timeZone: timeZone
         )
 
-        if let empty = emptyState(record: record, rows: rows, carryover: carryover, options: options, status: status, today: today, now: now, timeZone: timeZone) {
+        // 만드는 중이면 빈 화면 안내 대신 그 메시지를 둔다.
+        if let progress, record.day == today {
+            rows.append(.progress(ProgressBubble(progress)))
+        } else if let empty = emptyState(record: record, rows: rows, carryover: carryover, options: options, status: status, today: today, now: now, timeZone: timeZone) {
             rows.append(.empty(empty))
         }
         return rows
@@ -719,12 +767,22 @@ struct TranscriptFooter: Equatable {
     var button: Button = .briefNow(enabled: false)
     /// 브리핑이 멈췄다. 제목을 오류 색으로 쓴다.
     var isProblem = false
-    /// 확인하는 중에 진행 막대를 그린다.
-    var showsProgress = false
     /// 경과 시간을 보여 주므로 매초 다시 만든다.
     var ticksEverySecond = false
 
-    static func make(status: BriefingStatus, state: BriefingState, now: Date, timeZone: TimeZone) -> TranscriptFooter {
+    /// `progress`가 있으면 브리핑을 만드는 중이다. 읽지 않은 브리핑이 상태를 가려도 만드는 중으로
+    /// 보여 주고, 실행이 멈춘 문제만 그보다 앞선다.
+    static func make(
+        status: BriefingStatus, state: BriefingState, progress: RunProgress? = nil, now: Date, timeZone: TimeZone
+    ) -> TranscriptFooter {
+        if let progress {
+            if case .problem = state {} else {
+                return making(
+                    count: progress.requestCount, startedAt: progress.startedAt,
+                    step: BriefingCopy.stepCount(progress.number, of: progress.total), now: now
+                )
+            }
+        }
         switch state {
         case .problem(let problem, let pending):
             let cause = Copy.briefingProblem(problem)
@@ -735,13 +793,7 @@ struct TranscriptFooter: Equatable {
                 isProblem: true
             )
         case .running(let count, let startedAt):
-            return TranscriptFooter(
-                title: Copy.briefingRunning,
-                detail: Copy.briefingElapsed(count: count, elapsed: Format.stopwatch(now.timeIntervalSince(startedAt))),
-                button: .briefNow(enabled: false),
-                showsProgress: true,
-                ticksEverySecond: true
-            )
+            return making(count: count, startedAt: startedAt, step: nil, now: now)
         case .detected(let count, let runAt):
             let minutes = Int((runAt.timeIntervalSince(now) / 60).rounded(.up))
             return TranscriptFooter(
@@ -752,6 +804,16 @@ struct TranscriptFooter: Equatable {
         case .off, .outsideHours, .idle, .unread:
             return schedule(status: status, now: now, timeZone: timeZone)
         }
+    }
+
+    /// 만드는 중: `오늘 전체 브리핑을 만드는 중` / `4/5 단계 · 0:27 경과`. 진행 막대는 없다.
+    private static func making(count: Int, startedAt: Date, step: String?, now: Date) -> TranscriptFooter {
+        TranscriptFooter(
+            title: Copy.briefingMaking(count: count),
+            detail: Copy.briefingElapsed(step: step, elapsed: Format.stopwatch(now.timeIntervalSince(startedAt))),
+            button: .briefNow(enabled: false),
+            ticksEverySecond: true
+        )
     }
 
     /// 평소의 아래 줄: 다음 실행 시각과 실시간 감시 상태.

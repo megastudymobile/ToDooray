@@ -96,6 +96,10 @@ enum BriefingEvent: Equatable, Sendable {
     case detected(count: Int, runAt: Date)
     /// 실행을 시작했다. 오늘 전체 브리핑이면 `count`가 0이다.
     case runStarted(count: Int, at: Date)
+    /// 만드는 중인 브리핑의 단계가 바뀌었다. 전체 브리핑은 수집을 시작할 때부터 온다.
+    case progress(RunProgress)
+    /// 전체 브리핑의 수집이 실패해 실행하지 않았다.
+    case runAbandoned(nextFull: Date?)
     /// 실행이 브리핑을 냈다. 실시간 브리핑은 할 일이 있을 때만, 오늘 전체 브리핑은 언제나 알림을
     /// 보낸다. 할 일이 있으면 읽지 않음으로 표시한다.
     case delivered(Briefing, nextFull: Date?)
@@ -119,6 +123,8 @@ extension BriefingEvent {
         case .detected(let count, let runAt): self = .detected(count: count, runAt: runAt)
         case .runStarted(let count, let at): self = .runStarted(count: count, at: at)
         case .fullStarted(let at, _): self = .runStarted(count: 0, at: at)
+        case .progress(let progress): self = .progress(progress)
+        case .runAbandoned: self = .runAbandoned(nextFull: nextFull)
         case .delivered(let briefing): self = .delivered(briefing, nextFull: nextFull)
         case .modelFellBack(let choice): self = .modelFellBack(model: Self.describe(choice))
         case .runFailed(let failure, let runner, let pending):
@@ -156,6 +162,9 @@ struct BriefingMonitor: Equatable, Sendable {
     private(set) var unread: UnreadBriefing?
     private var problem: ActiveProblem?
     private var fallbackNoticeDay: LocalDay?
+    /// 만드는 중인 브리핑의 단계. 읽지 않은 브리핑이나 업무 시간 끝이 상태를 가려도 실행이 끝날
+    /// 때까지 남아, 브리핑 탭의 "만드는 중" 메시지와 아래 줄이 읽는다.
+    private(set) var progress: RunProgress?
 
     /// 패널 머리의 미확인 브리핑 수. 메뉴바의 "새 요청 n"과 같은 수이며, 문제 상태에서도 보인다.
     var unreadCount: Int { unread?.count ?? 0 }
@@ -172,6 +181,8 @@ struct BriefingMonitor: Equatable, Sendable {
             background = .off
             unread = nil
             problem = nil
+            // 꺼진 동안 끝난 실행은 알리지 않으므로 여기서 거둔다.
+            progress = nil
             return []
 
         case .outsideHours(let nextStart):
@@ -193,9 +204,20 @@ struct BriefingMonitor: Equatable, Sendable {
             background = .running(count: count, startedAt: at)
             return []
 
+        case .progress(let value):
+            progress = value
+            background = .running(count: value.requestCount, startedAt: value.startedAt)
+            return []
+
+        case .runAbandoned(let nextFull):
+            progress = nil
+            if case .running = background { background = .idle(lastChecked: nil, nextFull: nextFull) }
+            return []
+
         case .delivered(let briefing, let nextFull):
             background = .idle(lastChecked: briefing.createdAt, nextFull: nextFull)
             problem = nil
+            progress = nil
             switch briefing.kind {
             case .realtime:
                 guard let first = briefing.todos.first else { return [] }
@@ -222,6 +244,9 @@ struct BriefingMonitor: Equatable, Sendable {
             return [.briefing(briefing)]
 
         case .failed(let kind, let pending):
+            // Dooray 인증 실패는 실행 중에도 실시간 확인에서 올 수 있다. 실행이 멈추는 실패만 진행을 거둔다.
+            // 전체 브리핑의 수집이 인증 실패로 멈추면 감시기가 `runAbandoned`를 따로 보낸다.
+            if kind != .doorayAuth { progress = nil }
             let isFirstFailure = problem == nil
             problem = ActiveProblem(kind: kind, pending: pending)
             return isFirstFailure ? [.problem(kind, pending: pending)] : []
@@ -239,9 +264,10 @@ struct BriefingMonitor: Equatable, Sendable {
     }
 
     /// 디버그 콘솔이 상태를 바로 넣을 때 쓴다. 문제 상태를 넣으면 실패 연속 중인 것으로 친다.
-    mutating func force(_ state: BriefingState) {
+    mutating func force(_ state: BriefingState, progress: RunProgress? = nil) {
         problem = nil
         unread = nil
+        self.progress = progress
         switch state {
         case .problem(let kind, let pending):
             problem = ActiveProblem(kind: kind, pending: pending)

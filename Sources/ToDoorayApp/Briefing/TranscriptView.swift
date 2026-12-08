@@ -97,6 +97,10 @@ private struct TranscriptList: View {
             .onAppear { scroll(proxy) }
             .onChange(of: day) { scroll(proxy) }
             .onChange(of: focus) { scroll(proxy) }
+            // "만드는 중" 메시지가 생기면 맨 아래의 그 메시지를 보여 준다.
+            .onChange(of: rows.last?.id == TranscriptRow.progressRowID) { _, isMaking in
+                if isMaking { proxy.scrollTo(TranscriptRow.progressRowID, anchor: .bottom) }
+            }
         }
     }
 }
@@ -149,6 +153,8 @@ private struct RowView: View {
             QuestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
         case .ruleSuggestion(let bubble):
             RuleSuggestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
+        case .progress(let bubble):
+            ProgressBubbleView(bubble: bubble)
         case .newMarker:
             NoteDivider(text: BriefingCopy.newFromHere, emphasized: true)
         case .quietRun(let text), .workEnded(let text):
@@ -255,9 +261,6 @@ private struct FooterContent: View {
                 Text(footer.title)
                     .font(DS.Typography.bodyStrong)
                     .foregroundStyle(footer.isProblem ? DS.Palette.danger : DS.Palette.labelPrimary)
-                if footer.showsProgress {
-                    ProgressView().progressViewStyle(.linear).controlSize(.small)
-                }
                 if let detail = footer.detail {
                     Text(detail)
                         .font(DS.Typography.body)

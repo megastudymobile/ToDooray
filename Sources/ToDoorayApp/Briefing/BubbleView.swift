@@ -284,3 +284,97 @@ struct ActionBubbleView: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
+
+/// 만드는 중인 브리핑 (와이어프레임 01-8 C-2). 묶음의 세로선을 강조색으로 긋고, 메시지 상자 안에
+/// 단계 목록을 둔다. 실행이 끝나면 이 자리에 브리핑이 온다.
+struct ProgressBubbleView: View {
+    let bubble: ProgressBubble
+
+    var body: some View {
+        BriefingThread(label: bubble.label, emphasized: true) {
+            MessageBox {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
+                    MessageBoxTitle(text: bubble.title)
+                    Text(bubble.detail)
+                        .font(DS.Typography.caption)
+                        .foregroundStyle(DS.Palette.labelSecondary)
+                        .monospacedDigit()
+                }
+                ForEach(bubble.steps) { step in
+                    StepRow(step: step)
+                }
+            }
+        }
+    }
+}
+
+/// 단계 한 줄 (디자인시스템 StepRow). 끝난 단계는 체크, 지금 단계는 도는 고리, 남은 단계는 빈 고리다.
+private struct StepRow: View {
+    let step: ProgressBubble.Step
+
+    var body: some View {
+        HStack(spacing: DS.Space.s8) {
+            StepMark(state: step.state)
+            Text(step.name)
+                .font(step.state == .now ? DS.Typography.bodyStrong : DS.Typography.body)
+                .foregroundStyle(nameStyle)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let meta = step.meta {
+                Text(meta)
+                    .font(DS.Typography.caption)
+                    .foregroundStyle(DS.Palette.labelSecondary)
+                    .monospacedDigit()
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var nameStyle: AnyShapeStyle {
+        switch step.state {
+        case .done: AnyShapeStyle(DS.Palette.labelSecondary)
+        case .now: AnyShapeStyle(DS.Palette.labelPrimary)
+        case .waiting: AnyShapeStyle(DS.Palette.labelTertiary)
+        }
+    }
+}
+
+/// 단계 표시 14pt 원. 동작 줄이기를 켜면 고리가 돌지 않는다.
+private struct StepMark: View {
+    let state: RunProgress.ItemState
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let size: CGFloat = 14
+    /// 고리가 한 바퀴 도는 시간(디자인시스템 0.9초).
+    private static let turn: TimeInterval = 0.9
+
+    var body: some View {
+        switch state {
+        case .done:
+            Circle()
+                .fill(DS.Palette.accent)
+                .overlay(
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 7, weight: .heavy))
+                        .foregroundStyle(DS.Palette.onAccent)
+                )
+                .frame(width: Self.size, height: Self.size)
+        case .now:
+            // 시각으로 각도를 정해, 목록을 스크롤해 다시 그려도 멈추지 않는다.
+            TimelineView(.animation(paused: reduceMotion)) { context in
+                let turned = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.turn) / Self.turn
+                Circle()
+                    .trim(from: 0, to: 0.75)
+                    .stroke(DS.Palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: Self.size - 2, height: Self.size - 2)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : turned * 360))
+            }
+            .frame(width: Self.size, height: Self.size)
+        case .waiting:
+            Circle()
+                .strokeBorder(DS.Palette.divider, lineWidth: 1.5)
+                .frame(width: Self.size, height: Self.size)
+        }
+    }
+}

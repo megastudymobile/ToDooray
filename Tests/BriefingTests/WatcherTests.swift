@@ -87,6 +87,12 @@ actor FakeRunner: BriefingRunning {
     private var memory: MemorySuggestion?
     /// 켜면 입력과 관계없이 할 일이 없는 브리핑을 낸다.
     private var reportsNothing = false
+    /// 실행마다 붙잡기 전에 알리는 진행.
+    private var activities: [RunnerActivity] = []
+
+    func announce(_ activities: [RunnerActivity]) {
+        self.activities = activities
+    }
 
     func reportNothing() {
         reportsNothing = true
@@ -112,8 +118,12 @@ actor FakeRunner: BriefingRunning {
 
     var isHolding: Bool { held != nil }
 
-    func run(kind: RunnerKind, input: BriefingInput, settings: ModelChoice) async -> Result<RunReport, RunFailure> {
+    func run(
+        kind: RunnerKind, input: BriefingInput, settings: ModelChoice,
+        onActivity: @escaping @Sendable (RunnerActivity) -> Void
+    ) async -> Result<RunReport, RunFailure> {
         inputs.append(input)
+        activities.forEach(onActivity)
         if holds {
             await withCheckedContinuation { held = $0 }
         }
@@ -146,7 +156,10 @@ final class WatchHarness {
     let directory: URL
     let store: BriefingStore
     var now: Date
+    /// 감시기의 일. 단계 진행(`progress`)은 `progress`에 따로 모은다.
     var events: [WatchEvent] = []
+    /// 감시기가 알린 진행을 차례대로.
+    var progress: [RunProgress] = []
     var settings = BriefingSettings(slack: SlackSettings(enabled: false))
     var isOn = true
     /// 오늘 전체 브리핑. 실시간 감시 테스트가 일정에 흔들리지 않도록 기본은 꺼짐이다.
@@ -174,7 +187,13 @@ final class WatchHarness {
     /// 같은 폴더의 커서로 새 감시기를 만든다. 앱을 다시 켠 것과 같다.
     func makeWatcher() -> Watcher {
         let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, judge: judge, timeZone: seoul) { [unowned self] in self.now }
-        watcher.onEvent = { [unowned self] in self.events.append($0) }
+        watcher.onEvent = { [unowned self] event in
+            if case .progress(let value) = event {
+                self.progress.append(value)
+            } else {
+                self.events.append(event)
+            }
+        }
         return watcher
     }
 
@@ -231,6 +250,8 @@ func names(_ events: [WatchEvent]) -> [String] {
         case .modelFellBack: "modelFellBack"
         case .runFailed(_, _, let pending): "runFailed(\(pending))"
         case .doorayUnauthorized: "doorayUnauthorized"
+        case .progress: "progress"
+        case .runAbandoned: "runAbandoned"
         }
     }
 }

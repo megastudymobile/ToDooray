@@ -18,6 +18,9 @@ enum ChildProcess {
         let timeout: Duration
         var outputLimit = 16 << 20
         var errorLimit = 64 << 10
+        /// 표준 출력을 한 줄 읽을 때마다 부른다. 줄바꿈은 빼고 넘긴다. 읽는 스레드에서 부르므로
+        /// 오래 걸리는 일은 하지 않는다. `outputLimit`과 관계없이 모든 줄을 받는다.
+        var onOutputLine: (@Sendable (Data) -> Void)?
     }
 
     enum Exit: Sendable, Equatable {
@@ -53,7 +56,7 @@ enum ChildProcess {
                 return response
             }
             DispatchQueue.global().async { writeAll(request.input, to: pipes.input) }
-            return readAll(pipes.output, limit: request.outputLimit)
+            return readAll(pipes.output, limit: request.outputLimit, onLine: request.onOutputLine)
         }
         async let errorData = onThread { readAll(pipes.error, limit: request.errorLimit) }
 
@@ -208,10 +211,12 @@ enum ChildProcess {
         }
     }
 
-    /// 파일 끝까지 읽고 앞에서부터 `limit` 바이트까지만 남긴다.
-    private static func readAll(_ descriptor: Int32, limit: Int) -> Data {
+    /// 파일 끝까지 읽고 앞에서부터 `limit` 바이트까지만 남긴다. `onLine`이 있으면 읽는 대로 줄마다
+    /// 부르고, 끝에 줄바꿈 없이 남은 글도 한 줄로 넘긴다.
+    private static func readAll(_ descriptor: Int32, limit: Int, onLine: (@Sendable (Data) -> Void)? = nil) -> Data {
         defer { close(descriptor) }
         var kept = Data()
+        var unfinishedLine = Data()
         var buffer = [UInt8](repeating: 0, count: 64 << 10)
         while true {
             let count = read(descriptor, &buffer, buffer.count)
@@ -223,7 +228,16 @@ enum ChildProcess {
             if kept.count < limit {
                 kept.append(contentsOf: buffer[0..<min(count, limit - kept.count)])
             }
+            if let onLine {
+                unfinishedLine.append(contentsOf: buffer[0..<count])
+                while let newline = unfinishedLine.firstIndex(of: UInt8(ascii: "\n")) {
+                    let line = unfinishedLine[unfinishedLine.startIndex..<newline]
+                    if !line.isEmpty { onLine(Data(line)) }
+                    unfinishedLine.removeSubrange(unfinishedLine.startIndex...newline)
+                }
+            }
         }
+        if let onLine, !unfinishedLine.isEmpty { onLine(unfinishedLine) }
         return kept
     }
 }

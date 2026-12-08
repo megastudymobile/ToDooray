@@ -24,6 +24,34 @@ enum BriefingCopy {
     }
 
     static func newTodos(_ count: Int) -> String { "새 할 일 \(count)건" }
+
+    // MARK: 만드는 중
+
+    /// 라벨의 시각 자리에 쓴다: `브리핑 · 오늘 전체 · 만드는 중`.
+    static let making = "만드는 중"
+    static func progressTitle(_ kind: Briefing.Kind, requests: Int) -> String {
+        switch kind {
+        case .realtime: "새 요청 \(requests)건"
+        case .full: "오늘 전체 브리핑"
+        }
+    }
+    static func stepCount(_ number: Int, of total: Int) -> String { "\(number)/\(total) 단계" }
+    static func stepName(_ step: RunProgress.Step, runner: RunnerName, judgedByJev: Bool) -> String {
+        switch step {
+        case .messenger: "Dooray 메신저 조회"
+        case .tasks: "Dooray 업무 조회"
+        case .mail: "메일 조회"
+        case .requests: judgedByJev ? "Jev가 요청 판정" : "새 요청 확인"
+        case .slack: "\(Copy.runnerName(runner))가 Slack 조회"
+        case .analysis: "\(Copy.runnerName(runner))가 분석"
+        }
+    }
+    /// 지금 하는 단계: `Claude가 Slack 조회 중…`
+    static func stepNow(_ name: String) -> String { "\(name) 중…" }
+    /// 읽은 양. Slack은 도구를 부른 횟수다.
+    static func stepMeta(_ step: RunProgress.Step, count: Int) -> String {
+        step == .slack ? "\(count)번" : "\(count)건"
+    }
     static func fullHeadline(_ dayAndTime: String) -> String { "\(dayAndTime) 기준" }
     static func openChip(_ count: Int) -> String { "미처리 \(count)" }
     static func handledChip(_ count: Int) -> String { "처리 \(count)" }

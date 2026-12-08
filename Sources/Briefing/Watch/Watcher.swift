@@ -25,9 +25,12 @@ public protocol WatchSources: AnyObject, Sendable {
 
 extension DoorayClient: WatchSources {}
 
-/// 감시기가 AI를 실행하는 길. `Runner`가 따른다.
+/// 감시기가 AI를 실행하는 길. `Runner`가 따른다. `onActivity`는 실행 중의 진행을 받는다.
 public protocol BriefingRunning: Sendable {
-    func run(kind: RunnerKind, input: BriefingInput, settings: ModelChoice) async -> Result<RunReport, RunFailure>
+    func run(
+        kind: RunnerKind, input: BriefingInput, settings: ModelChoice,
+        onActivity: @escaping @Sendable (RunnerActivity) -> Void
+    ) async -> Result<RunReport, RunFailure>
 }
 
 extension Runner: BriefingRunning {}
@@ -63,6 +66,12 @@ public enum WatchEvent: Equatable, Sendable {
     case runStarted(count: Int, at: Date)
     /// 오늘 전체 브리핑을 시작했다. `slot`은 일정의 실행 시각이고, "지금 브리핑"이면 nil이다.
     case fullStarted(at: Date, slot: Date?)
+    /// 만드는 중인 브리핑의 단계가 바뀌었다. 전체 브리핑은 수집을 시작할 때부터, 실시간 브리핑은
+    /// `runStarted` 바로 뒤부터 온다. 실행이 끝나면 `delivered`·`runFailed`가, 전체 브리핑의 수집이
+    /// 실패하면 `runAbandoned`가 뒤따른다.
+    case progress(RunProgress)
+    /// 전체 브리핑의 수집이 실패해 실행하지 않았다. 앞서 보낸 진행을 거둔다.
+    case runAbandoned
     /// 실행이 브리핑을 냈고 저장했다. 할 일이 없을 수도 있다. 종류는 `Briefing.kind`다.
     case delivered(Briefing)
     /// 고른 모델·추론 강도로 시작하지 못해 실행기 기본값으로 실행했다. `delivered` 바로 뒤에 온다.
@@ -261,6 +270,8 @@ public final class Watcher {
     private var config: WatchConfig?
     private var isStepping = false
     private var runTask: Task<Void, Never>?
+    /// 만드는 중인 브리핑의 단계. 수집을 시작할 때 만들고 실행이 끝나면 비운다.
+    private var progress: RunProgress?
 
     private let runner: any BriefingRunning
     private let store: BriefingStore
@@ -641,6 +652,10 @@ public final class Watcher {
             mail: batch.mailScan()
         )
         onEvent(.runStarted(count: refs.count, at: now))
+        report(.realtime(
+            requests: refs.count, runner: runnerName, judgedByJev: settings.realtime.jevEnabled && judge != nil,
+            readsSlack: readsSlack, startedAt: now
+        ))
         launch(.realtime, input: input, settings: settings, batch: batch, readUpTo: readUpTo)
     }
 
@@ -651,28 +666,35 @@ public final class Watcher {
         let settings = config.settings
         let today = LocalDay(containing: now, in: timeZone)
         let previousWorkEnd = settings.workHours.previousWorkEnd(before: now, in: timeZone)
+        let runnerName = settings.realtime.runner
+        let readsSlack = settings.slack.reads(with: runnerName)
+        report(.full(runner: runnerName, readsMail: mailSource != nil, readsSlack: readsSlack, startedAt: now))
         let messenger: MessengerScan
         let tasks: TaskScan
         do throws(DoorayError) {
             if myName == nil { myName = try await sources.myName() }
             messenger = try await sources.scanMessenger(since: [:], defaultSince: today.date(at: Self.midnight, in: timeZone), now: now)
+            advance(.messenger, count: messenger.messages.count)
             tasks = try await sources.scanTaskChanges(since: previousWorkEnd, now: now)
+            advance(.tasks, count: tasks.tasks.count)
         } catch .unauthorized {
             fullSchedule.fail(slot: slot, now: now)
             onEvent(.doorayUnauthorized(pending: machine.pending.count))
+            abandonProgress()
             return
         } catch .cancelled {
+            abandonProgress()
             return
         } catch {
             fullSchedule.fail(slot: slot, now: now)
             log.error("full briefing collection failed: \(String(describing: error), privacy: .public)")
+            abandonProgress()
             return
         }
 
         let reported = await reportedRefs(on: today)
-        let runnerName = settings.realtime.runner
         // 전체 브리핑은 Slack도 오늘 00:00부터 읽고, 이미 알린 Slack 항목은 빼지 않고 표시만 한다.
-        let slack: SlackCheckpoint? = settings.slack.reads(with: runnerName)
+        let slack: SlackCheckpoint? = readsSlack
             ? SlackCheckpoint(checkedAt: nil, reported: Array(reported))
             : nil
         var read = Self.readRange(of: messenger, now: now)
@@ -686,6 +708,7 @@ public final class Watcher {
         if let mailSource {
             do throws(MailError) {
                 let scan = try await mailSource.scanMail(since: previousWorkEnd, now: now)
+                advance(.mail, count: scan.messages.count)
                 mail = scan
                 read.mailCheckedAt = now
                 triggered.formUnion(Triggers.refs(in: scan))
@@ -693,6 +716,7 @@ public final class Watcher {
                 // 메일 오류는 두레이 수집과 일정을 바꾸지 않는다. 메일 커서도 그대로 둔다.
                 log.error("full briefing mail scan failed: \(error.name, privacy: .public)")
                 mailUnavailable = error.unavailableReason
+                advance(.mail, count: nil)
             }
         }
 
@@ -756,8 +780,12 @@ public final class Watcher {
         let runnerName = settings.realtime.runner
         let choice = ModelChoice(model: settings.realtime.model[runnerName], effort: settings.realtime.effort[runnerName])
         let runner = self.runner
+        let progressID = progress?.id
+        let onActivity: @Sendable (RunnerActivity) -> Void = { [weak self] activity in
+            Task { @MainActor in self?.apply(activity, toRun: progressID) }
+        }
         runTask = Task { [weak self] in
-            let result = await runner.run(kind: .named(runnerName), input: input, settings: choice)
+            let result = await runner.run(kind: .named(runnerName), input: input, settings: choice, onActivity: onActivity)
             // 실행 중에 바로 실행할 요청이 들어왔는지는 `finish`가 표시를 내리기 전에 읽는다.
             let runsRightAfter = self?.machine.runsRightAfter ?? false
             await self?.finish(result, job: job, batch: batch, readUpTo: readUpTo, input: input, runner: runnerName, choice: choice)
@@ -766,6 +794,36 @@ public final class Watcher {
                 await self?.runRightAfterIfDue()
             }
         }
+    }
+
+    // MARK: 진행
+
+    /// 새 실행의 진행을 알린다.
+    private func report(_ started: RunProgress) {
+        progress = started
+        onEvent(.progress(started))
+    }
+
+    /// 수집 단계 하나를 마쳤다.
+    private func advance(_ step: RunProgress.Step, count: Int?) {
+        guard var current = progress else { return }
+        current.complete(step, count: count)
+        progress = current
+        onEvent(.progress(current))
+    }
+
+    /// 실행기가 알린 진행. 이미 끝났거나 다른 실행의 것이면 버린다. 꺼진 동안에는 알리지 않는다.
+    private func apply(_ activity: RunnerActivity, toRun id: UUID?) {
+        guard var current = progress, current.id == id, current.apply(activity) else { return }
+        progress = current
+        if config?.isAwake ?? false { onEvent(.progress(current)) }
+    }
+
+    /// 수집이 실패해 실행하지 않는다.
+    private func abandonProgress() {
+        guard progress != nil else { return }
+        progress = nil
+        onEvent(.runAbandoned)
     }
 
     /// 실행 중에 바로 실행할 요청(장애)이 들어왔으면, 실행이 끝나자마자 다음 틱을 기다리지 않고 시작한다.
@@ -791,6 +849,7 @@ public final class Watcher {
         let cooldown = TimeInterval((config?.settings.realtime.cooldownMinutes ?? 5) * 60)
         // 실행 중에 꺼졌으면 결과는 저장하지만 알리지 않는다.
         let isOn = config?.isAwake ?? false
+        progress = nil
         defer { runTask = nil }
 
         switch result {

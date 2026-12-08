@@ -117,14 +117,19 @@ public struct Runner: Sendable {
             .appending(path: "ToDooray/runner", directoryHint: .isDirectory)
     }
 
-    public func run(kind: RunnerKind, input: BriefingInput, settings: ModelChoice) async -> Result<RunReport, RunFailure> {
+    /// `onActivity`는 실행기가 출력으로 알린 진행을 받는다(`RunnerActivity`). 실행기 출력을 읽는
+    /// 스레드에서 부른다.
+    public func run(
+        kind: RunnerKind, input: BriefingInput, settings: ModelChoice,
+        onActivity: @escaping @Sendable (RunnerActivity) -> Void = { _ in }
+    ) async -> Result<RunReport, RunFailure> {
         guard let instructions = Prompt.instructions(for: input.kind),
               let schemaFile = Prompt.schemaFile,
               let standardInput = try? Prompt.standardInput(instructions: instructions, input: input)
         else { return .failure(.missingInstructions) }
         let execution = await execute(
             kind: kind, standardInput: standardInput, schemaFile: schemaFile,
-            readsSlack: input.slack != nil, settings: settings
+            readsSlack: input.slack != nil, settings: settings, onActivity: onActivity
         )
         return execution.flatMap { execution in
             Answer.decode(execution.answer).map { decoded in
@@ -151,7 +156,8 @@ public struct Runner: Sendable {
     /// 실행기를 한 번 돌려 답을 받는다. 고른 모델·추론 강도가 바로 실패하면 실행기 기본값으로 한 번
     /// 더 돌린다. 브리핑과 Slack 확인이 같은 명령줄과 같은 실패 처리를 쓰도록 둘 다 여기를 거친다.
     func execute(
-        kind: RunnerKind, standardInput: Data, schemaFile: URL, readsSlack: Bool, settings: ModelChoice
+        kind: RunnerKind, standardInput: Data, schemaFile: URL, readsSlack: Bool, settings: ModelChoice,
+        onActivity: @escaping @Sendable (RunnerActivity) -> Void = { _ in }
     ) async -> Result<Execution, RunFailure> {
         guard let executable = kind.executable(environment: environment, home: home) else { return .failure(.notInstalled) }
         guard let schemaText = try? String(contentsOf: schemaFile, encoding: .utf8) else { return .failure(.missingInstructions) }
@@ -171,11 +177,14 @@ public struct Runner: Sendable {
             )
             let clock = ContinuousClock()
             let started = clock.now
-            let exit = await ChildProcess.run(ChildProcess.Request(
+            var process = ChildProcess.Request(
                 executable: executable, arguments: kind.arguments(request),
                 environment: childEnvironment(executable: executable),
                 directory: folders.work, input: standardInput, timeout: timeout
-            ))
+            )
+            let readActivities = kind.activities
+            process.onOutputLine = { line in readActivities(line).forEach(onActivity) }
+            let exit = await ChildProcess.run(process)
             let elapsed = clock.now - started
             let answerData = (try? Data(contentsOf: answerFile)) ?? Data()
             return Attempt(exit: exit, elapsed: elapsed, answerFile: answerData)
@@ -243,12 +252,18 @@ public struct Runner: Sendable {
         return child
     }
 
-    /// Claude의 `--output-format json`은 결과 객체 하나를 출력하고, `--verbose`가 켜져 있으면 메시지
-    /// 배열을 출력한다. 배열이면 마지막 `result` 항목을 쓴다. 답은 그 `structured_output`이고, 없거나
-    /// null이면 빈 답으로 본다.
+    /// Claude의 결과 객체를 찾는다. `--output-format json`은 결과 객체 하나를, 여기에 `--verbose`를
+    /// 더하면 메시지 배열을, `stream-json`은 한 줄에 사건 하나씩을 출력한다. 여러 개면 마지막 `result`
+    /// 항목을 쓴다. 답은 그 `structured_output`이고, 없거나 null이면 빈 답으로 본다.
     static func structuredOutput(in output: Data) -> (data: Data, cost: Double?) {
-        guard let parsed = try? JSONSerialization.jsonObject(with: output) else { return (output, nil) }
-        let messages = (parsed as? [[String: Any]]) ?? [(parsed as? [String: Any]) ?? [:]]
+        let messages: [[String: Any]]
+        if let parsed = try? JSONSerialization.jsonObject(with: output) {
+            messages = (parsed as? [[String: Any]]) ?? [(parsed as? [String: Any]) ?? [:]]
+        } else {
+            let lines = output.split(separator: UInt8(ascii: "\n"))
+            messages = lines.compactMap { (try? JSONSerialization.jsonObject(with: Data($0))) as? [String: Any] }
+            guard !messages.isEmpty else { return (output, nil) }
+        }
         guard let result = messages.last(where: { $0["type"] as? String == "result" }) else { return (Data(), nil) }
         let cost = result["total_cost_usd"] as? Double
         guard let answer = result["structured_output"], !(answer is NSNull),

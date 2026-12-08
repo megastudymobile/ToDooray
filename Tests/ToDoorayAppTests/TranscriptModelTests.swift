@@ -170,6 +170,63 @@ private extension [TranscriptRow] {
         #expect(done.isActionable)
     }
 
+    @Test func aBriefingInTheMakingSitsAtTheBottomOfToday() throws {
+        let now = at("2026-12-02T14:21:27+09:00")
+        var progress = RunProgress.full(runner: .claude, readsMail: true, readsSlack: true, startedAt: at("2026-12-02T14:21:00+09:00"))
+        progress.complete(.messenger, count: 48)
+        progress.complete(.tasks, count: 6)
+        progress.complete(.mail, count: 3)
+        progress.apply(.readSlack)
+        progress.apply(.readSlack)
+        progress.apply(.readSlack)
+
+        let today = TranscriptModel.make(
+            record: try record("day-basic"), carryover: nil, webBase: nil, progress: progress, now: now, timeZone: seoulZone
+        )
+        guard case .progress(let bubble) = today.last else {
+            Issue.record("만드는 중 메시지가 맨 아래에 없다: \(today.map(\.kind))")
+            return
+        }
+        #expect(today.last?.id == TranscriptRow.progressRowID)
+        #expect(bubble.label == "브리핑 · 오늘 전체 · 만드는 중")
+        #expect(bubble.title == "오늘 전체 브리핑")
+        #expect(bubble.detail == "4/5 단계")
+        #expect(bubble.steps.map(\.name) == ["Dooray 메신저 조회", "Dooray 업무 조회", "메일 조회", "Claude가 Slack 조회 중…", "Claude가 분석"])
+        #expect(bubble.steps.map(\.meta) == ["48건", "6건", "3건", "3번", nil])
+        #expect(bubble.steps.map(\.state) == [.done, .done, .done, .now, .waiting])
+
+        // 빈 오늘에는 빈 화면 안내 대신 만드는 중 메시지만 둔다.
+        let empty = TranscriptModel.make(
+            record: DayRecord(day: LocalDay("2026-12-02")!), carryover: nil, webBase: nil, progress: progress, now: now, timeZone: seoulZone
+        )
+        #expect(empty.map(\.kind) == ["dayHeader", "progress"])
+        // 다른 날짜를 보고 있으면 두지 않는다.
+        let yesterday = TranscriptModel.make(
+            record: DayRecord(day: LocalDay("2026-12-01")!), carryover: nil, webBase: nil, progress: progress, now: now, timeZone: seoulZone
+        )
+        #expect(!yesterday.map(\.kind).contains("progress"))
+    }
+
+    @Test func aRealtimeRunNamesItsRequestStep() {
+        let now = at("2026-12-02T14:21:10+09:00")
+        let jev = RunProgress.realtime(requests: 2, runner: .codex, judgedByJev: true, readsSlack: false, startedAt: now)
+        let rows = TranscriptModel.make(record: DayRecord(day: LocalDay("2026-12-02")!), carryover: nil, webBase: nil, progress: jev, now: now, timeZone: seoulZone)
+        guard case .progress(let bubble) = rows.last else {
+            Issue.record("만드는 중 메시지가 없다")
+            return
+        }
+        #expect(bubble.label == "브리핑 · 실시간 · 만드는 중")
+        #expect(bubble.title == "새 요청 2건")
+        #expect(bubble.detail == "2/2 단계")
+        #expect(bubble.steps.map(\.name) == ["Jev가 요청 판정", "Codex가 분석 중…"])
+        #expect(bubble.steps.first?.meta == "2건")
+
+        let rules = RunProgress.realtime(requests: 1, runner: .claude, judgedByJev: false, readsSlack: false, startedAt: now)
+        let ruleRows = TranscriptModel.make(record: DayRecord(day: LocalDay("2026-12-02")!), carryover: nil, webBase: nil, progress: rules, now: now, timeZone: seoulZone)
+        guard case .progress(let ruleBubble) = ruleRows.last else { return }
+        #expect(ruleBubble.steps.first?.name == "새 요청 확인")
+    }
+
     @Test func openOnlyHidesHandledWork() throws {
         let rows = rows(try record("day-full"), previous: try record("day-basic"), options: TranscriptOptions(filter: .openOnly), now: Self.fullDayNow)
         // 설문 버블에는 할 일 아님 카드만 있었으므로 사라지고, 행동 버블도 사라진다.

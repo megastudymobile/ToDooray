@@ -30,9 +30,9 @@ import Testing
 
         func runner(
             _ kind: RunnerKind = .claude, mode: String, loggedIn: Bool = true,
-            answer: String = "realtime-basic.json", timeout: Duration = .seconds(20)
+            answer: String = "realtime-basic.json", timeout: Duration = .seconds(20), slackCalls: Int? = nil
         ) -> Runner {
-            let environment = [
+            var environment = [
                 "HOME": NSHomeDirectory(),
                 "PATH": "/usr/bin:/bin",
                 kind.overrideVariable: RunnerTests.fakeRunner,
@@ -41,6 +41,7 @@ import Testing
                 "FAKE_RUNNER_LOG": log.path,
                 "FAKE_RUNNER_LOGGED_IN": loggedIn ? "yes" : "no",
             ]
+            if let slackCalls { environment["FAKE_RUNNER_SLACK_CALLS"] = String(slackCalls) }
             return Runner(directory: root.appending(path: "runner"), environment: environment, timeout: timeout)
         }
 
@@ -52,6 +53,28 @@ import Testing
     }
 
     static let opusMedium = ModelChoice(model: "opus", effort: .medium)
+
+    /// 실행기 출력을 읽는 스레드에서 받은 진행.
+    final class ActivityLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var received: [RunnerActivity] = []
+
+        func append(_ activity: RunnerActivity) {
+            lock.withLock { received.append(activity) }
+        }
+
+        var all: [RunnerActivity] { lock.withLock { received } }
+    }
+
+    @Test(arguments: [RunnerKind.claude, RunnerKind.codex])
+    func reportsSlackCallsAndAnalysisWhileRunning(_ kind: RunnerKind) async throws {
+        let sandbox = try Sandbox()
+        let log = ActivityLog()
+        let result = await sandbox.runner(kind, mode: "success", slackCalls: 2)
+            .run(kind: kind, input: try RunnerAnswerTests.basicInput(), settings: .runnerDefault) { log.append($0) }
+        #expect(result.failure == nil)
+        #expect(log.all == [.readSlack, .readSlack, .analyzing])
+    }
 
     @Test func codexModelListFollowsPagesAndKeepsVisibleModelNames() async throws {
         let sandbox = try Sandbox()
@@ -214,7 +237,7 @@ import Testing
     @Test func claudeCommandLine() {
         let withSlack = RunnerKind.claude.arguments(Self.request(model: "opus", effort: .medium, slack: true))
         #expect(withSlack == [
-            "-p", "--no-session-persistence", "--output-format", "json", "--json-schema", "{}",
+            "-p", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--json-schema", "{}",
             "--permission-mode", "dontAsk",
             "--settings", #"{"disableAllHooks":true,"allowedMcpServers":[{"serverUrl":"https://*"}]}"#,
             "--disable-slash-commands",
@@ -230,7 +253,7 @@ import Testing
 
     @Test func codexCommandLine() {
         #expect(RunnerKind.codex.arguments(Self.request(model: "gpt-x", effort: .high, slack: true)) == [
-            "exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-c", #"approval_policy="never""#,
+            "exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-c", #"approval_policy="never""#,
             "--output-schema", "/s/briefing.json", "-o", "/a/answer.json",
             "-m", "gpt-x", "-c", #"model_reasoning_effort="high""#, "-",
         ])

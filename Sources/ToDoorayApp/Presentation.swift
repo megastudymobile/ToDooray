@@ -326,10 +326,13 @@ enum Copy {
     static func briefingDetected(_ count: Int) -> String { "새 요청 \(count)건 감지" }
     static func briefingRunsIn(minutes: Int) -> String { minutes > 0 ? "\(minutes)분 뒤에 확인합니다" : "곧 확인합니다" }
     static let briefingCheckNow = "지금 확인"
-    static let briefingRunning = "확인하는 중"
-    /// `count`가 0이면 오늘 전체 브리핑이다.
-    static func briefingElapsed(count: Int, elapsed: String) -> String {
-        count > 0 ? "새 요청 \(count)건 · \(elapsed) 경과" : "오늘 전체 브리핑 · \(elapsed) 경과"
+    /// 만드는 중의 제목. `count`가 0이면 오늘 전체 브리핑이다.
+    static func briefingMaking(count: Int) -> String {
+        count > 0 ? "새 요청 \(count)건을 확인하는 중" : "오늘 전체 브리핑을 만드는 중"
+    }
+    /// 만드는 중의 둘째 줄. 단계를 모르면(콘솔이 넣은 상태) 경과 시간만 쓴다.
+    static func briefingElapsed(step: String?, elapsed: String) -> String {
+        [step, "\(elapsed) 경과"].compactMap(\.self).joined(separator: " · ")
     }
     static let briefingStopped = "브리핑을 실행하지 못함"
     static func briefingPending(_ count: Int) -> String { "대기 \(count)건" }

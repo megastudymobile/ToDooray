@@ -6,7 +6,7 @@ import Foundation
 public struct RunnerKind: Sendable {
     /// 명령이 끝난 뒤 답을 어디서 읽는지.
     enum AnswerSource: Sendable {
-        /// 표준 출력의 `--output-format json` 결과. 답은 그 안의 `structured_output`이다.
+        /// 표준 출력의 결과 객체. 답은 그 안의 `structured_output`이다(`Runner.structuredOutput`).
         case resultJSON
         /// 명령줄이 `CommandRequest.answerFile`로 지정한 파일.
         case answerFile
@@ -34,6 +34,8 @@ public struct RunnerKind: Sendable {
     let knownPaths: [String]
     let arguments: @Sendable (CommandRequest) -> [String]
     let answer: AnswerSource
+    /// 실행 중 표준 출력 한 줄을 진행으로 읽는다. 진행이 아닌 줄은 빈 배열이다.
+    let activities: @Sendable (_ line: Data) -> [RunnerActivity]
     let loginArguments: [String]
     let readLogin: @Sendable (_ status: Int32, _ output: Data, _ error: Data) -> LoginStatus
 
@@ -70,6 +72,8 @@ extension RunnerKind {
     ///   실행에서 빼면서 claude.ai 커넥터는 남긴다. `--setting-sources ""`와 `--strict-mcp-config`는
     ///   둘 다 Slack 커넥터까지 빼므로, strict MCP는 Slack을 읽지 않을 때만 쓴다.
     /// - 세션을 저장하지 않아 수집한 메시지가 실행 기록에 쌓이지 않는다.
+    /// - `stream-json`은 일하는 동안 한 줄씩 사건을 내고 마지막 줄에 결과 객체를 낸다. 진행 표시가
+    ///   도구 호출을 보려고 쓴다. 이 형식은 `--verbose`가 있어야 한다.
     public static let claude = RunnerKind(
         name: .claude,
         overrideVariable: "TODOORAY_CLAUDE",
@@ -80,7 +84,7 @@ extension RunnerKind {
         arguments: { request in
             var arguments = [
                 "-p", "--no-session-persistence",
-                "--output-format", "json", "--json-schema", request.schemaText,
+                "--output-format", "stream-json", "--verbose", "--json-schema", request.schemaText,
                 "--permission-mode", "dontAsk",
                 "--settings", unattendedSettings, "--disable-slash-commands",
             ]
@@ -94,6 +98,7 @@ extension RunnerKind {
             return arguments
         },
         answer: .resultJSON,
+        activities: RunnerActivity.claude,
         loginArguments: ["auth", "status"],
         readLogin: { _, output, _ in
             // 이 두 키만 읽는다. 나머지는 계정을 드러내므로 읽지 않는다.
@@ -114,6 +119,7 @@ extension RunnerKind {
     ///
     /// 샌드박스와 승인 정책을 명령줄에서 정해 사용자 `config.toml`이 느슨하게 바꾸지 못하게 한다.
     /// 읽기 전용이고, 막힌 명령은 승인을 묻지 않고 실패한다. 답은 스키마로 검사된 파일로 받는다.
+    /// `--json`은 일하는 동안 사건을 한 줄씩 표준 출력에 낸다. 진행 표시가 도구 호출을 보려고 쓴다.
     ///
     /// Slack은 `codex mcp list`에 나오지 않는 ChatGPT 앱 커넥터(`codex_apps`의 Slack)로 읽는다
     /// (2026-12-02 확인: 채널 목록 도구 호출이 승인 없이 끝났다). 읽기 전용 샌드박스는 셸과 파일만
@@ -129,7 +135,7 @@ extension RunnerKind {
         knownPaths: ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"],
         arguments: { request in
             var arguments = [
-                "exec", "--ephemeral", "--skip-git-repo-check",
+                "exec", "--json", "--ephemeral", "--skip-git-repo-check",
                 "-s", "read-only", "-c", #"approval_policy="never""#,
                 "--output-schema", request.schemaFile.path, "-o", request.answerFile.path,
             ]
@@ -138,6 +144,7 @@ extension RunnerKind {
             return arguments + ["-"]
         },
         answer: .answerFile,
+        activities: RunnerActivity.codex,
         loginArguments: ["login", "status"],
         readLogin: { status, output, error in
             // 첫 줄에 가린 API 키가 나올 수 있어 로그인 방식만 남긴다.

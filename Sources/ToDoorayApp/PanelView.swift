@@ -120,47 +120,52 @@ private struct HeaderCard: View {
             if header.isTabs {
                 tabs
             } else if let openCount = header.openCountText {
-                HeaderCount(text: openCount, caption: Copy.openCountCaption, emphasized: false, dimmed: false)
+                HeaderCount(text: openCount, caption: Copy.openCountCaption, emphasized: false, tabState: nil)
             }
         }
         .modifier(Card())
     }
 
-    /// 남은 업무를 누르면 업무 탭, 미확인 브리핑을 누르면 브리핑 탭이다. 고른 쪽에 옅은 배경 칸을 깐다.
+    /// 남은 업무를 누르면 업무 탭, 미확인 브리핑을 누르면 브리핑 탭이다. 고른 쪽 설명 아래에 밑줄을 긋는다.
     private var tabs: some View {
         let unread = header.unreadBriefings ?? 0
-        // 칸 사이 간격은 칸 안쪽 여백(6 + 6)이 맡는다. 오른쪽 칸은 카드 여백 쪽으로 6만큼 넓혀 글자 위치를 지킨다.
-        return HStack(alignment: .top, spacing: 0) {
+        return HStack(alignment: .top, spacing: DS.Space.s14) {
             HeaderTab(selected: tab == .tasks, help: Copy.openCountHelp, action: { perform(.showTasks) }) {
                 HeaderCount(
                     text: header.openCountText ?? Copy.openCountUnknown,
                     caption: Copy.openCountCaption,
                     emphasized: false,
-                    dimmed: tab != .tasks
+                    tabState: tab == .tasks ? .selected : .unselected
                 )
             }
             HeaderTab(selected: tab == .briefing, help: Copy.unreadBriefingHelp, action: { perform(.openBriefing) }) {
-                // 읽지 않은 할 일이 있으면 숫자를 강조색으로 쓴다.
+                // 읽지 않은 할 일이 있으면 고르지 않은 탭이어도 숫자를 강조색으로 쓴다.
                 HeaderCount(
                     text: "\(unread)",
                     caption: Copy.unreadBriefingCaption,
                     emphasized: unread > 0,
-                    dimmed: tab != .briefing
+                    tabState: tab == .briefing ? .selected : .unselected
                 )
             }
         }
-        .padding(.trailing, -HeaderTabInset.horizontal)
     }
 }
 
-/// 숫자 탭의 배경 칸이 글자 바깥으로 넓어지는 양.
-private enum HeaderTabInset {
-    static let horizontal = DS.Space.s6
-    static let vertical = DS.Space.s4
+/// 숫자가 탭일 때 그 탭을 골랐는지. 숫자가 탭이 아니면(브리핑 꺼짐) nil로 둔다.
+private enum HeaderTabState {
+    case selected
+    case unselected
 }
 
-/// 머리 카드의 숫자 탭 하나. 배경 칸은 글자 바깥으로 넓혀 그려서 글자 위치와 카드 높이가 그대로다.
+/// 머리 카드의 숫자 탭 하나. 고른 탭은 설명 아래에 2pt 밑줄을 긋는다.
 private struct HeaderTab<Label: View>: View {
+    /// 설명과 밑줄 사이 간격. 밑줄 자리는 고르지 않은 탭에도 비워 두어 두 숫자의 높이를 맞춘다.
+    private static var underlineGap: CGFloat { DS.Space.s6 }
+    private static var underlineHeight: CGFloat { 2 }
+    /// 밑줄은 설명 글자와 같은 진한 색이다. 패널 유리 배경 위에서 도형을 `Color.primary`로 채우면
+    /// 글자보다 흐리게 그려지므로(화면 캡처 실측: 글자 0, 도형 171) 불투명한 `textColor`를 쓴다.
+    private static var underlineColor: Color { Color(nsColor: .textColor) }
+
     let selected: Bool
     let help: String
     let action: () -> Void
@@ -169,37 +174,57 @@ private struct HeaderTab<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label
-                .padding(.horizontal, HeaderTabInset.horizontal)
-                .padding(.vertical, HeaderTabInset.vertical)
-                .background(selected ? DS.Palette.hoverFill : Color.clear, in: .rect(cornerRadius: DS.Radius.row))
+                .padding(.bottom, Self.underlineGap)
+                .overlay(alignment: .bottom) {
+                    if selected {
+                        Capsule()
+                            .fill(Self.underlineColor)
+                            .frame(height: Self.underlineHeight)
+                    }
+                }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -HeaderTabInset.vertical)
         .help(help)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 
-/// 머리 카드 오른쪽의 큰 숫자와 그 아래 설명. 고르지 않은 탭이면 설명을 흐리게 쓴다.
+/// 머리 카드 오른쪽의 큰 숫자와 그 아래 설명.
+/// 고른 탭은 설명을 굵고 진하게, 고르지 않은 탭은 숫자와 설명을 흐리게 쓴다. 강조색 숫자는 그대로 둔다.
 private struct HeaderCount: View {
     let text: String
     let caption: String
     let emphasized: Bool
-    let dimmed: Bool
+    let tabState: HeaderTabState?
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
             Text(text)
                 .font(DS.Typography.count)
-                .foregroundStyle(emphasized ? DS.Palette.accent : DS.Palette.labelPrimary)
+                .foregroundStyle(numberStyle)
             // "미확인 브리핑"이 두 줄로 접히지 않게 한다. 날짜 쪽이 남는 폭을 쓴다.
             Text(caption)
                 .font(DS.Typography.small)
-                .foregroundStyle(dimmed ? AnyShapeStyle(DS.Palette.labelTertiary) : AnyShapeStyle(DS.Palette.labelSecondary))
+                .fontWeight(tabState == .selected ? .semibold : nil)
+                .foregroundStyle(captionStyle)
                 .fixedSize()
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var numberStyle: AnyShapeStyle {
+        if emphasized { return AnyShapeStyle(DS.Palette.accent) }
+        if tabState == .unselected { return AnyShapeStyle(DS.Palette.labelTertiary) }
+        return AnyShapeStyle(DS.Palette.labelPrimary)
+    }
+
+    private var captionStyle: AnyShapeStyle {
+        switch tabState {
+        case .selected: AnyShapeStyle(DS.Palette.labelPrimary)
+        case .unselected: AnyShapeStyle(DS.Palette.labelTertiary)
+        case nil: AnyShapeStyle(DS.Palette.labelSecondary)
+        }
     }
 }
 

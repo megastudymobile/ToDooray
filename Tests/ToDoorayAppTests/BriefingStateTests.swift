@@ -93,7 +93,7 @@ private let unreadTwo = UnreadBriefing(
         let evening = at("2026-12-02T19:00:00+09:00")
         #expect(TitleBadge.make(.outsideHours(nextStart: nil)) == nil)
         #expect(footer(.outsideHours(nextStart: at("2026-12-03T09:30:00+09:00")), now: evening) == TranscriptFooter(
-            title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다", button: .briefNow(enabled: false)
+            title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 자동으로 조회하지 않습니다", button: .briefNow(enabled: true)
         ))
         let off = TranscriptFooter.make(status: .off, state: .off, now: afternoon, timeZone: seoulZone)
         #expect(off == TranscriptFooter(title: "브리핑이 꺼져 있습니다", button: .briefNow(enabled: false)))

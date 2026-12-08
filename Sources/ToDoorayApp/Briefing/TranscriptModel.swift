@@ -676,7 +676,7 @@ enum TranscriptModel {
                 title: BriefingCopy.waitingTitle,
                 message: BriefingCopy.waitingMessage(nextFull: BriefingFormat.time(nextFull, in: timeZone)),
                 buttons: [
-                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: settings.workHours.isWorkTime(now, in: timeZone)),
+                    EmptyState.Button(title: BriefingCopy.briefNow, action: .briefNow, isEnabled: true),
                     EmptyState.Button(title: BriefingCopy.showSettings, action: .openSettings, isEnabled: true),
                 ],
                 note: BriefingCopy.briefNowNote
@@ -707,7 +707,7 @@ enum TranscriptModel {
 /// 실행하지 못함 → 확인하는 중 → 새 요청 감지 → 평소 순서로 하나만 보인다.
 struct TranscriptFooter: Equatable {
     enum Button: Equatable {
-        /// "지금 브리핑": 오늘 전체 브리핑을 바로 실행한다. 업무 시간에만 누를 수 있다.
+        /// "지금 브리핑": 오늘 전체 브리핑을 바로 실행한다. 업무 시간 밖에도 누를 수 있다.
         case briefNow(enabled: Bool)
         /// "지금 확인": 새 요청의 대기 시간을 건너뛰고 바로 확인한다.
         case checkNow
@@ -776,7 +776,7 @@ struct TranscriptFooter: Equatable {
         return TranscriptFooter(
             title: schedule.nextStartText.map(BriefingCopy.nextBriefing) ?? BriefingCopy.offTitle,
             detail: isWorkTime ? watcher : BriefingCopy.outsideWorkHours,
-            button: .briefNow(enabled: isWorkTime)
+            button: .briefNow(enabled: true)
         )
     }
 }

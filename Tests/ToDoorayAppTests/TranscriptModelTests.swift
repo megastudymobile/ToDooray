@@ -274,18 +274,18 @@ private extension [TranscriptRow] {
         let waiting = empty(.on(BriefingSettings()), now: "2026-12-04T10:00:00+09:00", day: friday)
         #expect(waiting?.kind == .waiting)
         #expect(waiting?.message?.hasPrefix("다음 전체 브리핑은 11:30입니다.") == true)
-        // "지금 브리핑"은 오늘 전체 브리핑이라 실시간 감시가 꺼져 있어도 업무 시간이면 누를 수 있다.
+        // "지금 브리핑"은 오늘 전체 브리핑이라 실시간 감시가 꺼져 있어도, 업무 시간 전이어도 누를 수 있다.
         #expect(waiting?.buttons.first == EmptyState.Button(title: "지금 브리핑", action: .briefNow, isEnabled: true))
         #expect(waiting?.note == "'지금 브리핑'은 오늘 전체 브리핑을 바로 실행합니다. 몇 분 걸립니다.")
         let early = empty(.on(BriefingSettings()), now: "2026-12-04T08:00:00+09:00", day: friday)
-        #expect(early?.buttons.first?.isEnabled == false)
+        #expect(early?.buttons.first?.isEnabled == true)
 
         let saturday = DayRecord(day: LocalDay("2026-12-05")!)
         let resting = empty(.on(BriefingSettings()), now: "2026-12-05T10:00:00+09:00", day: saturday, previous: try record("day-full"))
         #expect(resting?.kind == .resting)
-        #expect(resting?.message == "업무 시간 밖에는 Dooray와 Slack을 조회하지 않습니다. 월요일 09:30에 다시 시작합니다.")
+        #expect(resting?.message == "업무 시간 밖에는 Dooray와 Slack을 자동으로 조회하지 않습니다. 월요일 09:30에 다시 시작합니다.")
         #expect(resting?.buttons.first == EmptyState.Button(title: "목요일 브리핑 보기", action: .showDay(LocalDay("2026-12-03")!), isEnabled: true))
-        #expect(resting?.note == "'지금 브리핑' 버튼은 업무 시간 밖에서 눌리지 않습니다")
+        #expect(resting?.note == "'지금 브리핑'은 업무 시간 밖에도 오늘 전체 브리핑을 바로 실행합니다")
 
         let past = empty(.off, now: Self.fullDayNow, day: DayRecord(day: LocalDay("2026-11-28")!))
         #expect(past?.kind == .noRecord)
@@ -297,7 +297,7 @@ private extension [TranscriptRow] {
         let working = TranscriptFooter.make(status: .on(settings), state: .idle(lastChecked: nil, nextFull: nil), now: at(Self.fullDayNow), timeZone: seoulZone)
         #expect(working == TranscriptFooter(title: "다음 전체 브리핑 17:30", detail: "Claude · opus · 실시간 감시 꺼짐", button: .briefNow(enabled: true)))
         let evening = TranscriptFooter.make(status: .on(settings), state: .outsideHours(nextStart: nil), now: at("2026-12-03T19:00:00+09:00"), timeZone: seoulZone)
-        #expect(evening == TranscriptFooter(title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다", button: .briefNow(enabled: false)))
+        #expect(evening == TranscriptFooter(title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 자동으로 조회하지 않습니다", button: .briefNow(enabled: true)))
     }
 
     @Test func theDateArrowsMoveThroughDaysWithAFile() {

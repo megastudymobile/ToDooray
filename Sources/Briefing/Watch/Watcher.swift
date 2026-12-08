@@ -342,9 +342,9 @@ public final class Watcher {
         return runTask != nil
     }
 
-    /// "지금 브리핑"을 누를 수 있는지.
+    /// "지금 브리핑"을 누를 수 있는지. 사람이 직접 누르는 것이므로 업무 시간 밖에도 실행한다.
     public func canRunFullNow(config: WatchConfig) -> Bool {
-        config.fullOn && config.settings.workHours.isWorkTime(clock(), in: timeZone) && runTask == nil
+        config.fullOn && runTask == nil
     }
 
     /// 오늘 남은 다음 전체 브리핑 시각. 꺼져 있거나 남은 것이 없으면 nil.

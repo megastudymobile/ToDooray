@@ -146,7 +146,7 @@ import DooraySync
 ///                                      확인과 그 실행이 끝난 뒤에 응답한다
 ///     briefing full                    {"type":"ok","accepted":true|false}: 브리핑 탭의 "지금 브리핑"과
 ///                                      같다. 일정과 관계없이 오늘 전체 브리핑을 실행하고, 수집과 그
-///                                      실행이 끝난 뒤에 응답한다. 업무 시간 밖이거나 실행 중이면 false
+///                                      실행이 끝난 뒤에 응답한다. 꺼져 있거나 실행 중이면 false
 ///
 /// 감시기가 상태를 바꿀 때마다 {"type":"watchEvent","event":"detected"|"runStarted"|"fullStarted"|
 /// "delivered"|"failed"|"modelFellBack"|"checked"|"waitingForFull"|"outsideHours"|"turnedOff",…} 한

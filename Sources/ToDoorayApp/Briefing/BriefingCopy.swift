@@ -92,11 +92,11 @@ enum BriefingCopy {
 
     static let restingTitle = "오늘은 브리핑을 쉽니다"
     static func restingMessage(nextStart: String) -> String {
-        "업무 시간 밖에는 Dooray와 Slack을 조회하지 않습니다. \(nextStart)에 다시 시작합니다."
+        "업무 시간 밖에는 Dooray와 Slack을 자동으로 조회하지 않습니다. \(nextStart)에 다시 시작합니다."
     }
     static func showDay(_ dayName: String) -> String { "\(dayName) 브리핑 보기" }
     static let changeHours = "업무 시간 바꾸기"
-    static let restingNote = "'지금 브리핑' 버튼은 업무 시간 밖에서 눌리지 않습니다"
+    static let restingNote = "'지금 브리핑'은 업무 시간 밖에도 오늘 전체 브리핑을 바로 실행합니다"
 
     static let noRecordTitle = "이날은 브리핑 기록이 없습니다"
     static let allClearTitle = "미처리 할 일이 없습니다"
@@ -104,7 +104,7 @@ enum BriefingCopy {
 
     static func nextFull(_ time: String) -> String { "다음 전체 브리핑 \(time)" }
     static func nextBriefing(_ when: String) -> String { "다음 브리핑 \(when)" }
-    static let outsideWorkHours = "업무 시간 밖에는 조회하지 않습니다"
+    static let outsideWorkHours = "업무 시간 밖에는 자동으로 조회하지 않습니다"
     static func watcher(runner: RunnerName, model: String, enabled: Bool) -> String {
         let name = runner == .claude ? "Claude" : "Codex"
         let parts = [name, model.isEmpty ? nil : model, enabled ? "실시간 감시 켜짐" : "실시간 감시 꺼짐"]

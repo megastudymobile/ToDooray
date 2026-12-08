@@ -183,7 +183,7 @@ private func recordMorningFull(_ harness: WatchHarness, reporting refs: [ItemRef
         #expect(names(await harness.tick("2026-12-02T11:40:00+09:00")) == ["fullStarted", "deliveredFull(0)"])
     }
 
-    @Test func runFullNowRunsOutsideTheScheduleButNotDuringARun() async throws {
+    @Test func runFullNowRunsOutsideTheScheduleAndWorkHoursButNotDuringARun() async throws {
         let harness = try fullHarness(at: "2026-12-02T10:40:00+09:00")
         try await recordMorningFull(harness)
         #expect(names(await harness.tick("2026-12-02T10:40:00+09:00")) == ["checked"])
@@ -199,7 +199,11 @@ private func recordMorningFull(_ harness: WatchHarness, reporting refs: [ItemRef
         await harness.runner.release()
         await harness.watcher.waitForRun()
 
+        // 사람이 누르는 "지금 브리핑"은 업무 시간이 끝난 뒤에도 실행한다.
         harness.now = at("2026-12-02T19:00:00+09:00")
-        #expect(await harness.watcher.runFullNow(config: harness.config, sources: harness.dooray) == false)
+        #expect(await harness.watcher.runFullNow(config: harness.config, sources: harness.dooray))
+        await harness.watcher.waitForRun()
+        #expect(harness.events.contains(.fullStarted(at: at("2026-12-02T19:00:00+09:00"), slot: nil)))
+        #expect(names([harness.events.last!]) == ["deliveredFull(0)"])
     }
 }

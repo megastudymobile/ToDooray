@@ -10,7 +10,7 @@ struct PanelView: View {
     let briefing: BriefingTab
     let perform: (PanelAction) -> Void
 
-    static let width: CGFloat = 344
+    static let width: CGFloat = 400
     /// Transparent room around the glass for its own shadow. A window edge that touches the
     /// glass clips that shadow to a square, which shows as lines past the rounded corners.
     static let shadowMargin: CGFloat = 24
@@ -353,7 +353,7 @@ private struct TaskList: View {
     let rows: [PanelModel.Row]
     /// 오래 밀린 업무처럼 덜 눈에 띄게 그릴 목록.
     var quiet = false
-    var maxVisibleRows = 8
+    var maxVisibleRows = 12
     let menu: RowMenu
     let perform: (PanelAction) -> Void
 

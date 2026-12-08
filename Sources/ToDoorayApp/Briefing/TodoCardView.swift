@@ -84,7 +84,7 @@ struct TodoCardView: View {
 
     private var compactLine: some View {
         Button { expanded = true } label: {
-            // 패널 폭(320)에서는 칩·제목·기한이 한 줄에 들어가지 않는다. 그러면 기한을 둘째 줄로 내린다.
+            // 칩·제목·기한이 한 줄에 들어가지 않으면 기한을 둘째 줄로 내린다.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: DS.Space.s8) {
                     DueBar(bar: card.bar).frame(height: DueBar.lineHeight)
@@ -161,8 +161,7 @@ struct TodoCardView: View {
     // MARK: 처리함
 
     private var doneLine: some View {
-        // 패널 폭(320)에서는 칩·제목·처리 시각·되돌리기가 한 줄에 들어가지 않는다. 그러면 처리 시각과
-        // 되돌리기를 둘째 줄로 내린다.
+        // 칩·제목·처리 시각·되돌리기가 한 줄에 들어가지 않으면 처리 시각과 되돌리기를 둘째 줄로 내린다.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: DS.Space.s8) {
                 DueBar(bar: .none).frame(height: DueBar.lineHeight)

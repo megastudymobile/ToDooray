@@ -6,7 +6,7 @@ import SwiftUI
 /// `TranscriptModel`에서 온다.
 struct BriefingTabView: View {
     /// 대화 목록의 높이. 넘치면 스크롤한다(와이어프레임 01-5).
-    static let listHeight: CGFloat = 440
+    static let listHeight: CGFloat = 600
 
     let feed: BriefingFeed
     let perform: (TranscriptAction) -> Void
@@ -41,7 +41,7 @@ private struct DateRow: View {
             .help(BriefingCopy.previousDay)
             .accessibilityLabel(BriefingCopy.previousDay)
 
-            // 패널 폭(320)에서도 날짜가 잘리지 않게 한다.
+            // 패널 카드 폭(376)에서도 날짜가 잘리지 않게 한다.
             Text(bar.title)
                 .font(DS.Typography.headline)
                 .monospacedDigit()

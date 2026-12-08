@@ -252,7 +252,7 @@ def check(app, server, name, expected):
 
     panel = app.ask("open", "panel")
     expect(panel["open"] and panel["windowNumber"] > 0, "the panel did not open")
-    expect(panel["frame"][2] == 344 and panel["frame"][3] > 0, f"panel frame is {panel['frame']}")
+    expect(panel["frame"][2] == 400 and panel["frame"][3] > 0, f"panel frame is {panel['frame']}")
     expect(app.ask("state", "state")["panel"]["open"], "state does not report the open panel")
     expect(not app.ask("close", "panel")["open"], "the panel did not close")
 

@@ -77,6 +77,8 @@ struct BriefingSettingsForm: View {
     let openOnboarding: () -> Void
     /// 메일 계정이 저장돼 있어야 실시간 감시의 "메일"을 켤 수 있다.
     let mail: MailConnection
+    /// 실시간 브리핑 구획의 Jev 판정 행.
+    let jev: JevConnection
     var openMemory: () -> Void = {}
 
     private static let claudeModels = ["opus", "sonnet", "haiku", ""]
@@ -286,13 +288,17 @@ struct BriefingSettingsForm: View {
                 minutesPicker("다시 실행까지", choices: Self.cooldownChoices, value: \.cooldownMinutes, suffix: "")
                 minutesPicker("업무 확인", choices: Self.taskPollChoices, value: \.taskPollMinutes, suffix: "마다")
             }
+            JevRows(jev: jev)
         } header: {
             Text("실시간 브리핑")
         } footer: {
-            Text(mail.isActive
-                 ? "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일은 업무 확인 주기마다 확인하고 새 메일마다 브리핑합니다."
-                 : "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일 감시는 연결 탭에서 메일 계정 필요.")
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: DS.Space.s4) {
+                Text(mail.isActive
+                     ? "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일은 업무 확인 주기마다 확인하고 새 메일마다 브리핑합니다."
+                     : "Slack은 감시하지 못하고, 브리핑이 실행될 때 함께 읽습니다. 메일 감시는 연결 탭에서 메일 계정 필요.")
+                Text(JevRows.note)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

@@ -160,3 +160,13 @@ Dooray 메일 IMAP 클라이언트(`Sources/DooraySync/Mail/`)의 테스트 자�
 | `euckr-8bit.eml` | 인코딩 없이 8비트로 온 EUC-KR 본문(`ks_c_5601-1987`) |
 
 대화 파일의 `S: `줄은 서버가 보내는 바이트이고 줄마다 CRLF가 붙는다. `C: `줄은 앱이 보내야 하는 명령 한 줄이다. 리터럴 `{n}`의 길이는 뒤따르는 `S: `줄을 CRLF로 이은 바이트 수다.
+
+## Jev 판정: `briefing/jev/`
+
+Jev 클라이언트(`Sources/Briefing/Jev/JevClient.swift`)의 응답 자료다. 모양은 TypeSafe OpenAPI(`POST /v1/systemone`)의 `SystemOneResponse`·`HTTPBadRequestError`와 같고, 확률과 토큰 수는 지어낸 것이다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `answer-asks-me.json` | `asks_me` 질문 하나의 Noul 답(0.97) |
+| `answer-missing.json` | 물은 질문의 답이 빠진 200 응답. 해석 실패가 된다 |
+| `unknown-model.json` | 모델 ID가 틀렸을 때의 400 본문 |

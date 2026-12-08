@@ -108,6 +108,19 @@ private func changedPreferences() throws -> BriefingPreferences {
         let encoded = try JSONEncoder().encode(slack)
         #expect(try JSONDecoder().decode(BriefingSettings.self, from: encoded) == slack)
     }
+
+    @Test func jevJudgingIsOffByDefaultAndInOldFiles() throws {
+        #expect(!RealtimeSettings().jevEnabled)
+        // Jev 판정 토글이 생기기 전에 저장한 실시간 설정.
+        let old = try JSONDecoder().decode(RealtimeSettings.self, from: Data(#"{"enabled": true, "runner": "claude", "cooldownMinutes": 5}"#.utf8))
+        #expect(old.enabled)
+        #expect(!old.jevEnabled)
+
+        var on = RealtimeSettings()
+        on.jevEnabled = true
+        let encoded = try JSONEncoder().encode(on)
+        #expect(try JSONDecoder().decode(RealtimeSettings.self, from: encoded).jevEnabled)
+    }
 }
 
 @Suite struct LegacyBriefingTests {

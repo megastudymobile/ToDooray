@@ -156,6 +156,9 @@ public struct RealtimeSettings: Hashable, Sendable {
     /// 여기에 기본값을 두지 않는다.
     public var model: PerRunner<String>
     public var effort: PerRunner<Effort>
+    /// 메신저 메시지에서 트리거 규칙 대신 Jev 판정을 쓴다. 사용자가 TypeSafe API 키를 저장하면 켜지고,
+    /// 키를 지우면 꺼진다. 예전 파일에는 없으므로 꺼짐으로 읽는다.
+    public var jevEnabled: Bool
 
     public init(
         enabled: Bool = false,
@@ -165,7 +168,8 @@ public struct RealtimeSettings: Hashable, Sendable {
         taskPollMinutes: Int = 10,
         notify: NotifyStyle = .summary,
         model: PerRunner<String> = PerRunner(claude: "opus", codex: ""),
-        effort: PerRunner<Effort> = PerRunner(claude: .medium, codex: .medium)
+        effort: PerRunner<Effort> = PerRunner(claude: .medium, codex: .medium),
+        jevEnabled: Bool = false
     ) {
         self.enabled = enabled
         self.runner = runner
@@ -175,6 +179,7 @@ public struct RealtimeSettings: Hashable, Sendable {
         self.notify = notify
         self.model = model
         self.effort = effort
+        self.jevEnabled = jevEnabled
     }
 
     /// 모델 이름은 실행기에 인자 하나로 넘어가므로, 옵션처럼 보이거나 공백이 든 값은 거절한다.
@@ -186,7 +191,7 @@ public struct RealtimeSettings: Hashable, Sendable {
 
 extension RealtimeSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case enabled, runner, sources, cooldownMinutes, taskPollMinutes, notify, model, effort
+        case enabled, runner, sources, cooldownMinutes, taskPollMinutes, notify, model, effort, jevEnabled
     }
 
     public init(from decoder: any Decoder) throws {
@@ -196,6 +201,7 @@ extension RealtimeSettings: Codable {
         runner = try container.decodeIfPresent(RunnerName.self, forKey: .runner) ?? defaults.runner
         sources = try container.decodeIfPresent([RealtimeSource].self, forKey: .sources).map(Set.init) ?? defaults.sources
         notify = try container.decodeIfPresent(NotifyStyle.self, forKey: .notify) ?? defaults.notify
+        jevEnabled = try container.decodeIfPresent(Bool.self, forKey: .jevEnabled) ?? defaults.jevEnabled
 
         cooldownMinutes = try container.decodeIfPresent(Int.self, forKey: .cooldownMinutes) ?? defaults.cooldownMinutes
         taskPollMinutes = try container.decodeIfPresent(Int.self, forKey: .taskPollMinutes) ?? defaults.taskPollMinutes
@@ -229,5 +235,6 @@ extension RealtimeSettings: Codable {
         try container.encode(notify, forKey: .notify)
         try container.encode(model, forKey: .model)
         try container.encode(effort, forKey: .effort)
+        try container.encode(jevEnabled, forKey: .jevEnabled)
     }
 }

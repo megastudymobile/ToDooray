@@ -10,6 +10,7 @@ import os
 // 본다(`FullSchedule`). 차례이고 실행 중인 브리핑이 없으면 하루 전체를 모아 전체 브리핑을 시작하고
 // 그 틱을 끝낸다. 대기 중인 실시간 요청보다 전체 브리핑이 먼저다. 아니면 실시간 감시를 한다: 메신저는
 // 매번, 업무는 `taskPollMinutes`마다 확인하고, 규칙(`Triggers`)에 걸린 새 요청을 대기 목록에 넣는다.
+// Jev 판정이 켜져 있으면 메신저 메시지는 규칙 대신 Jev 판정(`JevJudgment`)으로 트리거를 정한다.
 // 대기 목록이 있고 마지막 실행에서 `cooldownMinutes`가 지났으면 사용자의 AI CLI로 실행해 브리핑을
 // 저장한다. 실행은 종류와 관계없이 한 번에 하나이고, 실행 중에 차례가 온 일은 그 실행이 끝난 뒤의
 // 틱을 기다린다.
@@ -247,6 +248,8 @@ public final class Watcher {
     private let store: BriefingStore
     /// 판단 맥락을 읽고, 전체 브리핑의 제안을 보태는 메모리. 없으면 빈 맥락으로 실행하고 보태지 않는다.
     private let memory: MemoryStore?
+    /// 메신저 메시지의 Jev 판정기. 없거나 실시간 설정의 Jev 판정이 꺼져 있으면 트리거 규칙만 쓴다.
+    private let judge: (any TriggerJudging)?
     private let cursorFile: BriefingCursorFile
     private let timeZone: TimeZone
     private let clock: () -> Date
@@ -268,11 +271,12 @@ public final class Watcher {
 
     public init(
         runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, memory: MemoryStore? = nil,
-        timeZone: TimeZone = .current, clock: @escaping () -> Date
+        judge: (any TriggerJudging)? = nil, timeZone: TimeZone = .current, clock: @escaping () -> Date
     ) {
         self.runner = runner
         self.store = store
         self.memory = memory
+        self.judge = judge
         self.cursorFile = cursorFile
         self.timeZone = timeZone
         self.clock = clock
@@ -381,11 +385,12 @@ public final class Watcher {
         let realtime = config.settings.realtime
         let cooldown = TimeInterval(realtime.cooldownMinutes * 60)
         var found: [ItemRef] = []
+        var newMessages: [ChatMessage] = []
         var polled = false
         do throws(DoorayError) {
             if myName == nil { myName = try await sources.myName() }
             if realtime.sources.contains(.chat) {
-                found += try await pollChat(sources, now: now)
+                newMessages = try await pollChat(sources, now: now)
                 polled = true
             }
             if realtime.sources.contains(.task), force || isTaskPollDue(now: now, every: realtime.taskPollMinutes) {
@@ -405,6 +410,7 @@ public final class Watcher {
             found += await pollMail(mailSource, now: now)
             polled = true
         }
+        found += await chatTriggers(in: newMessages, realtime: realtime, now: now)
 
         let added = await addPending(found, now: now, cooldown: cooldown)
         settleIfQuiet(now: now)
@@ -440,15 +446,60 @@ public final class Watcher {
 
     // MARK: 확인
 
-    /// 방 목록을 읽고 지난 확인 뒤에 바뀐 방만 읽는다. 처음이면 모든 방의 기준 시각만 잡는다.
-    private func pollChat(_ sources: any WatchSources, now: Date) async throws(DoorayError) -> [ItemRef] {
+    /// 방 목록을 읽고 지난 확인 뒤에 바뀐 방만 읽어, 새 메시지를 돌려준다. 처음이면 모든 방의 기준
+    /// 시각만 잡는다.
+    private func pollChat(_ sources: any WatchSources, now: Date) async throws(DoorayError) -> [ChatMessage] {
         let defaultSince = live.chatCheckedAt ?? now
         let scan = try await sources.scanMessenger(since: live.rooms, defaultSince: defaultSince, now: now)
         let read = Self.readRange(of: scan, now: now)
         live.rooms.merge(read.rooms) { _, new in new }
         if let checkedAt = read.chatCheckedAt { live.chatCheckedAt = checkedAt }
         buffer.add(scan)
-        return Triggers.refs(in: scan, myName: myName ?? "")
+        return scan.messages
+    }
+
+    /// 새 메시지 가운데 트리거할 것. Jev 판정이 켜져 있으면 Jev에 묻고, 꺼져 있거나 그 메시지의
+    /// 호출이 실패했으면 트리거 규칙으로 정한다. 내가 보낸 메시지와 이미 알렸거나 처리했거나 대기
+    /// 중인 메시지는 Jev에 묻지 않는다. 메시지마다 어느 쪽으로 정할지는 `JevJudgment.route`가 정한다.
+    private func chatTriggers(in messages: [ChatMessage], realtime: RealtimeSettings, now: Date) async -> [ItemRef] {
+        let name = myName ?? ""
+        let byRules = { (message: ChatMessage) in Triggers.isTrigger(message, myName: name) }
+        guard realtime.jevEnabled, let judge, !messages.isEmpty else {
+            return messages.filter(byRules).map(\.ref)
+        }
+
+        let known = await knownRefs(now: now)
+        var triggered: [ItemRef] = []
+        var asked: [(message: ChatMessage, request: JevRequest)] = []
+        for message in messages where !known.contains(message.ref) {
+            switch JevJudgment.route(for: message, myName: name) {
+            case .skip: break
+            case .triggerRules: if byRules(message) { triggered.append(message.ref) }
+            case .ask(let request): asked.append((message, request))
+            }
+        }
+        guard !asked.isEmpty else { return triggered }
+
+        // 실패한 메시지는 트리거 규칙으로 정한다. 실패 이유는 판정기가 로그에 남긴다.
+        let results = await judge.judge(asked.map(\.request))
+        for (message, request) in asked {
+            switch results[request.ref] {
+            case .success(let answers):
+                if JevJudgment.isTrigger(answers) { triggered.append(message.ref) }
+            case .failure, nil:
+                if byRules(message) { triggered.append(message.ref) }
+            }
+        }
+        return triggered
+    }
+
+    /// 오늘 이미 알렸거나 처리했거나, 대기·실행 중인 요청.
+    private func knownRefs(now: Date) async -> Set<ItemRef> {
+        let today = LocalDay(containing: now, in: timeZone)
+        return await reportedRefs(on: today)
+            .union(handledRefs(on: today))
+            .union(machine.pending)
+            .union(machine.inFlight)
     }
 
     /// 메신저 확인 한 번이 끝까지 읽은 범위.
@@ -800,6 +851,11 @@ public final class Watcher {
             log.error("cannot save the watch cursor: \(String(describing: error), privacy: .public)")
         }
     }
+}
+
+extension ChatMessage {
+    /// 이 메시지를 가리키는 항목.
+    var ref: ItemRef { .chat(roomID: roomID, messageID: id) }
 }
 
 extension Briefing {

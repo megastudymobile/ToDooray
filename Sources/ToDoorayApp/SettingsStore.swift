@@ -12,7 +12,7 @@ struct KeychainError: Error, Equatable {
 /// the two addresses and the task filter in UserDefaults. The token never enters
 /// UserDefaults or a log line. 브리핑 설정도 업무 필터처럼 UserDefaults에 JSON으로 둔다.
 /// 메일 계정은 주소·서버·포트·포함 여부를 UserDefaults에, IMAP 비밀번호를 토큰 옆의 별도 키체인
-/// 항목(`MailPasswordStore`)에 둔다.
+/// 항목(`MailPasswordStore`)에 둔다. TypeSafe API 키도 별도 키체인 항목(`TypeSafeKeyStore`)에만 둔다.
 @MainActor
 final class SettingsStore {
     private enum Backend {
@@ -29,6 +29,7 @@ final class SettingsStore {
         var briefing: BriefingPreferences
         var mail: MailAccountSettings
         var mailPassword: MailPassword?
+        var jevKey: JevAPIKey?
     }
 
     private static let account = "dooray-api-token"
@@ -206,6 +207,41 @@ final class SettingsStore {
         }
     }
 
+    func loadJevKey() -> JevAPIKey? {
+        switch backend {
+        case .memory(let values): values.jevKey
+        case .system(_, let service): TypeSafeKeyStore(service: service).read()
+        }
+    }
+
+    func saveJevKey(_ key: JevAPIKey) throws(KeychainError) {
+        switch backend {
+        case .memory(var values):
+            values.jevKey = key
+            backend = .memory(values)
+        case .system(_, let service):
+            do {
+                try TypeSafeKeyStore(service: service).save(key)
+            } catch {
+                throw KeychainError(status: error.status)
+            }
+        }
+    }
+
+    func deleteJevKey() throws(KeychainError) {
+        switch backend {
+        case .memory(var values):
+            values.jevKey = nil
+            backend = .memory(values)
+        case .system(_, let service):
+            do {
+                try TypeSafeKeyStore(service: service).delete()
+            } catch {
+                throw KeychainError(status: error.status)
+            }
+        }
+    }
+
     private static func itemQuery(service: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -254,6 +290,8 @@ final class SettingsStore {
         /// 연결 탭의 메일 계정. 비밀번호는 `mailPassword`에 따로 둔다. 둘 다 지어낸 값만 쓴다.
         let mail: MailAccountSettings?
         let mailPassword: String?
+        /// TypeSafe API 키. 지어낸 값만 쓴다.
+        let jevKey: String?
     }
 
     private static func config(at path: String) -> MemoryValues {
@@ -268,7 +306,8 @@ final class SettingsStore {
         )
         return MemoryValues(
             settings: settings, filter: file.filter ?? .showAll, display: file.display ?? TaskDisplay(), briefing: file.briefing ?? .off,
-            mail: file.mail ?? MailAccountSettings(), mailPassword: file.mailPassword.flatMap(MailPassword.init)
+            mail: file.mail ?? MailAccountSettings(), mailPassword: file.mailPassword.flatMap(MailPassword.init),
+            jevKey: file.jevKey.flatMap(JevAPIKey.init)
         )
     }
     #endif

@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = SettingsStore()
         let model = AppModel(store: store, feed: ReleaseFeed(), notifier: notifier)
         let mail = MailConnection(store: store)
+        let jev = JevConnection(store: store, model: model)
         #if DEBUG
         if let frozen = Self.frozenNow() { model.freezeClock(at: frozen) }
         #endif
@@ -44,7 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let briefingStore = BriefingStore(directory: briefingDirectory)
         let memoryStore = MemoryStore(directory: briefingDirectory, legacy: Self.legacyMemoryFile())
         let runner = Runner(directory: Self.runnerDirectory())
-        model.attachWatcher(runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore)
+        // Jev 판정기는 판정할 때마다 키체인에서 키를 읽는다. 키를 지우면 다음 판정부터 키 없음으로 실패한다.
+        let judge = JevClient(key: { @MainActor [weak store] in store?.loadJevKey() })
+        model.attachWatcher(runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore, judge: judge)
         let memoryFeed = MemoryFeed(store: memoryStore) { [weak model] in model?.now ?? Date() }
         let memoryWindow = MemoryWindowController(feed: memoryFeed)
         let accounts = RunnerAccounts(runner: runner)
@@ -69,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openOnboarding: { [weak onboardingWindow] in onboardingWindow?.show() },
             slack: slack,
             mail: mail,
+            jev: jev,
             openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
         ))
         let briefingWindow = BriefingWindowController(

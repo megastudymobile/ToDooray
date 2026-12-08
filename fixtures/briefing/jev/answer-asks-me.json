@@ -1,0 +1,7 @@
+{
+  "model": "jev-1.14.0",
+  "answers": {
+    "asks_me": { "type": "noul", "noul": 0.97 }
+  },
+  "usage": { "input_tokens": 1012, "output_tokens": 3 }
+}

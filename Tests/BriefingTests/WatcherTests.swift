@@ -29,6 +29,15 @@ actor FakeDooray: WatchSources {
         ))
     }
 
+    /// 봇이 보낸 메시지.
+    func sendFromBot(_ id: String, in room: String, at time: String, text: String) {
+        openRoom(room)
+        let kind = rooms[room]!.kind
+        rooms[room]!.messages.append(ChatMessage(
+            roomID: room, id: id, sentAt: at(time), roomKind: kind, roomTitle: "", sender: .bot, text: text
+        ))
+    }
+
     func assign(_ id: String, at time: String) {
         tasks.append(TaskChange(
             id: id, projectID: "3001", projectCode: "FE", number: Int(id) ?? 1, subject: "로그인 오류 수정",
@@ -76,6 +85,12 @@ actor FakeRunner: BriefingRunning {
     /// 실행마다 답에 담는 메모리 제안. 실제 실행기는 전체 브리핑에만 담지만, 감시기가 실시간 브리핑의
     /// 제안을 무시하는지 보려고 종류와 관계없이 담는다.
     private var memory: MemorySuggestion?
+    /// 켜면 입력과 관계없이 할 일이 없는 브리핑을 낸다.
+    private var reportsNothing = false
+
+    func reportNothing() {
+        reportsNothing = true
+    }
 
     func propose(_ memory: MemorySuggestion?) {
         self.memory = memory
@@ -103,6 +118,10 @@ actor FakeRunner: BriefingRunning {
             await withCheckedContinuation { held = $0 }
         }
         if !failures.isEmpty { return .failure(failures.removeFirst()) }
+        if reportsNothing {
+            let empty = Briefing(kind: input.kind, createdAt: Date(), runner: kind.name, todos: [], coverage: Coverage(checked: [:]))
+            return .success(RunReport(briefing: empty, usedRunnerDefault: false, droppedRefs: [], droppedDueAts: [], seconds: 1, costUSD: nil, memory: memory))
+        }
         var todos: [Todo] = []
         for message in input.messenger?.messages ?? [] {
             todos.append(Todo(refs: [.chat(roomID: message.roomID, messageID: message.id)], title: message.text, nextAction: "답장", place: "1:1", receivedAt: message.sentAt)!)
@@ -134,6 +153,8 @@ final class WatchHarness {
     var fullOn = false
     /// 감시기가 읽고 보태는 메모리. `useMemory()` 전에는 없다.
     private(set) var memory: MemoryStore?
+    /// 감시기의 Jev 판정기. `useJudge()` 전에는 없다.
+    private(set) var judge: FakeJudge?
     private(set) var watcher: Watcher!
 
     init(at start: String = "2026-12-02T10:00:00+09:00") throws {
@@ -152,7 +173,7 @@ final class WatchHarness {
 
     /// 같은 폴더의 커서로 새 감시기를 만든다. 앱을 다시 켠 것과 같다.
     func makeWatcher() -> Watcher {
-        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, timeZone: seoul) { [unowned self] in self.now }
+        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, judge: judge, timeZone: seoul) { [unowned self] in self.now }
         watcher.onEvent = { [unowned self] in self.events.append($0) }
         return watcher
     }
@@ -167,6 +188,14 @@ final class WatchHarness {
         memory = store
         watcher = makeWatcher()
         return store
+    }
+
+    /// 가짜 판정기를 붙인 감시기로 바꾼다. 토글은 따로 켠다.
+    func useJudge() -> FakeJudge {
+        let fake = FakeJudge()
+        judge = fake
+        watcher = makeWatcher()
+        return fake
     }
 
     var config: WatchConfig { WatchConfig(isOn: isOn, fullOn: fullOn, settings: settings) }

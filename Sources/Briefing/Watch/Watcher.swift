@@ -83,7 +83,9 @@ public enum WatchEvent: Equatable, Sendable {
 ///       └──전체 브리핑 차례───┴──────────────────▶ running(full)
 ///
 /// `runAt`은 마지막 실행이 끝난 시각 + 대기 시간이고, 실행한 적이 없으면 지금이다. 실행 중이나 실패
-/// 상태에서 들어온 요청은 `pending`에 쌓여 다음 실행이 함께 가져간다. 전체 브리핑은 하루 전체를 읽으므로
+/// 상태에서 들어온 요청은 `pending`에 쌓여 다음 실행이 함께 가져간다. 바로 실행할 요청(장애로 판정된
+/// 요청, `runNow`)은 대기 시간을 건너뛴다. 실행 중에 들어왔으면 그 실행이 끝나자마자 실행한다
+/// (`runsRightAfter`). 전체 브리핑은 하루 전체를 읽으므로
 /// 시작할 때 대기 중인 요청을 함께 가져가고, 성공하면 그 요청은 처리한 것이 된다.
 public struct WatchMachine: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
@@ -109,6 +111,8 @@ public struct WatchMachine: Equatable, Sendable {
     public private(set) var inFlight: Set<ItemRef> = []
     /// 마지막 실행이 끝난 시각. 성공과 실패 모두.
     public private(set) var lastRunEnd: Date?
+    /// 실행 중에 바로 실행할 요청이 들어왔다. 실행이 끝나면 대기 시간 없이 바로 실행한다.
+    public private(set) var runsRightAfter = false
 
     public init() {}
 
@@ -130,13 +134,17 @@ public struct WatchMachine: Equatable, Sendable {
         }
     }
 
-    /// 새로 걸린 요청을 대기 목록에 넣고, 실제로 늘어난 수를 돌려준다.
-    mutating func detect(_ refs: [ItemRef], now: Date, cooldown: TimeInterval) -> Int {
+    /// 새로 트리거된 요청을 대기 목록에 넣고, 실제로 늘어난 수를 돌려준다. 새로 넣은 요청 가운데
+    /// `runNow`가 있으면 대기 시간을 건너뛴다. 실행 중이면 그 실행이 끝난 뒤 바로 실행한다.
+    mutating func detect(_ refs: [ItemRef], now: Date, cooldown: TimeInterval, runNow: Set<ItemRef> = []) -> Int {
         let added = Set(refs).subtracting(pending).subtracting(inFlight)
         guard !added.isEmpty else { return 0 }
         pending.formUnion(added)
         if case .idle = phase {
             phase = .detected(runAt: nextRun(now: now, cooldown: cooldown))
+        }
+        if !added.isDisjoint(with: runNow) {
+            if isRunning { runsRightAfter = true } else { skipCooldown(now: now) }
         }
         return added.count
     }
@@ -171,15 +179,23 @@ public struct WatchMachine: Equatable, Sendable {
     mutating func succeed(now: Date, cooldown: TimeInterval) {
         inFlight = []
         lastRunEnd = now
-        phase = pending.isEmpty ? .idle : .detected(runAt: now + cooldown)
+        phase = pending.isEmpty ? .idle : .detected(runAt: nextRunAfterFinishing(now: now, cooldown: cooldown))
     }
 
-    /// 실행한 요청을 대기 목록으로 되돌리고 대기 시간 뒤에 다시 실행한다.
+    /// 실행한 요청을 대기 목록으로 되돌리고 대기 시간 뒤에 다시 실행한다. 실행 중에 바로 실행할 요청이
+    /// 들어왔으면 그 요청과 함께 바로 다시 실행한다.
     mutating func fail(_ failure: RunFailure, now: Date, cooldown: TimeInterval) {
         pending.formUnion(inFlight)
         inFlight = []
         lastRunEnd = now
-        phase = .failed(failure, retryAt: now + cooldown)
+        phase = .failed(failure, retryAt: nextRunAfterFinishing(now: now, cooldown: cooldown))
+    }
+
+    /// 실행이 끝난 뒤의 다음 실행 시각. 실행 중에 바로 실행할 요청이 들어왔으면 지금이고, 아니면 대기
+    /// 시간 뒤다. 표시는 여기서 내린다.
+    private mutating func nextRunAfterFinishing(now: Date, cooldown: TimeInterval) -> Date {
+        defer { runsRightAfter = false }
+        return runsRightAfter ? now : now + cooldown
     }
 
     /// 실행이 취소됐다(앱 종료). 요청을 되돌리지만 실패로 세지 않는다.
@@ -187,11 +203,13 @@ public struct WatchMachine: Equatable, Sendable {
         pending.formUnion(inFlight)
         inFlight = []
         phase = pending.isEmpty ? .idle : .detected(runAt: nextRun(now: now, cooldown: cooldown))
+        runsRightAfter = false
     }
 
     /// 꺼졌다. 대기 중인 요청을 버린다. 실행 중인 요청은 끝까지 간다.
     mutating func clearPending() {
         pending = []
+        runsRightAfter = false
         if !isRunning { phase = .idle }
     }
 
@@ -335,9 +353,13 @@ public final class Watcher {
         return fullSchedule.nextRun(after: clock(), settings: config.settings, in: timeZone)
     }
 
-    /// 실행 중인 브리핑이 끝날 때까지 기다린다. 콘솔과 테스트가 쓴다.
+    /// 실행 중인 브리핑이 끝날 때까지 기다린다. 끝나자마자 이어서 시작한 실행(장애)도 기다린다. 콘솔과
+    /// 테스트가 쓴다.
     public func waitForRun() async {
-        await runTask?.value
+        while let task = runTask {
+            await task.value
+            if runTask == task { return }
+        }
     }
 
     // MARK: 틱
@@ -410,9 +432,10 @@ public final class Watcher {
             found += await pollMail(mailSource, now: now)
             polled = true
         }
-        found += await chatTriggers(in: newMessages, realtime: realtime, now: now)
+        let chat = await chatTriggers(in: newMessages, realtime: realtime, now: now)
+        found += chat.triggered
 
-        let added = await addPending(found, now: now, cooldown: cooldown)
+        let added = await addPending(found, runNow: chat.runNow, now: now, cooldown: cooldown)
         settleIfQuiet(now: now)
         if machine.pending.isEmpty, !machine.isRunning {
             if polled { onEvent(.checked(at: now)) }
@@ -458,39 +481,43 @@ public final class Watcher {
         return scan.messages
     }
 
-    /// 새 메시지 가운데 트리거할 것. Jev 판정이 켜져 있으면 Jev에 묻고, 꺼져 있거나 그 메시지의
-    /// 호출이 실패했으면 트리거 규칙으로 정한다. 내가 보낸 메시지와 이미 알렸거나 처리했거나 대기
-    /// 중인 메시지는 Jev에 묻지 않는다. 메시지마다 어느 쪽으로 정할지는 `JevJudgment.route`가 정한다.
-    private func chatTriggers(in messages: [ChatMessage], realtime: RealtimeSettings, now: Date) async -> [ItemRef] {
+    /// 새 메시지 가운데 트리거할 것(`triggered`)과, 그 가운데 장애로 판정해 바로 실행할 것(`runNow`).
+    /// Jev 판정이 켜져 있으면 Jev에 묻고, 꺼져 있거나 그 메시지의 호출이 실패했으면 트리거 규칙으로
+    /// 정한다. 트리거 규칙으로 정한 메시지는 바로 실행하지 않는다. 내가 보낸 메시지와 이미 알렸거나
+    /// 처리했거나 대기 중인 메시지는 Jev에 묻지 않는다. 물을 질문은 `JevJudgment.route`가 정한다.
+    private func chatTriggers(
+        in messages: [ChatMessage], realtime: RealtimeSettings, now: Date
+    ) async -> (triggered: [ItemRef], runNow: Set<ItemRef>) {
         let name = myName ?? ""
         let byRules = { (message: ChatMessage) in Triggers.isTrigger(message, myName: name) }
         guard realtime.jevEnabled, let judge, !messages.isEmpty else {
-            return messages.filter(byRules).map(\.ref)
+            return (messages.filter(byRules).map(\.ref), [])
         }
 
         let known = await knownRefs(now: now)
-        var triggered: [ItemRef] = []
         var asked: [(message: ChatMessage, request: JevRequest)] = []
         for message in messages where !known.contains(message.ref) {
             switch JevJudgment.route(for: message, myName: name) {
             case .skip: break
-            case .triggerRules: if byRules(message) { triggered.append(message.ref) }
             case .ask(let request): asked.append((message, request))
             }
         }
-        guard !asked.isEmpty else { return triggered }
+        guard !asked.isEmpty else { return ([], []) }
 
         // 실패한 메시지는 트리거 규칙으로 정한다. 실패 이유는 판정기가 로그에 남긴다.
         let results = await judge.judge(asked.map(\.request))
+        var triggered: [ItemRef] = []
+        var runNow: Set<ItemRef> = []
         for (message, request) in asked {
             switch results[request.ref] {
             case .success(let answers):
                 if JevJudgment.isTrigger(answers) { triggered.append(message.ref) }
+                if JevJudgment.runsNow(answers) { runNow.insert(message.ref) }
             case .failure, nil:
                 if byRules(message) { triggered.append(message.ref) }
             }
         }
-        return triggered
+        return (triggered, runNow)
     }
 
     /// 오늘 이미 알렸거나 처리했거나, 대기·실행 중인 요청.
@@ -562,13 +589,13 @@ public final class Watcher {
         }
     }
 
-    /// 이미 알렸거나 오늘 실행한 요청을 빼고 대기 목록에 넣는다.
-    private func addPending(_ found: [ItemRef], now: Date, cooldown: TimeInterval) async -> Int {
+    /// 이미 알렸거나 오늘 실행한 요청을 빼고 대기 목록에 넣는다. `runNow`는 바로 실행할 요청이다.
+    private func addPending(_ found: [ItemRef], runNow: Set<ItemRef>, now: Date, cooldown: TimeInterval) async -> Int {
         guard !found.isEmpty else { return 0 }
         let today = LocalDay(containing: now, in: timeZone)
         let reported = await reportedRefs(on: today)
         let fresh = found.filter { !reported.contains($0) && !handledRefs(on: today).contains($0) }
-        return machine.detect(fresh, now: now, cooldown: cooldown)
+        return machine.detect(fresh, now: now, cooldown: cooldown, runNow: runNow)
     }
 
     /// 대기 중인 요청도 실행도 없으면 읽은 범위를 처리한 것으로 친다.
@@ -731,8 +758,29 @@ public final class Watcher {
         let runner = self.runner
         runTask = Task { [weak self] in
             let result = await runner.run(kind: .named(runnerName), input: input, settings: choice)
+            // 실행 중에 바로 실행할 요청이 들어왔는지는 `finish`가 표시를 내리기 전에 읽는다.
+            let runsRightAfter = self?.machine.runsRightAfter ?? false
             await self?.finish(result, job: job, batch: batch, readUpTo: readUpTo, input: input, runner: runnerName, choice: choice)
+            // 취소(앱 종료)는 다시 실행하지 않는다.
+            if runsRightAfter, !result.isCancelled {
+                await self?.runRightAfterIfDue()
+            }
         }
+    }
+
+    /// 실행 중에 바로 실행할 요청(장애)이 들어왔으면, 실행이 끝나자마자 다음 틱을 기다리지 않고 시작한다.
+    /// 틱이 확인 중이면 그 틱이 시작하게 둔다. 마지막 틱의 설정을 쓰고, 꺼졌거나 업무 시간 밖이거나
+    /// 전체 브리핑 차례이면 시작하지 않고 다음 틱에 맡긴다. 전체 브리핑은 대기 중인 요청을 함께 가져간다.
+    private func runRightAfterIfDue() async {
+        let now = clock()
+        guard runTask == nil, !isStepping, let config, config.isOn,
+              config.settings.workHours.isWorkTime(now, in: timeZone),
+              machine.isDue(now: now)
+        else { return }
+        if config.fullOn, fullSchedule.dueSlot(now: now, settings: config.settings, in: timeZone) != nil { return }
+        isStepping = true
+        defer { isStepping = false }
+        await startRun(config: config, now: now)
     }
 
     private func finish(
@@ -850,6 +898,13 @@ public final class Watcher {
         } catch {
             log.error("cannot save the watch cursor: \(String(describing: error), privacy: .public)")
         }
+    }
+}
+
+extension Result<RunReport, RunFailure> {
+    /// 실행이 취소됐다(앱 종료).
+    var isCancelled: Bool {
+        if case .failure(.cancelled) = self { true } else { false }
     }
 }
 

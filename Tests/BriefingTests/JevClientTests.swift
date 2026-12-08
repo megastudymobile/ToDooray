@@ -93,6 +93,26 @@ private func client(_ transport: FixtureJevTransport, key: JevAPIKey? = key, tim
         #expect((body["state"] as? [String: Any])?["room"] as? [String: String] == ["kind": "그룹 방", "name": "모바일팀"])
     }
 
+    @Test func aGroupMessageAsksThreeQuestionsInOneRequest() async throws {
+        let answer = try fixture("answer-group.json")
+        let transport = FixtureJevTransport { _ in (200, answer) }
+        let request = JevRequest(
+            ref: .chat(roomID: "301", messageID: "7003"), questions: [.asksMe, .team, .outage],
+            state: .chat(me: "김담당", roomKind: .group, room: "서비스운영", sender: "윤지호", text: "지금 결제 API에서 500 에러가 계속 나고 있습니다.")
+        )
+
+        let results = await client(transport).judge([request])
+
+        #expect(results[request.ref] == .success([.asksMe: 0.85, .team: 0.11, .outage: 0.98]))
+        #expect(await transport.sent.count == 1)
+        let sent = try #require(await transport.sent.first)
+        let body = try #require(try JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        let questions = try #require(body["questions"] as? [String: [String: Any]])
+        #expect(questions.keys.sorted() == ["asks_me", "outage", "team"])
+        #expect((questions["team"]?["instructions"] as? String)?.contains("`room`") == true)
+        #expect((questions["outage"]?["instructions"] as? String)?.contains("`message`") == true)
+    }
+
     @Test(arguments: [
         (400, JevFailure.badRequest(status: 400)),
         (422, .badRequest(status: 422)),

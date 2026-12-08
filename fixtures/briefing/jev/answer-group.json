@@ -1,0 +1,9 @@
+{
+  "model": "jev-1.14.0",
+  "answers": {
+    "asks_me": { "type": "noul", "noul": 0.85 },
+    "team": { "type": "noul", "noul": 0.11 },
+    "outage": { "type": "noul", "noul": 0.98 }
+  },
+  "usage": { "input_tokens": 1046, "output_tokens": 9 }
+}

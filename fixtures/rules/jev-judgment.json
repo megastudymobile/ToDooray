@@ -1,0 +1,32 @@
+{
+  "rule": "Jev 판정의 기준과 메신저 질문 배정. Sources/Briefing/Watch/JevJudgment.swift. spec #2의 판정 기준과 판정 범위 표",
+  "thresholds": {
+    "input": "answers: 물은 질문별 확률(asks_me | team | outage)",
+    "expect": "trigger: 대기 목록에 넣는다. runNow: 대기 시간을 건너뛰고 바로 실행한다",
+    "cases": [
+      { "name": "질문 하나가 0.7 이상", "answers": { "asks_me": 0.95, "team": 0.02, "outage": 0.01 }, "trigger": true, "runNow": false },
+      { "name": "정확히 0.7", "answers": { "asks_me": 0.7 }, "trigger": true, "runNow": false },
+      { "name": "모두 0.3 미만", "answers": { "asks_me": 0.29, "team": 0.1, "outage": 0.01 }, "trigger": false, "runNow": false },
+      { "name": "하나가 정확히 0.3이면 사이", "answers": { "asks_me": 0.3, "outage": 0.01 }, "trigger": true, "runNow": false },
+      { "name": "사이 구간은 트리거", "answers": { "asks_me": 0.37, "team": 0.07, "outage": 0.01 }, "trigger": true, "runNow": false },
+      { "name": "team만 0.7 이상", "answers": { "asks_me": 0.1, "team": 0.99, "outage": 0.01 }, "trigger": true, "runNow": false },
+      { "name": "outage 0.7 이상이면 바로 실행", "answers": { "asks_me": 0.05, "team": 0.02, "outage": 0.98 }, "trigger": true, "runNow": true },
+      { "name": "outage 정확히 0.7이면 바로 실행", "answers": { "outage": 0.7 }, "trigger": true, "runNow": true },
+      { "name": "outage가 사이면 트리거만", "answers": { "asks_me": 0.69, "team": 0.02, "outage": 0.32 }, "trigger": true, "runNow": false },
+      { "name": "봇의 outage가 0.3 미만", "answers": { "outage": 0.04 }, "trigger": false, "runNow": false }
+    ]
+  },
+  "routes": {
+    "input": "chat: roomKind(direct | group | other), sender(member | bot), mine",
+    "expect": "questions: 물을 질문. null이면 묻지 않고 트리거하지도 않는다",
+    "cases": [
+      { "name": "내가 보낸 1:1 메시지", "chat": { "roomKind": "direct", "sender": "member", "mine": true }, "questions": null },
+      { "name": "내가 보낸 그룹 방 메시지", "chat": { "roomKind": "group", "sender": "member", "mine": true }, "questions": null },
+      { "name": "1:1 방", "chat": { "roomKind": "direct", "sender": "member", "mine": false }, "questions": ["asks_me", "outage"] },
+      { "name": "그룹 방", "chat": { "roomKind": "group", "sender": "member", "mine": false }, "questions": ["asks_me", "team", "outage"] },
+      { "name": "종류를 모르는 방은 그룹 방처럼", "chat": { "roomKind": "other", "sender": "member", "mine": false }, "questions": ["asks_me", "team", "outage"] },
+      { "name": "그룹 방의 봇", "chat": { "roomKind": "group", "sender": "bot", "mine": false }, "questions": ["outage"] },
+      { "name": "1:1 방의 봇", "chat": { "roomKind": "direct", "sender": "bot", "mine": false }, "questions": ["outage"] }
+    ]
+  }
+}

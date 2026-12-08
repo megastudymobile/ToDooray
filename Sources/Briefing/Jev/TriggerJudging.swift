@@ -8,6 +8,10 @@ import Foundation
 public enum JevQuestion: String, CaseIterable, Sendable {
     /// 보낸 사람이 나에게 업무상 무언가를 해 달라고 하는가.
     case asksMe = "asks_me"
+    /// 방 구성원 모두에게 업무 지시나 기한을 주는가.
+    case team
+    /// 지금 일어나고 있는 서비스 장애를 알리는가.
+    case outage
 }
 
 /// 판정할 항목의 상태. 앱이 실제로 가진 값만 넘긴다.

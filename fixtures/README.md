@@ -128,6 +128,7 @@
 | `urgency.json` | 긴급도 | `now`, `timeZone`, `dueDate` |
 | `selection.json` | 업무 선별 규칙 1–4와 직접 지정. 판정은 `expect`, 직접 지정 여부는 `direct` | `me`, `workflows`(ID → class), 업무의 `workflowClass`, API 모양 그대로의 `users.to` |
 | `ordering.json` | 정렬과 동률 처리 | `now`, `timeZone`, 순서를 섞은 `tasks` |
+| `jev-judgment.json` | Jev 판정의 기준(`thresholds`: 트리거와 바로 실행)과 메신저 질문 배정(`routes`) | 질문별 확률 `answers`, 메시지의 `roomKind`·`sender`·`mine` |
 
 ## 릴리스: `releases/`
 
@@ -168,5 +169,7 @@ Jev 클라이언트(`Sources/Briefing/Jev/JevClient.swift`)의 응답 자료다.
 | 파일 | 내용 |
 | --- | --- |
 | `answer-asks-me.json` | `asks_me` 질문 하나의 Noul 답(0.97) |
+| `answer-group.json` | 그룹 방 메시지에 물은 `asks_me`·`team`·`outage` 세 질문의 답 |
 | `answer-missing.json` | 물은 질문의 답이 빠진 200 응답. 해석 실패가 된다 |
 | `unknown-model.json` | 모델 ID가 틀렸을 때의 400 본문 |
+| `virtual-cases.json` | spec #2 실측의 가상 사례 24건과 한국어 문구 확률(`ko`). 감시기 테스트가 놓침 0/10, 불필요한 실행 2/12를 확인한다 |

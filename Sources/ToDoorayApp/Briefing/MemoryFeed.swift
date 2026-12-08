@@ -3,7 +3,7 @@ import Briefing
 import Foundation
 import Observation
 
-/// 메모리 창과 브리핑 창이 함께 보는 메모리. 고칠 때마다 `MemoryStore`에 쓰고 다시 읽는다. 사용자가
+/// 메모리 창과 브리핑 탭이 함께 보는 메모리. 고칠 때마다 `MemoryStore`에 쓰고 다시 읽는다. 사용자가
 /// 고친 항목은 모두 직접 입력이 된다.
 @MainActor
 @Observable

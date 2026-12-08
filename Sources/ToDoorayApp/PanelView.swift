@@ -3,8 +3,11 @@ import DooraySync
 import SwiftUI
 
 /// Lays out `PanelModel.make(state, now)`. Every string, count and partition comes from the model.
+/// 머리 카드의 남은 업무·미확인 브리핑 수가 업무·브리핑 탭이다. 브리핑 탭은 `BriefingTabView`가 그린다.
 struct PanelView: View {
     let model: AppModel
+    let tabs: PanelTabSelection
+    let briefing: BriefingTab
     let perform: (PanelAction) -> Void
 
     static let width: CGFloat = 344
@@ -13,24 +16,44 @@ struct PanelView: View {
     static let shadowMargin: CGFloat = 24
 
     var body: some View {
-        let content = PanelModel.make(state: model.state, filter: model.filter, display: model.display, now: model.now, calendar: .current)
+        let content = PanelModel.make(
+            state: model.state,
+            filter: model.filter,
+            display: model.display,
+            unreadBriefings: model.unreadBriefingCount,
+            now: model.now,
+            calendar: .current
+        )
         let menu = RowMenu(now: model.now, locked: model.taskEdit?.isSending == true)
+        let briefingEnabled = model.briefing.enabled
+        let tab = tabs.shown(briefingEnabled: briefingEnabled)
         VStack(spacing: DS.Space.s10) {
-            HeaderCard(header: content.header)
-            BodyCard(
-                content: content.body,
-                footer: content.footer,
-                filterNote: content.filterNote,
-                userHiddenNote: content.userHiddenNote,
-                menu: menu,
-                sort: model.display.sort,
+            HeaderCard(header: content.header, tab: tab, perform: perform)
+            switch tab {
+            case .tasks:
+                BodyCard(
+                    content: content.body,
+                    footer: content.footer,
+                    filterNote: content.filterNote,
+                    userHiddenNote: content.userHiddenNote,
+                    menu: menu,
+                    sort: model.display.sort,
+                    perform: perform
+                )
+                if let edit = model.taskEdit {
+                    EditCard(edit: edit, now: model.now, perform: perform)
+                }
+                BriefingLine(model: model, perform: perform)
+            case .briefing:
+                BriefingTabView(feed: briefing.feed, perform: briefing.perform)
+            }
+            BottomBar(
+                isSyncing: model.isSyncing,
+                canRefresh: model.canRefresh,
+                update: model.update.release,
+                showsBriefing: briefingEnabled,
                 perform: perform
             )
-            if let edit = model.taskEdit {
-                EditCard(edit: edit, now: model.now, perform: perform)
-            }
-            BriefingLine(model: model, perform: perform)
-            BottomBar(isSyncing: model.isSyncing, canRefresh: model.canRefresh, update: model.update.release, perform: perform)
         }
         .padding(DS.Space.s12)
         .frame(width: Self.width)
@@ -80,6 +103,9 @@ private struct Card: ViewModifier {
 
 private struct HeaderCard: View {
     let header: PanelModel.Header
+    /// 지금 보이는 탭. 숫자가 탭이 아니면(브리핑 꺼짐) 쓰지 않는다.
+    let tab: PanelTab
+    let perform: (PanelAction) -> Void
 
     var body: some View {
         HStack(spacing: DS.Space.s12) {
@@ -88,15 +114,92 @@ private struct HeaderCard: View {
                 Text(header.weekday).font(DS.Typography.title)
                 Text(header.date).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary)
             }
-            Spacer()
-            if let openCount = header.openCount {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text("\(openCount)").font(DS.Typography.count)
-                    Text(Copy.openCountCaption).font(DS.Typography.small).foregroundStyle(DS.Palette.labelSecondary)
-                }
+            .fixedSize()
+            // 숫자가 둘이면 폭(292)이 빠듯하므로 Spacer의 최소 간격을 두지 않는다. 양옆 간격(12)은 그대로 남는다.
+            Spacer(minLength: 0)
+            if header.isTabs {
+                tabs
+            } else if let openCount = header.openCountText {
+                HeaderCount(text: openCount, caption: Copy.openCountCaption, emphasized: false, dimmed: false)
             }
         }
         .modifier(Card())
+    }
+
+    /// 남은 업무를 누르면 업무 탭, 미확인 브리핑을 누르면 브리핑 탭이다. 고른 쪽에 옅은 배경 칸을 깐다.
+    private var tabs: some View {
+        let unread = header.unreadBriefings ?? 0
+        // 칸 사이 간격은 칸 안쪽 여백(6 + 6)이 맡는다. 오른쪽 칸은 카드 여백 쪽으로 6만큼 넓혀 글자 위치를 지킨다.
+        return HStack(alignment: .top, spacing: 0) {
+            HeaderTab(selected: tab == .tasks, help: Copy.openCountHelp, action: { perform(.showTasks) }) {
+                HeaderCount(
+                    text: header.openCountText ?? Copy.openCountUnknown,
+                    caption: Copy.openCountCaption,
+                    emphasized: false,
+                    dimmed: tab != .tasks
+                )
+            }
+            HeaderTab(selected: tab == .briefing, help: Copy.unreadBriefingHelp, action: { perform(.openBriefing) }) {
+                // 읽지 않은 할 일이 있으면 숫자를 강조색으로 쓴다.
+                HeaderCount(
+                    text: "\(unread)",
+                    caption: Copy.unreadBriefingCaption,
+                    emphasized: unread > 0,
+                    dimmed: tab != .briefing
+                )
+            }
+        }
+        .padding(.trailing, -HeaderTabInset.horizontal)
+    }
+}
+
+/// 숫자 탭의 배경 칸이 글자 바깥으로 넓어지는 양.
+private enum HeaderTabInset {
+    static let horizontal = DS.Space.s6
+    static let vertical = DS.Space.s4
+}
+
+/// 머리 카드의 숫자 탭 하나. 배경 칸은 글자 바깥으로 넓혀 그려서 글자 위치와 카드 높이가 그대로다.
+private struct HeaderTab<Label: View>: View {
+    let selected: Bool
+    let help: String
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button(action: action) {
+            label
+                .padding(.horizontal, HeaderTabInset.horizontal)
+                .padding(.vertical, HeaderTabInset.vertical)
+                .background(selected ? DS.Palette.hoverFill : Color.clear, in: .rect(cornerRadius: DS.Radius.row))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -HeaderTabInset.vertical)
+        .help(help)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// 머리 카드 오른쪽의 큰 숫자와 그 아래 설명. 고르지 않은 탭이면 설명을 흐리게 쓴다.
+private struct HeaderCount: View {
+    let text: String
+    let caption: String
+    let emphasized: Bool
+    let dimmed: Bool
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            Text(text)
+                .font(DS.Typography.count)
+                .foregroundStyle(emphasized ? DS.Palette.accent : DS.Palette.labelPrimary)
+            // "미확인 브리핑"이 두 줄로 접히지 않게 한다. 날짜 쪽이 남는 폭을 쓴다.
+            Text(caption)
+                .font(DS.Typography.small)
+                .foregroundStyle(dimmed ? AnyShapeStyle(DS.Palette.labelTertiary) : AnyShapeStyle(DS.Palette.labelSecondary))
+                .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -599,6 +702,8 @@ private struct BottomBar: View {
     let isSyncing: Bool
     let canRefresh: Bool
     let update: Release?
+    /// 브리핑이 꺼져 있으면 브리핑 탭이 없으므로 브리핑 단추를 뺀다.
+    let showsBriefing: Bool
     let perform: (PanelAction) -> Void
 
     var body: some View {
@@ -632,10 +737,12 @@ private struct BottomBar: View {
             .disabled(isSyncing || !canRefresh)
             .keyboardShortcut("r", modifiers: .command)
             .help(Copy.refresh)
-            Button { perform(.openBriefing) } label: {
-                Image(systemName: "text.bubble")
+            if showsBriefing {
+                Button { perform(.openBriefing) } label: {
+                    Image(systemName: "text.bubble")
+                }
+                .help(Copy.briefing)
             }
-            .help(Copy.briefing)
             Button { perform(.openSettings) } label: {
                 Image(systemName: "gearshape")
             }

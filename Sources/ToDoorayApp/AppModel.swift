@@ -42,6 +42,8 @@ final class AppModel {
     private(set) var briefingMonitor = BriefingMonitor()
     /// 메뉴바와 패널이 그리는 브리핑 상태.
     var briefingState: BriefingState { briefingMonitor.state }
+    /// 패널 머리의 미확인 브리핑 수. 브리핑이 꺼져 있으면 nil이라 숨긴다.
+    var unreadBriefingCount: Int? { briefing.enabled ? briefingMonitor.unreadCount : nil }
     /// 사용자가 패널의 브리핑 켜기 안내를 닫았는지. 이번 실행 동안만 기억한다.
     private(set) var briefingPromoDismissed = false
     @ObservationIgnored let notifier: Notifier?
@@ -70,7 +72,7 @@ final class AppModel {
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// 실시간 브리핑과 오늘 전체 브리핑을 돌리는 감시기. `attachWatcher` 전에는 없다.
     @ObservationIgnored private(set) var watcher: Watcher?
-    /// 감시기가 브리핑을 저장했다. 브리핑 창이 기록을 다시 읽는다.
+    /// 감시기가 브리핑을 저장했다. 브리핑 탭이 기록을 다시 읽는다.
     @ObservationIgnored var onBriefingStored: (() -> Void)?
     #if DEBUG
     /// 디버그 콘솔이 감시기의 일을 한 줄씩 출력한다.
@@ -348,7 +350,7 @@ final class AppModel {
         return Task { await watcher.runNow(config: config, sources: client) }
     }
 
-    /// 브리핑 창의 "지금 브리핑". 일정을 기다리지 않고 오늘 전체 브리핑을 지금 실행한다. 실행 중이면
+    /// 브리핑 탭의 "지금 브리핑". 일정을 기다리지 않고 오늘 전체 브리핑을 지금 실행한다. 실행 중이면
     /// 아무것도 하지 않는다.
     @discardableResult
     func briefFullNow() -> Task<Bool, Never> {

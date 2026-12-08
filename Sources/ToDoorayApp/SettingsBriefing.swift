@@ -16,7 +16,7 @@ struct BriefingPreferences: Equatable, Sendable {
 
     static let off = BriefingPreferences()
 
-    /// 브리핑 창이 보여 줄 상태.
+    /// 브리핑 탭이 보여 줄 상태.
     var status: BriefingStatus {
         enabled ? .on(settings) : .off
     }

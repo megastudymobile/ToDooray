@@ -3,7 +3,7 @@ import Briefing
 import Foundation
 import Observation
 
-/// 브리핑 창이 보여 주는 것: 보고 있는 날짜의 파일, 전날의 미처리 할 일, 창 자체의 선택. 보고 있는
+/// 패널의 브리핑 탭이 보여 주는 것: 보고 있는 날짜의 파일, 전날의 미처리 할 일, 탭 자체의 선택. 보고 있는
 /// 날짜, 그 전에 파일이 있는 날짜 하나, 날짜 이름 목록만 읽는다. 카드를 처리하면 오늘 파일에
 /// `UserAction`을 덧붙일 뿐 앱 밖에는 아무것도 바꾸지 않는다.
 @MainActor
@@ -17,10 +17,10 @@ final class BriefingFeed {
     private(set) var loadError: String?
     var options = TranscriptOptions()
     var status: BriefingStatus = .off
-    /// 창이 스크롤해 보여 줄 브리핑. 알림을 눌러 열 때만 있고, 다른 날짜로 가면 지운다.
+    /// 탭이 스크롤해 보여 줄 브리핑. 알림을 눌러 열 때만 있고, 다른 날짜로 가면 지운다.
     private(set) var focus: BriefingFocus?
     @ObservationIgnored private var focusSerial = 0
-    /// "할 일 아님"을 누른 뒤의 판단 규칙 제안. 창에만 있고, "이번만"을 누르거나 그 행동을 되돌리면 사라진다.
+    /// "할 일 아님"을 누른 뒤의 판단 규칙 제안. 탭에만 있고, "이번만"을 누르거나 그 행동을 되돌리면 사라진다.
     private(set) var suggestion: RuleSuggestion?
     /// 확인 요청 버블에서 저장하지 못한 이유.
     private(set) var questionErrors: [MemoryTopic: String] = [:]
@@ -196,12 +196,12 @@ final class BriefingFeed {
         }
     }
 
-    /// 창을 닫을 때 부른다. 지금 화면에 있는 것은 다음에 본 것으로 친다.
+    /// 브리핑 탭을 떠나거나 패널을 닫을 때 부른다. 지금 화면에 있는 것은 다음에 본 것으로 친다.
     func markSeen() {
         options.seenUntil = model.now
     }
 
-    /// 창을 열 때 부른다. 메뉴바의 "새 요청" 표시를 지운다.
+    /// 브리핑 탭을 열 때 부른다. 메뉴바의 "새 요청" 표시와 미확인 브리핑 수를 지운다.
     func opened() {
         model.handleBriefing(.unreadSeen)
     }
@@ -222,7 +222,7 @@ final class BriefingFeed {
     }
 }
 
-/// 창이 스크롤할 줄. `serial`이 바뀌면 같은 줄이라도 다시 스크롤한다.
+/// 탭이 스크롤할 줄. `serial`이 바뀌면 같은 줄이라도 다시 스크롤한다.
 struct BriefingFocus: Equatable {
     var rowID: String
     var serial: Int

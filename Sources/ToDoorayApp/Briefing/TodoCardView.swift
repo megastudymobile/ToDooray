@@ -84,20 +84,25 @@ struct TodoCardView: View {
 
     private var compactLine: some View {
         Button { expanded = true } label: {
-            HStack(spacing: DS.Space.s8) {
-                DueBar(bar: card.bar).frame(height: DueBar.lineHeight)
-                ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
-                Text(card.title)
-                    .font(DS.Typography.headline)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let due = card.due {
-                    // 기한은 자르지 않고, 좁으면 제목을 줄인다.
-                    Text(due)
-                        .font(DS.Typography.caption)
-                        .foregroundStyle(card.isOverdue ? DS.Palette.danger : DS.Palette.labelSecondary)
-                        .fixedSize()
+            // 패널 폭(320)에서는 칩·제목·기한이 한 줄에 들어가지 않는다. 그러면 기한을 둘째 줄로 내린다.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.s8) {
+                    DueBar(bar: card.bar).frame(height: DueBar.lineHeight)
+                    compactHeading
+                    if let due = card.due {
+                        // 기한은 자르지 않고, 좁으면 제목을 줄인다.
+                        compactDue(due).fixedSize()
+                    }
                 }
+                // 막대가 두 줄 높이를 채운다.
+                HStack(spacing: DS.Space.s8) {
+                    DueBar(bar: card.bar).frame(maxHeight: .infinity)
+                    VStack(alignment: .leading, spacing: DS.Space.s4) {
+                        compactHeading
+                        if let due = card.due { compactDue(due) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, DS.Space.s10)
             .padding(.vertical, DS.Space.s8)
@@ -106,6 +111,22 @@ struct TodoCardView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    private var compactHeading: some View {
+        HStack(spacing: DS.Space.s8) {
+            ForEach(card.sources, id: \.self) { SourceChip(source: $0) }
+            Text(card.title)
+                .font(DS.Typography.headline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func compactDue(_ due: String) -> some View {
+        Text(due)
+            .font(DS.Typography.caption)
+            .foregroundStyle(card.isOverdue ? DS.Palette.danger : DS.Palette.labelSecondary)
     }
 
     private var originLine: some View {
@@ -140,8 +161,37 @@ struct TodoCardView: View {
     // MARK: 처리함
 
     private var doneLine: some View {
+        // 패널 폭(320)에서는 칩·제목·처리 시각·되돌리기가 한 줄에 들어가지 않는다. 그러면 처리 시각과
+        // 되돌리기를 둘째 줄로 내린다.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Space.s8) {
+                DueBar(bar: .none).frame(height: DueBar.lineHeight)
+                doneHeading
+                doneState
+                undoButton
+            }
+            // 막대가 두 줄 높이를 채운다.
+            HStack(spacing: DS.Space.s8) {
+                DueBar(bar: .none).frame(maxHeight: .infinity)
+                VStack(alignment: .leading, spacing: DS.Space.s4) {
+                    doneHeading
+                    HStack(spacing: DS.Space.s8) {
+                        doneState
+                        Spacer(minLength: 0)
+                        undoButton
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, DS.Space.s10)
+        .padding(.vertical, DS.Space.s8)
+        .background(DS.Palette.doneFill, in: .rect(cornerRadius: DS.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
+    }
+
+    private var doneHeading: some View {
         HStack(spacing: DS.Space.s8) {
-            DueBar(bar: .none).frame(height: DueBar.lineHeight)
             ForEach(card.sources, id: \.self) { SourceChip(source: $0, faded: true) }
             Text(card.title)
                 .font(DS.Typography.briefingBody)
@@ -149,15 +199,13 @@ struct TodoCardView: View {
                 .foregroundStyle(DS.Palette.labelSecondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let stateText = card.stateText {
-                Text(stateText).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
-            }
-            undoButton
         }
-        .padding(.horizontal, DS.Space.s10)
-        .padding(.vertical, DS.Space.s8)
-        .background(DS.Palette.doneFill, in: .rect(cornerRadius: DS.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
+    }
+
+    @ViewBuilder private var doneState: some View {
+        if let stateText = card.stateText {
+            Text(stateText).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary).fixedSize()
+        }
     }
 
     private var notTodoLine: some View {

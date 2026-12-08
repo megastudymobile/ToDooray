@@ -103,7 +103,7 @@ enum BriefingEvent: Equatable, Sendable {
     /// 고른 모델로 시작하지 못해 기본 모델로 대신 실행했다. 브리핑은 나갔다.
     /// `model`은 `opus · medium`처럼 사용자가 고른 모델과 강도.
     case modelFellBack(model: String)
-    /// 브리핑 창을 열었거나 알림을 눌렀다.
+    /// 브리핑 탭을 열었거나 알림을 눌렀다.
     case unreadSeen
 }
 
@@ -152,9 +152,13 @@ enum BriefingAlert: Equatable, Sendable {
 /// 지우지 않고, 문제가 풀리면 읽지 않은 표시가 다시 보인다.
 struct BriefingMonitor: Equatable, Sendable {
     private var background: BriefingState = .off
-    private var unread: UnreadBriefing?
+    /// 읽지 않은 브리핑. 문제 상태가 `state`에서 가려도 여기에는 남아 있다.
+    private(set) var unread: UnreadBriefing?
     private var problem: ActiveProblem?
     private var fallbackNoticeDay: LocalDay?
+
+    /// 패널 머리의 미확인 브리핑 수. 메뉴바의 "새 요청 n"과 같은 수이며, 문제 상태에서도 보인다.
+    var unreadCount: Int { unread?.count ?? 0 }
 
     var state: BriefingState {
         if let problem { return .problem(problem.kind, pending: problem.pending) }

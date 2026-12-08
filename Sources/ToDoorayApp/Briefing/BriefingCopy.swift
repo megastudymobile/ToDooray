@@ -2,14 +2,12 @@
 import Briefing
 import Foundation
 
-/// 브리핑 창에 보이는 모든 문구. `Copy`처럼 한곳에 모은다.
+/// 패널 브리핑 탭에 보이는 모든 문구. `Copy`처럼 한곳에 모은다.
 enum BriefingCopy {
-    static let windowTitle = "브리핑"
     static let filterAll = "전체"
     static let filterOpenOnly = "미처리만"
     static let previousDay = "이전 날짜"
     static let nextDay = "다음 날짜"
-    static let settings = "설정 열기"
     static let briefNow = "지금 브리핑"
 
     static let today = "오늘"
@@ -135,7 +133,7 @@ enum BriefingCopy {
     }
 }
 
-/// 브리핑 창의 날짜·시각 문자열. `Format`처럼 달력 구성 요소로 만든다.
+/// 브리핑 탭의 날짜·시각 문자열. `Format`처럼 달력 구성 요소로 만든다.
 enum BriefingFormat {
     private static let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
 

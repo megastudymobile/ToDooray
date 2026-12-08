@@ -2,8 +2,12 @@
 import Briefing
 import SwiftUI
 
-/// 피드를 배치한다: 날짜 줄, 대화 화면, 아래 줄. 모든 문구는 `TranscriptModel`에서 온다.
-struct TranscriptView: View {
+/// 패널의 브리핑 탭. 날짜 줄, 대화 목록, 아래 줄을 여백 없는 카드 하나에 담는다. 모든 문구는
+/// `TranscriptModel`에서 온다.
+struct BriefingTabView: View {
+    /// 대화 목록의 높이. 넘치면 스크롤한다(와이어프레임 01-5).
+    static let listHeight: CGFloat = 440
+
     let feed: BriefingFeed
     let perform: (TranscriptAction) -> Void
 
@@ -12,11 +16,12 @@ struct TranscriptView: View {
             DateRow(bar: feed.dateBar, filter: feed.options.filter, perform: perform)
             Divider()
             TranscriptList(rows: feed.rows, day: feed.shownDay, focus: feed.focus, perform: perform)
+                .frame(height: Self.listHeight)
             Divider()
             FooterRow(footer: feed.footer, perform: perform)
         }
-        .frame(minWidth: BriefingWindowController.minimumSize.width, minHeight: BriefingWindowController.minimumSize.height)
-        .background(DS.Palette.windowBg)
+        .background(DS.Palette.panelCard)
+        .clipShape(.rect(cornerRadius: DS.Radius.panelCard))
     }
 }
 
@@ -27,7 +32,7 @@ private struct DateRow: View {
 
     var body: some View {
         HStack(spacing: DS.Space.s8) {
-            // 날짜 화살표는 작은 단추다(디자인시스템 DateRow). 톱니 단추는 보통 크기로 둔다.
+            // 날짜 화살표는 작은 단추다(디자인시스템 DateRow).
             Button { bar.previous.map { perform(.showDay($0)) } } label: {
                 Image(systemName: "chevron.left").frame(width: 14)
             }
@@ -36,9 +41,11 @@ private struct DateRow: View {
             .help(BriefingCopy.previousDay)
             .accessibilityLabel(BriefingCopy.previousDay)
 
+            // 패널 폭(320)에서도 날짜가 잘리지 않게 한다.
             Text(bar.title)
                 .font(DS.Typography.headline)
                 .monospacedDigit()
+                .fixedSize()
 
             Button { bar.next.map { perform(.showDay($0)) } } label: {
                 Image(systemName: "chevron.right").frame(width: 14)
@@ -50,19 +57,15 @@ private struct DateRow: View {
 
             Spacer(minLength: DS.Space.s8)
 
+            // 설정 단추는 패널 아래 줄에 있으므로 톱니를 두지 않는다.
             Picker("", selection: Binding(get: { filter }, set: { perform(.setFilter($0)) })) {
                 Text(BriefingCopy.filterAll).tag(TranscriptFilter.all)
                 Text(BriefingCopy.filterOpenOnly).tag(TranscriptFilter.openOnly)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .controlSize(.small)
             .fixedSize()
-
-            Button { perform(.openSettings) } label: {
-                Image(systemName: "gearshape")
-            }
-            .help(BriefingCopy.settings)
-            .accessibilityLabel(BriefingCopy.settings)
         }
         .controlSize(.regular)
         .padding(.horizontal, DS.Space.s12)
@@ -85,9 +88,11 @@ private struct TranscriptList: View {
                     }
                 }
                 .padding(DS.Space.s14)
+                // 내용이 목록보다 짧으면 채팅처럼 아래에 붙인다.
+                .frame(maxWidth: .infinity, minHeight: BriefingTabView.listHeight, alignment: .bottom)
             }
-            // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 창을 열거나 날짜를 바꾸면 맨 아래로 간다.
-            // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다. 내용이 짧으면 위에서부터 채운다.
+            // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 탭을 열거나 날짜를 바꾸면 맨 아래로 간다.
+            // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다.
             .onAppear { scroll(proxy) }
             .onChange(of: day) { scroll(proxy) }
             .onChange(of: focus) { scroll(proxy) }

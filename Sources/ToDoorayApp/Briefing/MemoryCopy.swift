@@ -2,7 +2,7 @@
 import Briefing
 import Foundation
 
-// 메모리 창과 브리핑 창의 메모리 버블(확인 요청, 판단 규칙 제안)에 보이는 것. 뷰는 이 값을 배치만
+// 메모리 창과 브리핑 탭의 메모리 버블(확인 요청, 판단 규칙 제안)에 보이는 것. 뷰는 이 값을 배치만
 // 하고, 디버그 콘솔과 테스트도 같은 값을 본다.
 
 /// 메모리에 관한 모든 문구.
@@ -50,7 +50,7 @@ enum MemoryCopy {
     }
     static let clearAction = "지우기"
 
-    // MARK: 브리핑 창의 버블
+    // MARK: 브리핑 탭의 버블
 
     static func questionLabel(at: String) -> String { "브리핑 · 메모리 확인 요청 · \(at)" }
     static let questionDetail = "브리핑이 확인하지 못해 묻습니다. 답하면 다음 브리핑부터 판단에 씁니다."
@@ -300,9 +300,9 @@ struct AnswerForm: Equatable {
     }
 }
 
-// MARK: - 브리핑 창의 버블
+// MARK: - 브리핑 탭의 버블
 
-/// 확인 요청 하나를 브리핑 창 버블로 만든 값.
+/// 확인 요청 하나를 브리핑 탭 버블로 만든 값.
 struct QuestionBubble: Equatable {
     var topic: MemoryTopic
     /// `브리핑 · 메모리 확인 요청 · 15:31`

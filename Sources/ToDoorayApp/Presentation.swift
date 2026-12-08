@@ -148,6 +148,17 @@ struct PanelModel: Equatable {
         var date: String
         /// The tasks the filter shows. nil when there is no list to count.
         var openCount: Int?
+        /// 읽지 않은 브리핑의 할 일 수. 0이어도 보이고, 브리핑이 꺼져 있으면 nil이라 숨긴다.
+        var unreadBriefings: Int?
+
+        /// 브리핑이 켜져 있으면 두 숫자가 업무·브리핑 탭이다.
+        var isTabs: Bool { unreadBriefings != nil }
+
+        /// 남은 업무 자리의 글자. 탭이면 목록을 받기 전에도 자리를 지키도록 '–'를 쓰고, 탭이 아니면 숨긴다.
+        var openCountText: String? {
+            if let openCount { return "\(openCount)" }
+            return isTabs ? Copy.openCountUnknown : nil
+        }
     }
 
     struct Row: Equatable, Identifiable {
@@ -197,13 +208,21 @@ struct PanelModel: Equatable {
     /// 직접 숨긴 업무가 있을 때만 있는 줄. 누르면 설정 창의 숨긴 목록을 연다.
     var userHiddenNote: String? { userHiddenCount > 0 ? Copy.userHiddenNote(userHiddenCount) : nil }
 
-    static func make(state: AppState, filter: TaskFilter, display: TaskDisplay, now: Date, calendar: Calendar) -> PanelModel {
+    static func make(
+        state: AppState,
+        filter: TaskFilter,
+        display: TaskDisplay,
+        unreadBriefings: Int?,
+        now: Date,
+        calendar: Calendar
+    ) -> PanelModel {
         let filtered = state.snapshot.map { filter.apply($0.tasks) }
         let shown = filtered.map { display.apply($0.visible, now: now) }
         let header = Header(
             weekday: Format.weekday(now, calendar),
             date: Format.longDate(now, calendar),
-            openCount: shown?.visible.count
+            openCount: shown?.visible.count,
+            unreadBriefings: unreadBriefings
         )
         guard let snapshot = state.snapshot, let filtered, let shown else {
             let body: Body = switch state {
@@ -376,6 +395,10 @@ enum Copy {
     static func titleOpen(_ count: Int) -> String { "할 일 \(count)건" }
 
     static let openCountCaption = "남은 업무"
+    static let openCountUnknown = "–"
+    static let openCountHelp = "업무 탭에서 보기"
+    static let unreadBriefingCaption = "미확인 브리핑"
+    static let unreadBriefingHelp = "브리핑 탭에서 보기"
     static let todaySection = "오늘"
     static let nextLabel = "다음"
     static func more(_ count: Int) -> String { "외 \(count)건" }

@@ -23,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var panel: PanelController?
     private var settingsWindow: SettingsWindowController?
-    private var briefingWindow: BriefingWindowController?
     private var onboardingWindow: OnboardingWindowController?
     private var memoryWindow: MemoryWindowController?
     #if DEBUG
@@ -75,17 +74,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             jev: jev,
             openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
         ))
-        let briefingWindow = BriefingWindowController(
+        // 브리핑 탭에서 창을 열 때는 패널을 닫는다. 패널이 창보다 위에 떠 있기 때문이다.
+        let briefingTab = BriefingTab(
             feed: briefingFeed,
-            openSettings: { [weak settingsWindow] in settingsWindow?.show() },
+            openSettings: { [weak self, weak settingsWindow] in
+                self?.panel?.close()
+                settingsWindow?.show()
+            },
             briefNow: { [weak model] in model?.briefFullNow() },
-            openMemory: { [weak memoryWindow] in Task { await memoryWindow?.show() } }
+            openMemory: { [weak self, weak memoryWindow] in
+                self?.panel?.close()
+                Task { await memoryWindow?.show() }
+            }
         )
-        // 감시기가 저장한 브리핑과 보탠 메모리가 열린 창에 바로 보이게 한다.
+        // 감시기가 저장한 브리핑과 보탠 메모리가 브리핑 탭에 바로 보이게 한다.
         model.onBriefingStored = { [weak briefingFeed] in
             Task { await briefingFeed?.reload() }
         }
-        // 브리핑 창의 켜짐·꺼짐 표시는 설정을 따라간다.
+        // 브리핑 탭의 켜짐·꺼짐 표시는 설정을 따라간다.
         rerunOnChange { [weak model, weak briefingFeed] in
             guard let model, let briefingFeed else { return }
             briefingFeed.status = model.briefing.status
@@ -95,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let panel = PanelController(
             model: model,
+            briefing: briefingTab,
             anchorWindow: { [weak statusItem] in statusItem?.anchorWindow },
             perform: { [weak self] in self?.perform($0) }
         )
@@ -103,7 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         self.model = model
         self.settingsWindow = settingsWindow
-        self.briefingWindow = briefingWindow
         self.onboardingWindow = onboardingWindow
         self.memoryWindow = memoryWindow
         self.statusItem = statusItem
@@ -117,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 statusItem: statusItem,
                 panel: panel,
                 settingsWindow: settingsWindow,
-                briefingWindow: briefingWindow,
+                briefingTab: briefingTab,
                 onboardingWindow: onboardingWindow,
                 memoryWindow: memoryWindow
             )
@@ -146,9 +152,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func perform(_ action: PanelAction) {
         // Refreshing keeps the panel open so the user sees the list update. 브리핑 안내를 닫을
         // 때와 업무를 숨기거나 고칠 때도 패널은 그대로 둔다. 여러 건을 이어서 정리하고, 고친 결과와
-        // 되돌리기를 패널 안의 카드로 보여 주기 때문이다.
+        // 되돌리기를 패널 안의 카드로 보여 주기 때문이다. 탭을 바꿀 때도 그대로 둔다.
         let keepsPanelOpen = switch action {
-        case .refresh, .dismissBriefingPromo, .hide, .beginEdit, .pickDue, .changeDue, .complete, .undoDueChange, .dismissEdit, .setSort: true
+        case .refresh, .dismissBriefingPromo, .hide, .beginEdit, .pickDue, .changeDue, .complete, .undoDueChange, .dismissEdit, .setSort,
+             .openBriefing, .showTasks: true
         default: false
         }
         if !keepsPanelOpen {
@@ -182,12 +189,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .openSettings:
             settingsWindow?.show()
         case .openBriefing:
-            // 읽지 않은 브리핑이 있으면 그 브리핑으로 스크롤한다.
-            if case .unread(let unread) = model?.briefingState, let id = unread.briefingID {
-                Task { await briefingWindow?.show(day: unread.day, focus: id) }
+            // 읽지 않은 브리핑이 있으면 그 브리핑으로 스크롤한다. 문제 상태가 가려도 읽지 않은 브리핑은 남아 있다.
+            if let unread = model?.briefingMonitor.unread, let id = unread.briefingID {
+                Task { await panel?.showBriefing(day: unread.day, focus: id) }
             } else {
-                Task { await briefingWindow?.show() }
+                Task { await panel?.showBriefing() }
             }
+        case .showTasks:
+            panel?.select(.tasks)
         case .briefNow:
             model?.briefNow()
         case .dismissBriefingPromo:
@@ -209,13 +218,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 사용자가 누른 알림이 가리키는 곳을 연다.
+    /// 사용자가 누른 알림이 가리키는 곳을 연다. 브리핑 알림이면 패널의 브리핑 탭에서 그 브리핑을 보인다.
     private func open(_ target: NotificationTarget) {
-        panel?.close()
         switch target {
         case .briefing(let id, let day):
-            Task { await briefingWindow?.show(day: day, focus: id) }
+            Task { await panel?.showBriefing(day: day, focus: id) }
         case .settings:
+            panel?.close()
             settingsWindow?.show()
         }
     }

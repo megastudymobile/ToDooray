@@ -141,7 +141,7 @@ import Testing
     @Test func thePanelSortsTodayButNotTheNextLine() {
         let upcoming = task("5", due: "2026-11-25T18:00:00+09:00", priority: .highest)
         let state = AppState.loaded(Snapshot(tasks: tasks + [upcoming], projects: [], fetchedAt: noon))
-        let model = PanelModel.make(state: state, filter: .showAll, display: TaskDisplay(sort: .priority), now: noon, calendar: seoul)
+        let model = PanelModel.make(state: state, filter: .showAll, display: TaskDisplay(sort: .priority), unreadBriefings: nil, now: noon, calendar: seoul)
         guard case .tasks(let today, _, let next) = model.body else {
             Issue.record("expected tasks")
             return

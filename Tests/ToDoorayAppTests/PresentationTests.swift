@@ -74,14 +74,38 @@ private func title(
 
 @Suite struct PanelModelTests {
     private func panel(
-        _ state: AppState, at now: Date = noon, filter: TaskFilter = .showAll, display: TaskDisplay = TaskDisplay()
+        _ state: AppState,
+        at now: Date = noon,
+        filter: TaskFilter = .showAll,
+        display: TaskDisplay = TaskDisplay(),
+        unreadBriefings: Int? = nil
     ) -> PanelModel {
-        PanelModel.make(state: state, filter: filter, display: display, now: now, calendar: seoul)
+        PanelModel.make(state: state, filter: filter, display: display, unreadBriefings: unreadBriefings, now: now, calendar: seoul)
     }
 
     @Test func headerShowsTheDayAndEveryOpenTask() throws {
         let header = panel(loaded(try basicTasks())).header
-        #expect(header == PanelModel.Header(weekday: "목요일", date: "2026년 11월 19일", openCount: 9))
+        #expect(header == PanelModel.Header(weekday: "목요일", date: "2026년 11월 19일", openCount: 9, unreadBriefings: nil))
+    }
+
+    @Test func headerShowsTheUnreadBriefingCountEvenBeforeTheList() throws {
+        // 브리핑이 켜져 있으면 0도 보인다. 업무 목록을 받기 전이어도 미확인 브리핑 수는 보인다.
+        #expect(panel(loaded(try basicTasks()), unreadBriefings: 0).header.unreadBriefings == 0)
+        let loading = panel(.loading, unreadBriefings: 2).header
+        #expect(loading.openCount == nil)
+        #expect(loading.unreadBriefings == 2)
+    }
+
+    @Test func withBriefingOnTheCountsAreTabsAndAMissingListShowsADash() throws {
+        // 브리핑이 켜져 있으면 두 숫자가 탭이라 목록을 받기 전에도 남은 업무 자리를 '–'로 둔다.
+        let loading = panel(.loading, unreadBriefings: 0).header
+        #expect(loading.isTabs)
+        #expect(loading.openCountText == "–")
+        #expect(panel(loaded(try basicTasks()), unreadBriefings: 0).header.openCountText == "9")
+        // 브리핑이 꺼져 있으면 탭이 아니고, 목록이 없으면 숫자를 숨긴다.
+        let off = panel(.loading).header
+        #expect(!off.isTabs)
+        #expect(off.openCountText == nil)
     }
 
     @Test func todayListHoldsEverythingButUpcomingTasksNotStartedInContractOrder() throws {

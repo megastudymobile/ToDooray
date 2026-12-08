@@ -16,7 +16,7 @@ public struct ModelChoice: Hashable, Sendable {
     var isRunnerDefault: Bool { model.isEmpty && effort == .runnerDefault }
 }
 
-/// 실행이 브리핑을 내지 못한 이유. 설정 창과 브리핑 창이 그대로 보여 줄 수 있는 단위다.
+/// 실행이 브리핑을 내지 못한 이유. 설정 창과 브리핑 탭이 그대로 보여 줄 수 있는 단위다.
 public enum RunFailure: Error, Hashable, Sendable {
     case notInstalled
     case notLoggedIn

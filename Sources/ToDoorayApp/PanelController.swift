@@ -1,6 +1,25 @@
 import AppKit
+import Briefing
 import DooraySync
+import Observation
 import SwiftUI
+
+/// 패널 머리 아래의 탭.
+enum PanelTab: String, Equatable {
+    case tasks
+    case briefing
+}
+
+/// 패널이 고른 탭. 브리핑이 꺼져 있으면 탭을 숨기고 업무만 보인다.
+@MainActor
+@Observable
+final class PanelTabSelection {
+    var selected: PanelTab = .tasks
+
+    func shown(briefingEnabled: Bool) -> PanelTab {
+        briefingEnabled ? selected : .tasks
+    }
+}
 
 enum PanelAction: Equatable {
     case openTask(DoorayTask)
@@ -23,7 +42,10 @@ enum PanelAction: Equatable {
     case setSort(TaskSort)
     case openDooray
     case openSettings
+    /// 브리핑 탭으로 바꾼다. 읽지 않은 브리핑이 있으면 그 브리핑으로 스크롤한다.
     case openBriefing
+    /// 업무 탭으로 바꾼다.
+    case showTasks
     /// 대기 중인 요청을 기다리지 않고 지금 확인한다.
     case briefNow
     /// 꺼짐 상태의 브리핑 켜기 안내를 닫는다.
@@ -38,6 +60,8 @@ enum PanelAction: Equatable {
 @MainActor
 final class PanelController {
     private let model: AppModel
+    private let briefing: BriefingTab
+    private let tabs = PanelTabSelection()
     /// Asked on every placement and never cached: the status item moves and can get hidden.
     private let anchorWindow: () -> NSWindow?
     private let perform: (PanelAction) -> Void
@@ -48,8 +72,9 @@ final class PanelController {
 
     var onVisibilityChange: ((Bool) -> Void)?
 
-    init(model: AppModel, anchorWindow: @escaping () -> NSWindow?, perform: @escaping (PanelAction) -> Void) {
+    init(model: AppModel, briefing: BriefingTab, anchorWindow: @escaping () -> NSWindow?, perform: @escaping (PanelAction) -> Void) {
         self.model = model
+        self.briefing = briefing
         self.anchorWindow = anchorWindow
         self.perform = perform
     }
@@ -64,10 +89,14 @@ final class PanelController {
         return panel.frame.insetBy(dx: PanelView.shadowMargin, dy: PanelView.shadowMargin)
     }
 
+    /// 지금 보이는 탭. 브리핑이 꺼져 있으면 늘 업무 탭이다.
+    var shownTab: PanelTab { tabs.shown(briefingEnabled: model.briefing.enabled) }
+
     func toggle() {
         if isOpen { close() } else { open() }
     }
 
+    /// 메뉴바 항목이나 앱 다시 열기로 연다. 닫을 때 업무 탭으로 돌아가 있으므로 업무 탭으로 열린다.
     func open() {
         guard !isOpen else { return }
         let panel = self.panel ?? makePanel()
@@ -89,7 +118,25 @@ final class PanelController {
         DueDateAlert.cancel()
         panel?.orderOut(nil)
         removeDismissal()
+        // 다음에 메뉴바 항목으로 열면 업무 탭이 보이게 한다.
+        select(.tasks)
         onVisibilityChange?(false)
+    }
+
+    /// 브리핑 탭을 보인다. 패널이 닫혀 있으면 연다. `day`(nil이면 오늘)를 읽고, `focus`를 주면 그
+    /// 브리핑으로 스크롤한다. 알림, 브리핑 줄, 아래 줄의 브리핑 단추, 미확인 브리핑 수가 부른다.
+    func showBriefing(day: LocalDay? = nil, focus: UUID? = nil) async {
+        await briefing.load(day: day, focus: focus)
+        select(.briefing)
+        open()
+    }
+
+    /// 탭을 바꾼다. 브리핑 탭에 들어가면 읽지 않은 표시를 지우고, 떠나면 그때를 본 시각으로 둔다.
+    func select(_ tab: PanelTab) {
+        guard tab != tabs.selected else { return }
+        if tabs.selected == .briefing { briefing.left() }
+        tabs.selected = tab
+        if tab == .briefing { briefing.entered() }
     }
 
     private func makePanel() -> KeyablePanel {
@@ -110,7 +157,7 @@ final class PanelController {
         panel.animationBehavior = .utilityWindow
         panel.onEscape = { [weak self] in self?.close() }
 
-        let host = SizeReportingHostingView(rootView: PanelView(model: model, perform: perform))
+        let host = SizeReportingHostingView(rootView: PanelView(model: model, tabs: tabs, briefing: briefing, perform: perform))
         host.sizingOptions = [.intrinsicContentSize]
         host.onSizeChange = { [weak self] in
             guard let self, self.isOpen else { return }
@@ -149,7 +196,10 @@ final class PanelController {
             // 앱 안에서는 패널 밖을 누르면 닫는다. 메뉴 막대 아이콘은 그 동작에 맡긴다. 패널이 띄운
             // 날짜 고르기 알럿을 누를 때는 닫지 않는다.
             let onAlert = event.window != nil && event.window === DueDateAlert.window
-            if let self, !onAlert, !(self.frame?.contains(NSEvent.mouseLocation) ?? false) {
+            // 누른 곳은 이벤트 자신의 위치로 잰다. 실제 클릭이면 커서 위치와 같고, 디버그 콘솔의 `click`처럼
+            // 커서를 옮기지 않고 보낸 클릭도 바르게 잰다.
+            let location = event.window.map { $0.convertPoint(toScreen: event.locationInWindow) } ?? NSEvent.mouseLocation
+            if let self, !onAlert, !(self.frame?.contains(location) ?? false) {
                 self.closeUnlessOnStatusItem()
             }
             return event

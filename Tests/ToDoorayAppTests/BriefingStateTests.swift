@@ -374,6 +374,23 @@ private let unreadTwo = UnreadBriefing(
         #expect(monitor.state.name == "unread")
     }
 
+    @Test func theUnreadCountStaysUnderAProblemAndClearsWhenSeen() {
+        var monitor = BriefingMonitor()
+        #expect(monitor.unreadCount == 0)
+        let two = briefing(todos: ["결제 오류 재현 결과 공유", "주간 보고 초안 공유"], at: "2026-12-02T11:20:00+09:00")
+        _ = run([
+            ("2026-12-02T11:20:00+09:00", .delivered(two, nextFull: nil)),
+            ("2026-12-02T12:00:00+09:00", .failed(.timedOut, pending: 1)),
+        ], on: &monitor)
+        // 메뉴바와 브리핑 줄은 문제를 보이지만, 패널 머리의 미확인 브리핑 수는 그대로 2다.
+        #expect(monitor.state == .problem(.timedOut, pending: 1))
+        #expect(monitor.unreadCount == 2)
+        #expect(monitor.unread?.briefingID == two.id)
+        _ = monitor.handle(.unreadSeen, now: afternoon, timeZone: seoulZone)
+        #expect(monitor.unreadCount == 0)
+        #expect(monitor.unread == nil)
+    }
+
     @Test func detectingAndRunningOnlyChangeThePanelRow() {
         var monitor = BriefingMonitor()
         _ = run([("2026-12-02T14:20:00+09:00", .detected(count: 2, runAt: at("2026-12-02T14:23:00+09:00")))], on: &monitor)

@@ -9,7 +9,8 @@ import DooraySync
 /// One command per stdin line, one JSON object per stdout line:
 ///
 ///     state            {"type":"state", ...}
-///     open             {"type":"panel","open":true,"windowNumber":123,"frame":[x,y,w,h]}
+///     open             {"type":"panel","open":true,"tab":"tasks","windowNumber":123,"frame":[x,y,w,h]}:
+///                      업무 탭으로 연다. 브리핑 탭은 `briefing open`으로 연다
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}
@@ -54,14 +55,14 @@ import DooraySync
 ///                      건드리지 않고 다크 화면을 저장할 때 쓴다. system은 시스템 설정을 다시 따른다
 ///     quit             the process exits
 ///
-/// 브리핑 창은 저장소만 읽으므로 fixture로 처음부터 끝까지 움직일 수 있다:
+/// 패널의 브리핑 탭은 저장소만 읽으므로 fixture로 처음부터 끝까지 움직일 수 있다:
 ///
 ///     briefing load <file.json>        {"type":"loaded","day":"2026-12-02","briefings":3,"actions":1}.
 ///                                      날짜 기록 fixture를 저장소의 덧붙이기 경로로 쓴다.
 ///                                      이미 파일이 있는 날짜는 거절한다
 ///     briefing open [YYYY-MM-DD [briefingId]]
-///                                      {"type":"briefing", ...}: 그 날짜(생략하면 오늘)로 창을
-///                                      열고, 다 그린 뒤에 응답한다. briefingId를 주면 알림을 눌렀을
+///                                      {"type":"briefing", ...}: 그 날짜(생략하면 오늘)로 패널의
+///                                      브리핑 탭을 열고, 다 그린 뒤에 응답한다. briefingId를 주면 알림을 눌렀을
 ///                                      때처럼 그 버블로 스크롤하고 `focus`에 그 줄이 나온다
 ///     briefing filter all|open         {"type":"briefing", ...}: "전체" 또는 "미처리만"으로 바꾼다
 ///     briefing act done|notTodo|undo <ref>
@@ -81,8 +82,6 @@ import DooraySync
 ///                                      지우기는 저장한 뒤 오래된 날짜 파일을 지우고 응답한다
 ///     briefing seen <ISO 8601>         {"type":"briefing", ...}: 이 시각 뒤의 브리핑 앞에
 ///                                      "여기부터 새 브리핑" 표시를 그린다
-///     briefing resize <w> <h>          {"type":"briefing", ...}: 창 내용 크기를 바꾼다. 긴 대화를
-///                                      한 장에 저장할 때 쓴다
 ///
 /// 메뉴바·패널의 브리핑 상태와 macOS 알림:
 ///
@@ -105,7 +104,7 @@ import DooraySync
 ///                                      macOS 대화상자가 뜨므로 사람이 실행한다
 ///     notifications click briefing:<id>@<YYYY-MM-DD>|settings
 ///                                      알림을 눌렀을 때와 같은 경로(`Notifier.open(userInfo:)`)로
-///                                      연다. 브리핑이면 창이 열린 뒤 {"type":"briefing", ...},
+///                                      연다. 브리핑이면 브리핑 탭이 열린 뒤 {"type":"briefing", ...},
 ///                                      설정이면 {"type":"window","name":"settings", ...}
 ///
 ///     slack            {"type":"slack","statuses":{"claude":{…},"codex":{…}}}: 연결 탭이 아는 실행기별
@@ -145,7 +144,7 @@ import DooraySync
 ///                                      요약, 마지막 전체 브리핑 시각(`lastFullAt`)과 다음 시각(`nextFull`)
 ///     briefing now                     {"type":"ok","accepted":true|false}: 패널의 "지금 확인"과 같다.
 ///                                      확인과 그 실행이 끝난 뒤에 응답한다
-///     briefing full                    {"type":"ok","accepted":true|false}: 브리핑 창의 "지금 브리핑"과
+///     briefing full                    {"type":"ok","accepted":true|false}: 브리핑 탭의 "지금 브리핑"과
 ///                                      같다. 일정과 관계없이 오늘 전체 브리핑을 실행하고, 수집과 그
 ///                                      실행이 끝난 뒤에 응답한다. 업무 시간 밖이거나 실행 중이면 false
 ///
@@ -202,7 +201,7 @@ final class DebugConsole {
     private let statusItem: StatusItemController
     private let panel: PanelController
     private let settingsWindow: SettingsWindowController
-    let briefingWindow: BriefingWindowController
+    let briefingTab: BriefingTab
     private let onboardingWindow: OnboardingWindowController
     let memoryWindow: MemoryWindowController
     /// `briefing tick`이 도는 동안 그 틱이 시작한 실행의 종류를 모은다.
@@ -213,7 +212,7 @@ final class DebugConsole {
         statusItem: StatusItemController,
         panel: PanelController,
         settingsWindow: SettingsWindowController,
-        briefingWindow: BriefingWindowController,
+        briefingTab: BriefingTab,
         onboardingWindow: OnboardingWindowController,
         memoryWindow: MemoryWindowController
     ) {
@@ -221,9 +220,14 @@ final class DebugConsole {
         self.statusItem = statusItem
         self.panel = panel
         self.settingsWindow = settingsWindow
-        self.briefingWindow = briefingWindow
+        self.briefingTab = briefingTab
         self.onboardingWindow = onboardingWindow
         self.memoryWindow = memoryWindow
+    }
+
+    /// 브리핑 탭이 보이는 동안의 패널 창.
+    var briefingPanel: NSWindow? {
+        panel.shownTab == .briefing ? panel.visibleWindow : nil
     }
 
     func start() {
@@ -507,7 +511,7 @@ final class DebugConsole {
             return
         }
         let started = ContinuousClock.now
-        let feed = briefingWindow.feed
+        let feed = briefingTab.feed
         let words = arguments.split(separator: " ").map(String.init)
         switch (words.first, words.count) {
         case ("load", 2):
@@ -544,7 +548,7 @@ final class DebugConsole {
             emit(BriefNowReply(accepted: accepted))
             return
         case ("open", 1):
-            await briefingWindow.show()
+            await panel.showBriefing()
         case ("open", 2), ("open", 3):
             guard let day = LocalDay(words[1]) else {
                 emit(Reply(type: "error", message: "usage: briefing open [YYYY-MM-DD [briefingId]]"))
@@ -558,7 +562,7 @@ final class DebugConsole {
                 }
                 focus = id
             }
-            await briefingWindow.show(day: day, focus: focus)
+            await panel.showBriefing(day: day, focus: focus)
         case ("filter", 2):
             guard let filter = TranscriptFilter(rawValue: words[1]) else {
                 emit(Reply(type: "error", message: "usage: briefing filter all|open"))
@@ -578,12 +582,6 @@ final class DebugConsole {
             }
         case ("status", 2) where ["on", "off"].contains(words[1]):
             feed.status = words[1] == "on" ? .on(BriefingSettings()) : .off
-        case ("resize", 3):
-            guard let width = Double(words[1]), let height = Double(words[2]), let window = briefingWindow.visibleWindow else {
-                emit(Reply(type: "error", message: "usage: briefing resize <width> <height>, with the window open"))
-                return
-            }
-            window.setContentSize(NSSize(width: width, height: height))
         case ("seen", 2):
             guard let date = try? Date.ISO8601FormatStyle().parse(words[1]) else {
                 emit(Reply(type: "error", message: "usage: briefing seen <ISO 8601>"))
@@ -591,16 +589,16 @@ final class DebugConsole {
             }
             feed.options.seenUntil = date
         default:
-            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|resize|settings|retention|state|notify|tick|watch|now …"))
+            emit(Reply(type: "error", message: "usage: briefing load|open|filter|act|status|seen|settings|retention|state|notify|tick|watch|now …"))
             return
         }
-        // 응답 전에 그려서, 걸린 시간에 창 갱신까지 들어가게 한다.
-        if let window = briefingWindow.visibleWindow {
+        // 응답 전에 그려서, 걸린 시간에 패널 갱신까지 들어가게 한다.
+        if let window = briefingPanel {
             window.contentView?.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
         let elapsed = ContinuousClock.now - started
-        emit(BriefingWindowEvent(feed: feed, window: briefingWindow.visibleWindow, elapsed: elapsed))
+        emit(BriefingTabEvent(feed: feed, window: briefingPanel, elapsed: elapsed))
     }
 
     private static func actionKind(_ name: String, _ ref: ItemRef) -> UserAction.Kind? {
@@ -614,7 +612,7 @@ final class DebugConsole {
 
     /// 날짜 기록 fixture의 브리핑과 행동을 모두 저장소를 거쳐 덧붙인다. 파일이 앱이 쓰는 방식 그대로 만들어진다.
     private func loadFixture(at path: String) async {
-        let store = briefingWindow.feed.store
+        let store = briefingTab.feed.store
         let record: DayRecord
         do {
             let decoder = JSONDecoder()
@@ -645,8 +643,8 @@ final class DebugConsole {
             emit(Reply(type: "error", message: BriefingFeed.describe(error)))
             return
         }
-        if briefingWindow.visibleWindow != nil {
-            await briefingWindow.feed.reload()
+        if briefingPanel != nil {
+            await briefingTab.feed.reload()
         }
         emit(LoadedEvent(day: record.day.description, briefings: record.briefings.count, actions: record.actions.count))
     }
@@ -798,7 +796,7 @@ final class DebugConsole {
             emit(Reply(type: "error", message: "cannot read \(path): \(error)"))
             return
         }
-        let store = briefingWindow.feed.store
+        let store = briefingTab.feed.store
         let day = LocalDay(containing: briefing.createdAt, in: .current)
         do throws(BriefingStoreError) {
             if try await !store.record(for: day).briefings.contains(where: { $0.id == briefing.id }) {
@@ -808,8 +806,8 @@ final class DebugConsole {
             emit(Reply(type: "error", message: BriefingFeed.describe(error)))
             return
         }
-        if briefingWindow.visibleWindow != nil {
-            await briefingWindow.feed.reload()
+        if briefingPanel != nil {
+            await briefingTab.feed.reload()
         }
         let posts = await model.handleBriefing(.delivered(briefing, nextFull: nil), notify: style).value
         emit(NotifiedEvent(briefingID: briefing.id, state: model.briefingState.name, posts: posts))
@@ -853,9 +851,9 @@ final class DebugConsole {
         guard let notifier = model.notifier else { return }
         let started = ContinuousClock.now
         notifier.open(userInfo: userInfo)
-        // 알림을 누르면 창은 비동기로 열린다. 열릴 때까지 기다린다.
+        // 알림을 누르면 브리핑 탭은 비동기로 열린다. 열릴 때까지 기다린다.
         for _ in 0..<40 {
-            if target == "settings" ? settingsWindow.visibleWindow != nil : briefingWindow.feed.focus != nil && briefingWindow.visibleWindow != nil {
+            if target == "settings" ? settingsWindow.visibleWindow != nil : briefingTab.feed.focus != nil && briefingPanel != nil {
                 break
             }
             try? await Task.sleep(for: .milliseconds(50))
@@ -863,11 +861,11 @@ final class DebugConsole {
         if target == "settings" {
             emit(WindowEvent(name: "settings", window: settingsWindow.visibleWindow))
         } else {
-            if let window = briefingWindow.visibleWindow {
+            if let window = briefingPanel {
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
             }
-            emit(BriefingWindowEvent(feed: briefingWindow.feed, window: briefingWindow.visibleWindow, elapsed: ContinuousClock.now - started))
+            emit(BriefingTabEvent(feed: briefingTab.feed, window: briefingPanel, elapsed: ContinuousClock.now - started))
         }
     }
 
@@ -881,7 +879,7 @@ final class DebugConsole {
         }
         let window: NSWindow? = switch words[0] {
         case "settings": settingsWindow.visibleWindow
-        case "briefing": briefingWindow.visibleWindow
+        case "briefing": briefingPanel
         case "memory": memoryWindow.visibleWindow
         case "onboarding": onboardingWindow.visibleWindow
         case "sheet": settingsWindow.visibleSheet ?? onboardingWindow.visibleWindow?.attachedSheet
@@ -1333,8 +1331,9 @@ private struct SnapshotEvent: Encodable {
     let size: [Int]
 }
 
-/// 드라이버가 보는 브리핑 창. 뷰가 배치하는 것과 같은 줄이다.
-struct BriefingWindowEvent: Encodable {
+/// 드라이버가 보는 패널 브리핑 탭. 뷰가 배치하는 것과 같은 줄이다. `open`, `windowNumber`, `frame`은
+/// 브리핑 탭을 보이는 패널 창의 것이다.
+struct BriefingTabEvent: Encodable {
     struct Dates: Encodable {
         let title: String
         let previous: String?
@@ -1386,7 +1385,7 @@ struct BriefingWindowEvent: Encodable {
     let footer: String
     let error: String?
     let elapsedMs: Double
-    /// 창이 스크롤해 보여 준 줄. 알림을 눌러 열었을 때만 있다.
+    /// 탭이 스크롤해 보여 준 줄. 알림을 눌러 열었을 때만 있다.
     let focus: String?
     /// 확인 요청 버블. 보이는 순서.
     let questions: [Question]
@@ -1571,6 +1570,8 @@ private struct MilestonesEvent: Encodable {
 private struct PanelEvent: Encodable {
     let type = "panel"
     let open: Bool
+    /// 보이는 탭: `tasks` 또는 `briefing`.
+    let tab: String
     let windowNumber: Int?
     /// Screen coordinates with the origin at the bottom left: x, y, width, height.
     let frame: [Double]?
@@ -1578,6 +1579,7 @@ private struct PanelEvent: Encodable {
     @MainActor
     init(_ panel: PanelController) {
         open = panel.isOpen
+        tab = panel.shownTab.rawValue
         windowNumber = panel.windowNumber
         frame = panel.frame.map { [$0.minX, $0.minY, $0.width, $0.height] }
     }
@@ -1752,7 +1754,14 @@ private struct DebugState: Encodable {
             frame: statusItem.anchorWindow.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height] }
         )
 
-        let content = PanelModel.make(state: state, filter: model.filter, display: model.display, now: model.now, calendar: calendar)
+        let content = PanelModel.make(
+            state: state,
+            filter: model.filter,
+            display: model.display,
+            unreadBriefings: model.unreadBriefingCount,
+            now: model.now,
+            calendar: calendar
+        )
         header = content.header
         footer = content.footer
         hiddenCount = content.hiddenCount

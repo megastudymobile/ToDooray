@@ -7,7 +7,7 @@ import UserNotifications
 
 /// 알림을 눌렀을 때 열 곳.
 enum NotificationTarget: Equatable, Sendable {
-    /// 브리핑 창을 그 날짜로 열고 그 브리핑으로 스크롤한다.
+    /// 브리핑 탭을 그 날짜로 열고 그 브리핑으로 스크롤한다.
     case briefing(id: UUID, day: LocalDay)
     /// 설정 창을 연다. 문제와 모델 대체 안내는 설정에서 고친다.
     case settings

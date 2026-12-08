@@ -4,7 +4,7 @@ import AppKit
 import Briefing
 import Foundation
 
-// 디버그 콘솔의 메모리 명령. 명령 목록은 `DebugConsole.swift` 머리말에 있다. 버블과 창의 버튼이 부르는
+// 디버그 콘솔의 메모리 명령. 명령 목록은 `DebugConsole.swift` 머리말에 있다. 버블과 탭의 버튼이 부르는
 // 것과 같은 길(`BriefingFeed.answer`, `MemoryFeed`)을 부른다.
 
 extension DebugConsole {
@@ -29,7 +29,7 @@ extension DebugConsole {
                 emit(Reply(type: "error", message: error.message))
                 return
             }
-            await briefingWindow.feed.reload()
+            await briefingTab.feed.reload()
             emit(MemoryLine(feed: feed))
         case "learn":
             do throws(MemoryError) {
@@ -40,7 +40,7 @@ extension DebugConsole {
                 emit(Reply(type: "error", message: error.message))
                 return
             }
-            await briefingWindow.feed.reload()
+            await briefingTab.feed.reload()
             emit(MemoryLine(feed: feed))
         case "open":
             if !rest.isEmpty {
@@ -68,16 +68,16 @@ extension DebugConsole {
                 }
                 values[field] = value
             }
-            await briefingWindow.feed.answer(MemoryTopic(kind: kind, name: answer.name), values)
-            emitBriefingWindow()
+            await briefingTab.feed.answer(MemoryTopic(kind: kind, name: answer.name), values)
+            emitBriefingTab()
         case "mute":
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard parts.count == 2, let kind = MemoryKind(rawValue: parts[0]) else {
                 emit(Reply(type: "error", message: "usage: memory mute person|project|term <name>"))
                 return
             }
-            await briefingWindow.feed.mute(MemoryTopic(kind: kind, name: parts[1]))
-            emitBriefingWindow()
+            await briefingTab.feed.mute(MemoryTopic(kind: kind, name: parts[1]))
+            emitBriefingTab()
         default:
             emit(Reply(type: "error", message: "usage: memory [set <json> | learn <json> | open [kind] | answer <json> | mute <kind> <name>]"))
         }
@@ -85,7 +85,7 @@ extension DebugConsole {
 
     /// `briefing rule edit <문장>`, `briefing rule save`, `briefing rule once`.
     func handleRuleSuggestion(_ arguments: String) async {
-        let feed = briefingWindow.feed
+        let feed = briefingTab.feed
         guard feed.suggestion != nil else {
             emit(Reply(type: "error", message: "no rule suggestion: run `briefing act notTodo <ref>` first"))
             return
@@ -100,13 +100,13 @@ extension DebugConsole {
             emit(Reply(type: "error", message: "usage: briefing rule edit <text> | save | once"))
             return
         }
-        emitBriefingWindow()
+        emitBriefingTab()
     }
 
-    private func emitBriefingWindow() {
+    private func emitBriefingTab() {
         let started = ContinuousClock.now
-        drawn(briefingWindow.visibleWindow)
-        emit(BriefingWindowEvent(feed: briefingWindow.feed, window: briefingWindow.visibleWindow, elapsed: ContinuousClock.now - started))
+        drawn(briefingPanel)
+        emit(BriefingTabEvent(feed: briefingTab.feed, window: briefingPanel, elapsed: ContinuousClock.now - started))
     }
 
     /// 응답 전에 그려서, 바로 뒤의 `snapshot`이 바뀐 화면을 찍게 한다.

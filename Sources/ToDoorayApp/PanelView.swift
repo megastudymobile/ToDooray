@@ -43,7 +43,6 @@ struct PanelView: View {
                 if let edit = model.taskEdit {
                     EditCard(edit: edit, now: model.now, perform: perform)
                 }
-                BriefingLine(model: model, perform: perform)
             case .briefing:
                 BriefingTabView(feed: briefing.feed, perform: briefing.perform)
             }
@@ -628,97 +627,6 @@ private struct SetupNotice: View {
             Notice(symbol: "key", message: message)
             Button(Copy.openSettings) { perform(.openSettings) }
                 .controlSize(.small)
-        }
-    }
-}
-
-/// 패널의 브리핑 줄. 확인 중에는 경과 시간을 매초 앱 시계로 다시 계산한다. 디버그 실행에서 시계를
-/// 멈추면 경과 시간도 멈춘다.
-private struct BriefingLine: View {
-    let model: AppModel
-    let perform: (PanelAction) -> Void
-
-    var body: some View {
-        let state = model.briefingState
-        let dismissed = model.briefingPromoDismissed
-        if let row = BriefingRow.make(state, promoDismissed: dismissed, now: model.now, calendar: .current) {
-            if row.ticksEverySecond {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    BriefingRowView(
-                        row: BriefingRow.make(state, promoDismissed: dismissed, now: model.currentTime, calendar: .current) ?? row,
-                        perform: perform
-                    )
-                }
-            } else {
-                BriefingRowView(row: row, perform: perform)
-            }
-        }
-    }
-}
-
-private struct BriefingRowView: View {
-    let row: BriefingRow
-    let perform: (PanelAction) -> Void
-
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: DS.Space.s8) {
-            Button { perform(row.action) } label: {
-                VStack(alignment: .leading, spacing: DS.Space.s4) {
-                    Text(row.title).font(DS.Typography.bodyStrong)
-                    if row.showsProgress {
-                        ProgressView().progressViewStyle(.linear).controlSize(.small)
-                    }
-                    if let detail = row.detail {
-                        Text(detail)
-                            .font(DS.Typography.caption)
-                            .foregroundStyle(DS.Palette.labelSecondary)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            if let button = row.button {
-                Button(button.title) { perform(button.action) }
-                    .controlSize(.small)
-                    .disabled(!button.isEnabled)
-            }
-            if row.style == .promo {
-                Button { perform(.dismissBriefingPromo) } label: {
-                    Image(systemName: "xmark")
-                        .font(DS.Typography.smallStrong)
-                        .foregroundStyle(DS.Palette.labelSecondary)
-                }
-                .buttonStyle(.plain)
-                .help(Copy.briefingDismiss)
-                .accessibilityLabel(Copy.briefingDismiss)
-            }
-        }
-        .padding(.horizontal, DS.Space.s14)
-        .padding(.vertical, DS.Space.s10)
-        .background(
-            hovering ? DS.Palette.panelCardHover : DS.Palette.panelCard,
-            in: .rect(cornerRadius: DS.Radius.brief)
-        )
-        .overlay(border)
-        .onHover { hovering = $0 }
-    }
-
-    /// 와이어프레임 7번: 읽지 않은 브리핑은 강조색 점선, 브리핑이 멈춘 문제는 점선.
-    @ViewBuilder private var border: some View {
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.brief)
-        let dashed = StrokeStyle(lineWidth: DS.Stroke.dash, dash: DS.Dash.row)
-        switch row.style {
-        case .unread:
-            shape.strokeBorder(DS.Palette.accent, style: dashed)
-        case .problem:
-            shape.strokeBorder(DS.Palette.problemDash, style: dashed)
-        case .plain, .promo:
-            EmptyView()
         }
     }
 }

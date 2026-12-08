@@ -44,8 +44,6 @@ final class AppModel {
     var briefingState: BriefingState { briefingMonitor.state }
     /// 패널 머리의 미확인 브리핑 수. 브리핑이 꺼져 있으면 nil이라 숨긴다.
     var unreadBriefingCount: Int? { briefing.enabled ? briefingMonitor.unreadCount : nil }
-    /// 사용자가 패널의 브리핑 켜기 안내를 닫았는지. 이번 실행 동안만 기억한다.
-    private(set) var briefingPromoDismissed = false
     @ObservationIgnored let notifier: Notifier?
 
     @ObservationIgnored private let store: SettingsStore
@@ -428,10 +426,6 @@ final class AppModel {
     /// 앱 시계의 지금. `now`와 달리 분마다 기다리지 않아 초 단위 표시에 쓴다. 관찰되지 않으므로
     /// 부르는 쪽이 다시 그릴 때를 정한다.
     var currentTime: Date { clock() }
-
-    func dismissBriefingPromo() {
-        briefingPromoDismissed = true
-    }
 
     func webURL(for task: DoorayTask) -> URL? {
         settings.webBase.map(task.webURL(tenant:))

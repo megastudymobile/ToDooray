@@ -2,8 +2,8 @@
 import Briefing
 import Foundation
 
-/// 메뉴바와 패널이 보여 주는 브리핑 상태. 와이어프레임 7번의 일곱 가지와 하나씩 맞는다.
-/// 무엇을 그릴지는 `BriefingRow.make`와 `TitleBadge.make`가 정하고, 이 값은 상태만 담는다.
+/// 메뉴바 제목과 브리핑 탭 아래 줄이 보여 주는 브리핑 상태. 무엇을 그릴지는 `TitleBadge.make`와
+/// `TranscriptFooter.make`가 정하고, 이 값은 상태만 담는다.
 enum BriefingState: Equatable, Sendable {
     /// 켜기 전이거나 설정에서 껐다.
     case off

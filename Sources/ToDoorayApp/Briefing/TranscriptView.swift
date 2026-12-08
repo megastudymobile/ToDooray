@@ -18,7 +18,7 @@ struct BriefingTabView: View {
             TranscriptList(rows: feed.rows, day: feed.shownDay, focus: feed.focus, perform: perform)
                 .frame(height: Self.listHeight)
             Divider()
-            FooterRow(footer: feed.footer, perform: perform)
+            FooterRow(feed: feed, perform: perform)
         }
         .background(DS.Palette.panelCard)
         .clipShape(.rect(cornerRadius: DS.Radius.panelCard))
@@ -228,25 +228,64 @@ private struct NoteDivider: View {
     }
 }
 
+/// 아래 줄. 확인하는 중에는 경과 시간을 매초 앱 시계로 다시 계산한다.
 private struct FooterRow: View {
+    let feed: BriefingFeed
+    let perform: (TranscriptAction) -> Void
+
+    var body: some View {
+        let footer = feed.footer
+        if footer.ticksEverySecond {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                FooterContent(footer: feed.tickingFooter, perform: perform)
+            }
+        } else {
+            FooterContent(footer: footer, perform: perform)
+        }
+    }
+}
+
+private struct FooterContent: View {
     let footer: TranscriptFooter
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
         HStack(spacing: DS.Space.s10) {
             VStack(alignment: .leading, spacing: DS.Space.s2) {
-                Text(footer.title).font(DS.Typography.bodyStrong)
+                Text(footer.title)
+                    .font(DS.Typography.bodyStrong)
+                    .foregroundStyle(footer.isProblem ? DS.Palette.danger : DS.Palette.labelPrimary)
+                if footer.showsProgress {
+                    ProgressView().progressViewStyle(.linear).controlSize(.small)
+                }
                 if let detail = footer.detail {
-                    Text(detail).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary)
+                    Text(detail)
+                        .font(DS.Typography.body)
+                        .foregroundStyle(DS.Palette.labelSecondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
                 }
             }
             Spacer(minLength: DS.Space.s8)
-            Button(BriefingCopy.briefNow) { perform(.briefNow) }
-                .buttonStyle(.borderedProminent)
-                .disabled(!footer.canBriefNow)
+            button
         }
         .padding(.horizontal, DS.Space.s12)
         .padding(.vertical, DS.Space.s10)
         .background(DS.Palette.bubbleBg)
+    }
+
+    /// 실행하지 못함의 "설정 열기"는 회색, 나머지는 강조색 단추다(디자인시스템 TranscriptFooter).
+    @ViewBuilder private var button: some View {
+        switch footer.button {
+        case .briefNow(let enabled):
+            Button(BriefingCopy.briefNow) { perform(.briefNow) }
+                .buttonStyle(.borderedProminent)
+                .disabled(!enabled)
+        case .checkNow:
+            Button(Copy.briefingCheckNow) { perform(.checkNow) }
+                .buttonStyle(.borderedProminent)
+        case .openSettings:
+            Button(Copy.openSettings) { perform(.openSettings) }
+        }
     }
 }

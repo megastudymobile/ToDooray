@@ -32,8 +32,9 @@ private func briefing(todos titles: [String], at time: String, kind: Briefing.Ki
     )
 }
 
-private func row(_ state: BriefingState, dismissed: Bool = false, now: Date = afternoon) -> BriefingRow? {
-    BriefingRow.make(state, promoDismissed: dismissed, now: now, calendar: seoul)
+/// 브리핑이 켜진 수요일 14:20의 브리핑 탭 아래 줄. 기본 설정이라 전체 브리핑은 09:30부터 2시간마다다.
+private func footer(_ state: BriefingState, now: Date = afternoon) -> TranscriptFooter {
+    TranscriptFooter.make(status: .on(BriefingSettings()), state: state, now: now, timeZone: seoulZone)
 }
 
 private let unreadTwo = UnreadBriefing(
@@ -44,95 +45,79 @@ private let unreadTwo = UnreadBriefing(
     day: nil
 )
 
-// MARK: - 메뉴바 제목과 패널 줄
+// MARK: - 메뉴바 제목과 브리핑 탭 아래 줄
 
-@Suite struct BriefingRowTests {
-    /// 와이어프레임 7번의 일곱 줄. (상태, 메뉴바 브리핑 표시, 패널 줄 제목, 설명, 버튼, 테두리)
+@Suite struct BriefingFooterTests {
+    /// 와이어프레임 01-4의 상태. (상태, 메뉴바 브리핑 표시, 아래 줄 제목, 설명, 단추)
     @Test func everyStateMatchesTheWireframe() {
         struct Case {
             var state: BriefingState
             var badge: TitleBadge?
             var title: String
             var detail: String?
-            var button: String?
-            var style: BriefingRow.Style
+            var button: TranscriptFooter.Button
         }
         let cases: [Case] = [
             Case(
                 state: .idle(lastChecked: afternoon, nextFull: at("2026-12-02T15:30:00+09:00")),
-                badge: nil, title: "브리핑 · 새 항목 없음", detail: "14:20 확인 · 다음 전체 브리핑 15:30", button: nil, style: .plain
+                badge: nil, title: "다음 전체 브리핑 15:30", detail: "Claude · opus · 실시간 감시 꺼짐", button: .briefNow(enabled: true)
             ),
             Case(
                 state: .detected(count: 2, runAt: at("2026-12-02T14:23:00+09:00")),
-                badge: nil, title: "브리핑 · 새 요청 2건 감지", detail: "3분 뒤에 확인합니다", button: "지금 확인", style: .plain
+                badge: nil, title: "새 요청 2건 감지", detail: "3분 뒤에 확인합니다", button: .checkNow
             ),
             Case(
                 state: .running(count: 2, startedAt: at("2026-12-02T14:19:18+09:00")),
-                badge: nil, title: "브리핑 · 확인하는 중", detail: "새 요청 2건 · 0:42 경과", button: nil, style: .plain
+                badge: nil, title: "확인하는 중", detail: "새 요청 2건 · 0:42 경과", button: .briefNow(enabled: false)
             ),
+            // 읽지 않은 브리핑은 아래 줄을 바꾸지 않고 메뉴바와 머리 카드로 알린다.
             Case(
                 state: .unread(unreadTwo),
-                badge: .unread(count: 2), title: "브리핑 · 새 할 일 2건", detail: "결제 오류 재현 결과 공유 외 1건 · 14:02", button: nil, style: .unread
+                badge: .unread(count: 2), title: "다음 전체 브리핑 15:30", detail: "Claude · opus · 실시간 감시 꺼짐", button: .briefNow(enabled: true)
             ),
             Case(
                 state: .problem(.loginRequired(.claude), pending: 2),
-                badge: .problem, title: "브리핑 · 실행하지 못함", detail: "Claude 로그인 필요 · 대기 2건", button: "설정 열기", style: .problem
-            ),
-            Case(
-                state: .outsideHours(nextStart: at("2026-12-03T09:30:00+09:00")),
-                badge: nil, title: "브리핑 · 업무 시간 밖", detail: "내일 09:30에 다시 시작합니다", button: nil, style: .plain
-            ),
-            Case(
-                state: .off,
-                badge: nil, title: "브리핑 켜기", detail: "놓치기 쉬운 요청을 모아 알려 줍니다", button: nil, style: .promo
+                badge: .problem, title: "브리핑을 실행하지 못함", detail: "Claude 로그인 필요 · 대기 2건", button: .openSettings
             ),
         ]
         for item in cases {
-            let made = row(item.state)
+            let made = footer(item.state)
             #expect(TitleBadge.make(item.state) == item.badge, "\(item.state.name)")
-            #expect(made?.title == item.title, "\(item.state.name)")
-            #expect(made?.detail == item.detail, "\(item.state.name)")
-            #expect(made?.button?.title == item.button, "\(item.state.name)")
-            #expect(made?.style == item.style, "\(item.state.name)")
+            #expect(made.title == item.title, "\(item.state.name)")
+            #expect(made.detail == item.detail, "\(item.state.name)")
+            #expect(made.button == item.button, "\(item.state.name)")
         }
     }
 
-    @Test func onlyTheRunningRowTicksAndDrawsProgress() {
-        #expect(row(.running(count: 1, startedAt: afternoon))?.showsProgress == true)
-        #expect(row(.running(count: 1, startedAt: afternoon))?.ticksEverySecond == true)
-        #expect(row(.detected(count: 1, runAt: afternoon))?.ticksEverySecond == false)
-        #expect(row(.running(count: 1, startedAt: at("2026-12-02T14:07:55+09:00")))?.detail == "새 요청 1건 · 12:05 경과")
-        // 오늘 전체 브리핑은 새 요청 수가 없다.
-        #expect(row(.running(count: 0, startedAt: at("2026-12-02T14:07:55+09:00")))?.detail == "오늘 전체 브리핑 · 12:05 경과")
+    @Test func outsideWorkHoursAndOffShowNoStateButTheSchedule() {
+        let evening = at("2026-12-02T19:00:00+09:00")
+        #expect(TitleBadge.make(.outsideHours(nextStart: nil)) == nil)
+        #expect(footer(.outsideHours(nextStart: at("2026-12-03T09:30:00+09:00")), now: evening) == TranscriptFooter(
+            title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다", button: .briefNow(enabled: false)
+        ))
+        let off = TranscriptFooter.make(status: .off, state: .off, now: afternoon, timeZone: seoulZone)
+        #expect(off == TranscriptFooter(title: "브리핑이 꺼져 있습니다", button: .briefNow(enabled: false)))
     }
 
-    @Test func buttonsOpenSettingsOrWaitForTheWatcher() {
-        #expect(row(.problem(.timedOut, pending: 1))?.button == BriefingRow.Button(title: "설정 열기", action: .openSettings, isEnabled: true))
-        #expect(row(.detected(count: 1, runAt: afternoon))?.button == BriefingRow.Button(title: "지금 확인", action: .briefNow, isEnabled: true))
-        #expect(row(.off)?.action == .openSettings)
-        #expect(row(.unread(unreadTwo))?.action == .openBriefing)
+    @Test func onlyTheRunningFooterTicksAndDrawsProgress() {
+        #expect(footer(.running(count: 1, startedAt: afternoon)).showsProgress == true)
+        #expect(footer(.running(count: 1, startedAt: afternoon)).ticksEverySecond == true)
+        #expect(footer(.detected(count: 1, runAt: afternoon)).ticksEverySecond == false)
+        #expect(footer(.running(count: 1, startedAt: at("2026-12-02T14:07:55+09:00"))).detail == "새 요청 1건 · 12:05 경과")
+        // 오늘 전체 브리핑은 새 요청 수가 없다.
+        #expect(footer(.running(count: 0, startedAt: at("2026-12-02T14:07:55+09:00"))).detail == "오늘 전체 브리핑 · 12:05 경과")
+    }
+
+    @Test func onlyTheStoppedFooterIsAProblem() {
+        #expect(footer(.problem(.timedOut, pending: 1)).isProblem == true)
+        #expect(footer(.running(count: 1, startedAt: afternoon)).isProblem == false)
+        #expect(footer(.detected(count: 1, runAt: afternoon)).isProblem == false)
     }
 
     @Test func leavesOutWhatItDoesNotKnow() {
-        #expect(row(.idle(lastChecked: nil, nextFull: nil))?.detail == nil)
-        #expect(row(.idle(lastChecked: afternoon, nextFull: at("2026-12-02T09:30:00+09:00")))?.detail == "14:20 확인")
-        #expect(row(.idle(lastChecked: nil, nextFull: at("2026-12-02T15:30:00+09:00")))?.detail == "다음 전체 브리핑 15:30")
-        #expect(row(.outsideHours(nextStart: nil))?.detail == nil)
-        #expect(row(.outsideHours(nextStart: at("2026-12-07T09:30:00+09:00")))?.detail == "12월 7일 (월) 09:30에 다시 시작합니다")
-        #expect(row(.detected(count: 1, runAt: at("2026-12-02T14:19:00+09:00")))?.detail == "곧 확인합니다")
-        #expect(row(.problem(.doorayAuth, pending: 0))?.detail == "Dooray 토큰 확인 필요")
-        #expect(row(.problem(.runnerMissing(.codex), pending: 3))?.detail == "Codex 설치되지 않음 · 대기 3건")
-    }
-
-    @Test func oneUnreadTodoHasNoMoreCount() {
-        var one = unreadTwo
-        one.count = 1
-        #expect(row(.unread(one))?.detail == "결제 오류 재현 결과 공유 · 14:02")
-    }
-
-    @Test func aDismissedPromoLeavesNoRow() {
-        #expect(row(.off, dismissed: true) == nil)
-        #expect(row(.idle(lastChecked: nil, nextFull: nil), dismissed: true) != nil)
+        #expect(footer(.detected(count: 1, runAt: at("2026-12-02T14:19:00+09:00"))).detail == "곧 확인합니다")
+        #expect(footer(.problem(.doorayAuth, pending: 0)).detail == "Dooray 토큰 확인 필요")
+        #expect(footer(.problem(.runnerMissing(.codex), pending: 3)).detail == "Codex 설치되지 않음 · 대기 3건")
     }
 }
 
@@ -382,7 +367,7 @@ private let unreadTwo = UnreadBriefing(
             ("2026-12-02T11:20:00+09:00", .delivered(two, nextFull: nil)),
             ("2026-12-02T12:00:00+09:00", .failed(.timedOut, pending: 1)),
         ], on: &monitor)
-        // 메뉴바와 브리핑 줄은 문제를 보이지만, 패널 머리의 미확인 브리핑 수는 그대로 2다.
+        // 메뉴바와 브리핑 탭 아래 줄은 문제를 보이지만, 패널 머리의 미확인 브리핑 수는 그대로 2다.
         #expect(monitor.state == .problem(.timedOut, pending: 1))
         #expect(monitor.unreadCount == 2)
         #expect(monitor.unread?.briefingID == two.id)
@@ -618,7 +603,7 @@ private struct NotAllowed: LocalizedError {
     }
 
     @Test func theRunFailedProblemHasCopy() {
-        #expect(BriefingRow.make(.problem(.runFailed, pending: 2), promoDismissed: false, now: afternoon, calendar: .current)?.detail == "AI 실행 실패 · 대기 2건")
+        #expect(footer(.problem(.runFailed, pending: 2)).detail == "AI 실행 실패 · 대기 2건")
         let notification = BriefingNotification.make(.problem(.runFailed, pending: 2), style: .summary, timeZone: seoulZone)
         #expect(notification.title == "브리핑을 실행하지 못했습니다")
     }

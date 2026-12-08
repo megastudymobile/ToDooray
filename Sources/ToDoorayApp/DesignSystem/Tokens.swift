@@ -37,10 +37,7 @@ enum DS {
         /// 설정 Form 구획처럼 묶은 상자(요일별 시간 미리보기).
         static let formSection: AnyShapeStyle = AnyShapeStyle(HierarchicalShapeStyle.quaternary.opacity(0.5))
         static let panelCard = Color(nsColor: .controlBackgroundColor).opacity(0.72)
-        /// 포인터를 올린 브리핑 줄. 디자인시스템에는 없는 상태다.
-        static let panelCardHover = Color(nsColor: .controlBackgroundColor).opacity(0.9)
         static let hoverFill = Color.primary.opacity(0.07)
-        static let problemDash = Color.primary.opacity(0.7)
         static let panelShadow = Color.black.opacity(0.18)
 
         // 브리핑
@@ -111,7 +108,6 @@ enum DS {
         static let window: CGFloat = 12
         static let bubble: CGFloat = 14
         static let notification: CGFloat = 16
-        static let brief: CGFloat = 18
         static let panelCard: CGFloat = 22
         static let panel: CGFloat = 30
     }
@@ -120,14 +116,12 @@ enum DS {
     enum Stroke {
         /// 기본 테두리.
         static let thin: CGFloat = 1
-        /// 점선 테두리(브리핑 줄, 메일 비밀번호 칸).
+        /// 점선 테두리(메일 비밀번호 칸).
         static let dash: CGFloat = 1.5
     }
 
     /// 점선은 '아직 끝나지 않음'이다(디자인시스템 원칙 4). 쓰는 곳의 크기에 따라 간격이 다르다.
     enum Dash {
-        /// 패널 브리핑 줄(선 1.5).
-        static let row: [CGFloat] = [5, 3]
         /// 할 일 카드, 메모리 상자, 메일 계정 칸.
         static let card: [CGFloat] = [4, 3]
         /// 칩과 배지(선 1).

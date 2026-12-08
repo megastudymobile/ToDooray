@@ -703,13 +703,59 @@ enum TranscriptModel {
 
 // MARK: - 아래 줄
 
-/// 대화 화면 아래 줄. "지금 브리핑"은 오늘 전체 브리핑을 바로 실행하고, 업무 시간에만 누를 수 있다.
+/// 대화 화면 아래 줄. 업무 탭에 브리핑 줄이 없으므로 브리핑 상태도 이 줄이 보인다(와이어프레임 01-4).
+/// 실행하지 못함 → 확인하는 중 → 새 요청 감지 → 평소 순서로 하나만 보인다.
 struct TranscriptFooter: Equatable {
+    enum Button: Equatable {
+        /// "지금 브리핑": 오늘 전체 브리핑을 바로 실행한다. 업무 시간에만 누를 수 있다.
+        case briefNow(enabled: Bool)
+        /// "지금 확인": 새 요청의 대기 시간을 건너뛰고 바로 확인한다.
+        case checkNow
+        case openSettings
+    }
+
     var title: String
     var detail: String?
-    var canBriefNow = false
+    var button: Button = .briefNow(enabled: false)
+    /// 브리핑이 멈췄다. 제목을 오류 색으로 쓴다.
+    var isProblem = false
+    /// 확인하는 중에 진행 막대를 그린다.
+    var showsProgress = false
+    /// 경과 시간을 보여 주므로 매초 다시 만든다.
+    var ticksEverySecond = false
 
-    static func make(status: BriefingStatus, now: Date, timeZone: TimeZone) -> TranscriptFooter {
+    static func make(status: BriefingStatus, state: BriefingState, now: Date, timeZone: TimeZone) -> TranscriptFooter {
+        switch state {
+        case .problem(let problem, let pending):
+            let cause = Copy.briefingProblem(problem)
+            return TranscriptFooter(
+                title: Copy.briefingStopped,
+                detail: pending > 0 ? "\(cause) · \(Copy.briefingPending(pending))" : cause,
+                button: .openSettings,
+                isProblem: true
+            )
+        case .running(let count, let startedAt):
+            return TranscriptFooter(
+                title: Copy.briefingRunning,
+                detail: Copy.briefingElapsed(count: count, elapsed: Format.stopwatch(now.timeIntervalSince(startedAt))),
+                button: .briefNow(enabled: false),
+                showsProgress: true,
+                ticksEverySecond: true
+            )
+        case .detected(let count, let runAt):
+            let minutes = Int((runAt.timeIntervalSince(now) / 60).rounded(.up))
+            return TranscriptFooter(
+                title: Copy.briefingDetected(count),
+                detail: Copy.briefingRunsIn(minutes: minutes),
+                button: .checkNow
+            )
+        case .off, .outsideHours, .idle, .unread:
+            return schedule(status: status, now: now, timeZone: timeZone)
+        }
+    }
+
+    /// 평소의 아래 줄: 다음 실행 시각과 실시간 감시 상태.
+    private static func schedule(status: BriefingStatus, now: Date, timeZone: TimeZone) -> TranscriptFooter {
         guard case .on(let settings) = status else {
             return TranscriptFooter(title: BriefingCopy.offTitle)
         }
@@ -719,18 +765,18 @@ struct TranscriptFooter: Equatable {
             model: settings.realtime.model[settings.realtime.runner],
             enabled: settings.realtime.enabled
         )
-        let canBriefNow = settings.workHours.isWorkTime(now, in: timeZone)
-        if settings.workHours.isWorkTime(now, in: timeZone), let nextFull = schedule.nextFullRunToday {
+        let isWorkTime = settings.workHours.isWorkTime(now, in: timeZone)
+        if isWorkTime, let nextFull = schedule.nextFullRunToday {
             return TranscriptFooter(
                 title: BriefingCopy.nextFull(BriefingFormat.time(nextFull, in: timeZone)),
                 detail: watcher,
-                canBriefNow: canBriefNow
+                button: .briefNow(enabled: true)
             )
         }
         return TranscriptFooter(
             title: schedule.nextStartText.map(BriefingCopy.nextBriefing) ?? BriefingCopy.offTitle,
-            detail: settings.workHours.isWorkTime(now, in: timeZone) ? watcher : BriefingCopy.outsideWorkHours,
-            canBriefNow: canBriefNow
+            detail: isWorkTime ? watcher : BriefingCopy.outsideWorkHours,
+            button: .briefNow(enabled: isWorkTime)
         )
     }
 }

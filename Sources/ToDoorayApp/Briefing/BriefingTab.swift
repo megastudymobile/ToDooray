@@ -11,6 +11,8 @@ enum TranscriptAction: Equatable {
     case openSettings
     /// "지금 브리핑": 오늘 전체 브리핑을 지금 실행한다.
     case briefNow
+    /// "지금 확인": 감지한 새 요청을 대기 시간 없이 바로 확인한다.
+    case checkNow
     /// 확인 요청 버블의 "저장". 적은 값을 직접 입력으로 저장한다.
     case answerAsk(MemoryTopic, [MemoryField: String])
     /// 확인 요청 버블의 "묻지 않기".
@@ -30,12 +32,20 @@ final class BriefingTab {
     let feed: BriefingFeed
     private let openSettings: () -> Void
     private let briefNow: () -> Void
+    private let checkNow: () -> Void
     private let openMemory: () -> Void
 
-    init(feed: BriefingFeed, openSettings: @escaping () -> Void, briefNow: @escaping () -> Void = {}, openMemory: @escaping () -> Void = {}) {
+    init(
+        feed: BriefingFeed,
+        openSettings: @escaping () -> Void,
+        briefNow: @escaping () -> Void = {},
+        checkNow: @escaping () -> Void = {},
+        openMemory: @escaping () -> Void = {}
+    ) {
         self.feed = feed
         self.openSettings = openSettings
         self.briefNow = briefNow
+        self.checkNow = checkNow
         self.openMemory = openMemory
     }
 
@@ -72,6 +82,8 @@ final class BriefingTab {
             openSettings()
         case .briefNow:
             briefNow()
+        case .checkNow:
+            checkNow()
         case .answerAsk(let topic, let values):
             Task { await feed.answer(topic, values) }
         case .muteAsk(let topic):

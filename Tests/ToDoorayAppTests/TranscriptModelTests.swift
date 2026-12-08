@@ -293,11 +293,11 @@ private extension [TranscriptRow] {
 
     @Test func theFooterNamesTheNextRun() {
         let settings = BriefingSettings()
-        #expect(TranscriptFooter.make(status: .off, now: at(Self.fullDayNow), timeZone: seoulZone).title == "브리핑이 꺼져 있습니다")
-        let working = TranscriptFooter.make(status: .on(settings), now: at(Self.fullDayNow), timeZone: seoulZone)
-        #expect(working == TranscriptFooter(title: "다음 전체 브리핑 17:30", detail: "Claude · opus · 실시간 감시 꺼짐", canBriefNow: true))
-        let evening = TranscriptFooter.make(status: .on(settings), now: at("2026-12-03T19:00:00+09:00"), timeZone: seoulZone)
-        #expect(evening == TranscriptFooter(title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다"))
+        #expect(TranscriptFooter.make(status: .off, state: .off, now: at(Self.fullDayNow), timeZone: seoulZone).title == "브리핑이 꺼져 있습니다")
+        let working = TranscriptFooter.make(status: .on(settings), state: .idle(lastChecked: nil, nextFull: nil), now: at(Self.fullDayNow), timeZone: seoulZone)
+        #expect(working == TranscriptFooter(title: "다음 전체 브리핑 17:30", detail: "Claude · opus · 실시간 감시 꺼짐", button: .briefNow(enabled: true)))
+        let evening = TranscriptFooter.make(status: .on(settings), state: .outsideHours(nextStart: nil), now: at("2026-12-03T19:00:00+09:00"), timeZone: seoulZone)
+        #expect(evening == TranscriptFooter(title: "다음 브리핑 내일 09:30", detail: "업무 시간 밖에는 조회하지 않습니다", button: .briefNow(enabled: false)))
     }
 
     @Test func theDateArrowsMoveThroughDaysWithAFile() {

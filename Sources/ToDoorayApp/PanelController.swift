@@ -46,10 +46,6 @@ enum PanelAction: Equatable {
     case openBriefing
     /// 업무 탭으로 바꾼다.
     case showTasks
-    /// 대기 중인 요청을 기다리지 않고 지금 확인한다.
-    case briefNow
-    /// 꺼짐 상태의 브리핑 켜기 안내를 닫는다.
-    case dismissBriefingPromo
     case refresh
     case update
     case quit
@@ -124,7 +120,7 @@ final class PanelController {
     }
 
     /// 브리핑 탭을 보인다. 패널이 닫혀 있으면 연다. `day`(nil이면 오늘)를 읽고, `focus`를 주면 그
-    /// 브리핑으로 스크롤한다. 알림, 브리핑 줄, 아래 줄의 브리핑 단추, 미확인 브리핑 수가 부른다.
+    /// 브리핑으로 스크롤한다. 알림, 아래 줄의 브리핑 단추, 미확인 브리핑 수가 부른다.
     func showBriefing(day: LocalDay? = nil, focus: UUID? = nil) async {
         await briefing.load(day: day, focus: focus)
         select(.briefing)

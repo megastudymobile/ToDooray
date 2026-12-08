@@ -1383,6 +1383,14 @@ struct BriefingTabEvent: Encodable {
     /// 대화 화면이 빈 상태로 끝나면 그 종류.
     let empty: String?
     let footer: String
+    /// 아래 줄의 둘째 줄.
+    let footerDetail: String?
+    /// 아래 줄 단추: briefNow, briefNowDisabled, checkNow, openSettings.
+    let footerButton: String
+    /// 아래 줄이 진행 막대를 그리는지(확인하는 중).
+    let footerProgress: Bool
+    /// 아래 줄이 브리핑을 실행하지 못한 상태인지.
+    let footerProblem: Bool
     let error: String?
     let elapsedMs: Double
     /// 탭이 스크롤해 보여 준 줄. 알림을 눌러 열었을 때만 있다.
@@ -1428,7 +1436,16 @@ struct BriefingTabEvent: Encodable {
             }
         }
         empty = if case .empty(let state) = rows.last { state.kind.rawValue } else { nil }
-        footer = feed.footer.title
+        let shownFooter = feed.tickingFooter
+        footer = shownFooter.title
+        footerDetail = shownFooter.detail
+        footerButton = switch shownFooter.button {
+        case .briefNow(let enabled): enabled ? "briefNow" : "briefNowDisabled"
+        case .checkNow: "checkNow"
+        case .openSettings: "openSettings"
+        }
+        footerProgress = shownFooter.showsProgress
+        footerProblem = shownFooter.isProblem
         error = feed.loadError
         focus = feed.focus?.rowID
         questions = rows.compactMap { row in
@@ -1644,28 +1661,14 @@ private struct DebugState: Encodable {
         }
     }
 
-    /// 패널의 브리핑 줄. 뷰가 그리는 것과 같은 값이다.
+    /// 메뉴바 제목과 브리핑 탭 아래 줄이 따르는 브리핑 상태. 업무 탭에는 브리핑 줄이 없다.
     struct BriefingLine: Encodable {
         /// `BriefingState.name`.
         let state: String
-        /// `BriefingRow.Style`. 줄이 없으면 nil.
-        let style: String?
-        let title: String?
-        let detail: String?
-        let button: String?
-        let buttonEnabled: Bool?
-        let progress: Bool
 
         @MainActor
         init(model: AppModel) {
             state = model.briefingState.name
-            let row = BriefingRow.make(model.briefingState, promoDismissed: model.briefingPromoDismissed, now: model.currentTime, calendar: .current)
-            style = row?.style.rawValue
-            title = row?.title
-            detail = row?.detail
-            button = row?.button?.title
-            buttonEnabled = row?.button?.isEnabled
-            progress = row?.showsProgress ?? false
         }
     }
 

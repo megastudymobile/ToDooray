@@ -74,7 +74,17 @@ final class BriefingFeed {
     }
 
     var footer: TranscriptFooter {
-        TranscriptFooter.make(status: status, now: model.now, timeZone: timeZone)
+        footer(at: model.now)
+    }
+
+    /// 확인하는 중의 경과 시간처럼 매초 바뀌는 아래 줄. 앱 시계로 계산하므로 디버그 실행에서 시계를
+    /// 멈추면 경과 시간도 멈춘다.
+    var tickingFooter: TranscriptFooter {
+        footer(at: model.currentTime)
+    }
+
+    private func footer(at now: Date) -> TranscriptFooter {
+        TranscriptFooter.make(status: status, state: model.briefingState, now: now, timeZone: timeZone)
     }
 
     /// `day`와 그 전에 파일이 있는 날짜를 읽는다. 읽지 못한 날짜는 빈 화면 대신 이유를 보여 준다.

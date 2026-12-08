@@ -83,8 +83,9 @@ private struct TranscriptList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DS.Space.s10) {
+                    let newRowIDs = Self.rowIDsAfterNewMarker(rows)
                     ForEach(rows) { row in
-                        RowView(row: row, perform: perform)
+                        RowView(row: row, isNew: newRowIDs.contains(row.id), perform: perform)
                     }
                 }
                 .padding(DS.Space.s14)
@@ -101,6 +102,12 @@ private struct TranscriptList: View {
 }
 
 private extension TranscriptList {
+    /// '여기부터 새 브리핑' 뒤에 오는 행. 이 행들의 브리핑 묶음은 세로선을 강조색으로 긋는다.
+    static func rowIDsAfterNewMarker(_ rows: [TranscriptRow]) -> Set<TranscriptRow.ID> {
+        guard let marker = rows.firstIndex(where: { if case .newMarker = $0 { true } else { false } }) else { return [] }
+        return Set(rows[(marker + 1)...].map(\.id))
+    }
+
     func scroll(_ proxy: ScrollViewProxy) {
         // "미처리만"으로 숨겨진 브리핑이면 맨 아래로 간다.
         if let focus, rows.contains(where: { $0.id == focus.rowID }) {
@@ -114,6 +121,8 @@ private extension TranscriptList {
 
 private struct RowView: View {
     let row: TranscriptRow
+    /// '여기부터 새 브리핑' 뒤의 행이다.
+    let isNew: Bool
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
@@ -131,15 +140,15 @@ private struct RowView: View {
                 perform(.toggleFull(full.id))
             }
         case .realtime(let bubble):
-            RealtimeBubbleView(bubble: bubble, perform: perform)
+            RealtimeBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
         case .full(let bubble):
-            FullBubbleView(bubble: bubble, perform: perform)
+            FullBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
         case .action(let bubble):
             ActionBubbleView(bubble: bubble)
         case .question(let bubble):
-            QuestionBubbleView(bubble: bubble, perform: perform)
+            QuestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
         case .ruleSuggestion(let bubble):
-            RuleSuggestionBubbleView(bubble: bubble, perform: perform)
+            RuleSuggestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
         case .newMarker:
             NoteDivider(text: BriefingCopy.newFromHere, emphasized: true)
         case .quietRun(let text), .workEnded(let text):

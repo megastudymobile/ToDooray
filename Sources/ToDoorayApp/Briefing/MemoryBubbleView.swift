@@ -2,23 +2,24 @@
 import Briefing
 import SwiftUI
 
-/// 확인 요청 버블 (와이어프레임 4번). 묻는 칸에 바로 답하고 "저장"하면 직접 입력으로 남는다.
+/// 확인 요청 (와이어프레임 07-4의 1번). 묶음 안 메시지 상자 하나에 질문, 칸, 단추를 담는다.
+/// 묻는 칸에 바로 답하고 "저장"하면 직접 입력으로 남는다.
 struct QuestionBubbleView: View {
     let bubble: QuestionBubble
+    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s4) {
-            BubbleLabel(text: bubble.label)
-            BriefingBubble {
-                BubbleTitle(text: bubble.title)
+        BriefingThread(label: bubble.label, emphasized: emphasized) {
+            MessageBox {
+                MessageBoxTitle(text: bubble.title)
                 Text(bubble.detail)
                     .font(DS.Typography.caption)
                     .foregroundStyle(DS.Palette.labelSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                // 와이어프레임 07-4: 버블에서는 칸 이름을 안내 글로 쓴다. 메모리 창은 예시를 쓴다(08-1).
+                // 와이어프레임 07-4: 브리핑 탭에서는 칸 이름을 안내 글로 쓴다. 메모리 창은 예시를 쓴다(08-1).
                 AnswerFields(form: bubble.form, values: $values, placeholder: .label)
                 if let error = bubble.error {
                     Text(error).font(DS.Typography.caption).foregroundStyle(DS.Palette.danger)
@@ -41,18 +42,19 @@ struct QuestionBubbleView: View {
     }
 }
 
-/// 판단 규칙 제안 버블. "할 일 아님"을 누른 카드로 만든 문장을 그대로 저장하거나 고쳐서 저장한다.
+/// 판단 규칙 제안. "할 일 아님"을 누른 카드로 만든 문장을 그대로 저장하거나 고쳐서 저장한다.
+/// 묶음 안 메시지 상자 하나에 담고, 문장은 입력 칸 모양으로 보인다.
 struct RuleSuggestionBubbleView: View {
     let bubble: RuleSuggestionBubble
+    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     @State private var editing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s4) {
-            BubbleLabel(text: bubble.label)
-            BriefingBubble {
-                BubbleTitle(text: MemoryCopy.ruleTitle)
+        BriefingThread(label: bubble.label, emphasized: emphasized) {
+            MessageBox {
+                MessageBoxTitle(text: MemoryCopy.ruleTitle)
                 if editing, bubble.saved == nil {
                     TextField(MemoryCopy.newRulePlaceholder, text: Binding(get: { bubble.text }, set: { perform(.editRule($0)) }), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
@@ -102,7 +104,7 @@ struct AnswerFields: View {
     enum Placeholder {
         /// `예: 파트장`처럼 적을 값의 예시. 메모리 창(08-1).
         case example
-        /// 칸 이름. 브리핑 탭의 확인 요청 버블(07-4).
+        /// 칸 이름. 브리핑 탭의 확인 요청(07-4).
         case label
     }
 

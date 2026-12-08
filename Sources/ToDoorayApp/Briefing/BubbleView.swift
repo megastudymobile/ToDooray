@@ -2,37 +2,56 @@
 import Briefing
 import SwiftUI
 
-/// 브리핑이 보낸 버블. 받은 메시지처럼 왼쪽에 둔다. `tail`이 false면 왼쪽 위 모서리를 덜 둥글게
-/// 해서 전체 브리핑 하나의 버블들이 한 묶음으로 보이게 한다.
-struct BriefingBubble<Content: View>: View {
-    /// 오른쪽에 남기는 여백. 내가 보낸 버블로 보이지 않게 한다.
-    var trailingRoom: CGFloat = DS.Space.s32
-    var tail = true
+/// 브리핑 한 번의 묶음 (디자인시스템 BriefingThread). 버블로 감싸지 않고 왼쪽 세로선 하나로 묶는다.
+/// 안에는 할 일 카드와 `MessageBox`만 두고, 상자 안에 상자를 넣지 않는다.
+/// `title`이 있으면 제목 아래에 라벨을 쓰고(실시간 브리핑), 없으면 라벨만 맨 위에 쓴다.
+struct BriefingThread<Content: View>: View {
+    let label: String
+    var title: String?
+    /// '여기부터 새 브리핑' 뒤의 묶음이면 세로선을 강조색으로 긋는다.
+    var emphasized = false
+    /// 있으면 라벨 오른쪽에 '접기'를 둔다. 펼친 예전 전체 브리핑에만 쓴다.
+    var collapse: (() -> Void)?
     @ViewBuilder let content: Content
+
+    private static var lineWidth: CGFloat { 2 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s8) {
+            head
             content
         }
-        .padding(DS.Space.s10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Palette.bubbleBg, in: shape)
-        .overlay(shape.strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
-        .padding(.trailing, trailingRoom)
+        .padding(.leading, Self.lineWidth + DS.Space.s10)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(emphasized ? DS.Palette.noteLineAccent : DS.Palette.noteLine)
+                .frame(width: Self.lineWidth)
+        }
     }
 
-    private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: tail ? DS.Radius.bubble : DS.Radius.chip,
-            bottomLeadingRadius: DS.Radius.chip,
-            bottomTrailingRadius: DS.Radius.bubble,
-            topTrailingRadius: DS.Radius.bubble
-        )
+    @ViewBuilder private var head: some View {
+        if let title {
+            VStack(alignment: .leading, spacing: DS.Space.s2) {
+                Text(title).font(DS.Typography.title)
+                ThreadLabel(text: label)
+            }
+        } else {
+            HStack {
+                ThreadLabel(text: label)
+                Spacer()
+                if let collapse {
+                    Button(BriefingCopy.collapse, action: collapse)
+                        .buttonStyle(.link)
+                        .font(DS.Typography.caption)
+                }
+            }
+        }
     }
 }
 
-/// 버블 위의 `브리핑 · 실시간 · 11:20`.
-struct BubbleLabel: View {
+/// 묶음의 `브리핑 · 실시간 · 11:20`.
+private struct ThreadLabel: View {
     let text: String
 
     var body: some View {
@@ -40,28 +59,51 @@ struct BubbleLabel: View {
     }
 }
 
-/// 버블 제목. 전체 브리핑 머리는 `DS.Typography.title`로 한 단계 크게 쓴다.
-struct BubbleTitle: View {
-    let text: String
-    var font: Font = DS.Typography.headline
+/// 묶음 안의 메시지 상자 (디자인시스템 MessageBox). 머리·처리한 일·대화 요약·확인 범위·메모리 질문을 하나씩 담는다.
+struct MessageBox<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Text(text).font(font)
+        VStack(alignment: .leading, spacing: DS.Space.s6) {
+            content
+        }
+        .padding(DS.Space.s10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.Palette.bubbleBg, in: RoundedRectangle(cornerRadius: DS.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
+    }
+}
+
+/// 메시지 상자 제목 (14 semibold).
+struct MessageBoxTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(DS.Typography.headline)
+    }
+}
+
+/// 묶음 안의 소제목 `미처리 할 일 2건` (디자인시스템 ThreadHeading).
+private struct ThreadHeading: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(DS.Typography.captionStrong)
+            .foregroundStyle(DS.Palette.labelSecondary)
+            .padding(.top, DS.Space.s4)
     }
 }
 
 struct RealtimeBubbleView: View {
     let bubble: RealtimeBubble
+    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s4) {
-            BubbleLabel(text: bubble.label)
-            BriefingBubble {
-                BubbleTitle(text: bubble.title)
-                ForEach(bubble.cards) { card in
-                    TodoCardView(card: card, perform: perform)
-                }
+        BriefingThread(label: bubble.label, title: bubble.title, emphasized: emphasized) {
+            ForEach(bubble.cards) { card in
+                TodoCardView(card: card, perform: perform)
             }
         }
     }
@@ -72,77 +114,63 @@ struct CarriedOverView: View {
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s4) {
-            BubbleLabel(text: group.label)
-            BriefingBubble {
-                ForEach(group.cards) { card in
-                    TodoCardView(card: card, perform: perform)
-                }
+        BriefingThread(label: group.label) {
+            ForEach(group.cards) { card in
+                TodoCardView(card: card, perform: perform)
             }
         }
     }
 }
 
-/// 전체 브리핑. 머리말, 할 일, 처리한 일, 대화 요약, 확인 범위를 한 묶음으로 보여 준다.
+/// 전체 브리핑. 머리, 미처리 할 일, 처리한 일, 대화 요약, 확인 범위를 한 묶음으로 보여 준다.
+/// 할 일은 소제목 아래 카드로, 나머지는 메시지 상자 하나씩이다.
 struct FullBubbleView: View {
     let bubble: FullBubble
+    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     @State private var digestsOpen = true
 
-    /// 전체 브리핑 묶음의 오른쪽 여백. 디자인시스템 Bubble의 `room="16"`.
-    private let room = DS.Space.s16
-
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s4) {
-            HStack {
-                BubbleLabel(text: bubble.label)
-                Spacer()
-                if bubble.canCollapse {
-                    Button(BriefingCopy.collapse) { perform(.toggleFull(bubble.id)) }
-                        .buttonStyle(.link)
-                        .font(DS.Typography.caption)
+        BriefingThread(
+            label: bubble.label,
+            emphasized: emphasized,
+            collapse: bubble.canCollapse ? { perform(.toggleFull(bubble.id)) } : nil
+        ) {
+            MessageBox {
+                MessageBoxTitle(text: bubble.headline)
+                ChipRow(chips: bubble.chips)
+            }
+            ThreadHeading(text: bubble.todosTitle)
+            ForEach(bubble.cards) { card in
+                TodoCardView(card: card, perform: perform)
+            }
+            if let handledTitle = bubble.handledTitle {
+                MessageBox {
+                    MessageBoxTitle(text: handledTitle)
+                    ForEach(Array(bubble.handled.enumerated()), id: \.offset) { _, line in
+                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
+                            ForEach(line.sources, id: \.self) { SourceChip(source: $0) }
+                            Text(line.text).font(DS.Typography.briefingBody)
+                        }
+                    }
                 }
             }
-            VStack(alignment: .leading, spacing: DS.Space.s6) {
-                BriefingBubble(trailingRoom: room) {
-                    BubbleTitle(text: bubble.headline, font: DS.Typography.title)
-                    ChipRow(chips: bubble.chips)
-                }
-                BriefingBubble(trailingRoom: room, tail: false) {
-                    BubbleTitle(text: bubble.todosTitle)
-                    ForEach(bubble.cards) { card in
-                        TodoCardView(card: card, perform: perform)
-                    }
-                }
-                if let handledTitle = bubble.handledTitle {
-                    BriefingBubble(trailingRoom: room, tail: false) {
-                        BubbleTitle(text: handledTitle)
-                        ForEach(Array(bubble.handled.enumerated()), id: \.offset) { _, line in
-                            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
-                                ForEach(line.sources, id: \.self) { SourceChip(source: $0) }
-                                Text(line.text).font(DS.Typography.briefingBody)
-                            }
+            if let digestSummary = bubble.digestSummary {
+                MessageBox {
+                    digestHeader(summary: digestSummary)
+                    if digestsOpen {
+                        ForEach(Array(bubble.digests.enumerated()), id: \.offset) { index, digest in
+                            if index > 0 { Divider() }
+                            DigestLine(digest: digest)
                         }
                     }
                 }
-                if let digestSummary = bubble.digestSummary {
-                    BriefingBubble(trailingRoom: room, tail: false) {
-                        digestHeader(summary: digestSummary)
-                        if digestsOpen {
-                            ForEach(Array(bubble.digests.enumerated()), id: \.offset) { _, digest in
-                                DigestCard(digest: digest)
-                            }
-                        }
-                    }
-                }
-                BriefingBubble(trailingRoom: room, tail: false) {
-                    Text(BriefingCopy.coverage)
-                        .font(DS.Typography.captionStrong)
-                        .foregroundStyle(DS.Palette.labelSecondary)
-                    ForEach(bubble.coverage, id: \.self) { line in
-                        Text(line).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
-                    }
+            }
+            MessageBox {
+                MessageBoxTitle(text: BriefingCopy.coverage)
+                ForEach(bubble.coverage, id: \.self) { line in
+                    Text(line).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 }
             }
         }
@@ -153,8 +181,9 @@ struct FullBubbleView: View {
             HStack(spacing: DS.Space.s6) {
                 Image(systemName: digestsOpen ? "chevron.down" : "chevron.right")
                     .font(DS.Typography.glyphSmall)
+                    .foregroundStyle(DS.Palette.labelSecondary)
                     .frame(width: 12)
-                BubbleTitle(text: BriefingCopy.digests)
+                MessageBoxTitle(text: BriefingCopy.digests)
                 Text(summary).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
                 Spacer(minLength: 0)
             }
@@ -165,9 +194,9 @@ struct FullBubbleView: View {
     }
 }
 
-/// 대화 요약 카드. 윗줄은 출처 칩과 굵은 장소 이름, 아래는 요약이다.
-/// 할 일 카드와 달리 막대·버튼·배지가 없는 참고용 카드다 (디자인시스템 DigestCard).
-private struct DigestCard: View {
+/// 대화 요약 한 건. 윗줄은 출처 칩과 굵은 장소 이름, 아래는 요약이다 (디자인시스템 DigestCard).
+/// 테두리 없이 메시지 상자 안에 두고, 여러 건은 구분선으로 나눈다.
+private struct DigestLine: View {
     let digest: Digest
 
     var body: some View {
@@ -182,13 +211,7 @@ private struct DigestCard: View {
                 .font(DS.Typography.briefingBody)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(DS.Space.s10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Palette.bubbleBg, in: RoundedRectangle(cornerRadius: DS.Radius.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.card)
-                .strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin)
-        )
+        .padding(.vertical, DS.Space.s4)
     }
 }
 

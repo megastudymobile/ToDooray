@@ -295,6 +295,8 @@ struct TodoCard: Equatable, Identifiable {
     /// `예시-프로젝트/12 · 14:02`
     var origin: String
     var links: [SourceLink]
+    /// 제목을 누르면 여는 첫 원문. 원문이 없으면(메일만) nil이고 제목을 누를 수 없다.
+    var titleLink: URL? { links.first?.url }
     var state: State
     /// 처리한 카드의 `처리함 · 11:42`.
     var stateText: String?
@@ -397,7 +399,7 @@ enum TranscriptModel {
     ///
     /// - `record`: 보고 있는 날짜의 파일.
     /// - `carryover`: 기록이 있는 전날. 없으면 nil.
-    /// - `webBase`: 업무 링크에 쓰는 Dooray 테넌트 주소. 설정 전에는 nil.
+    /// - `webBase`: Dooray 원문 링크(업무·메신저)에 쓰는 테넌트 주소. 설정 전에는 nil.
     /// - `memory`: 확인 요청 버블을 만드는 메모리. 확인 요청은 오늘 화면에만 보인다.
     /// - `suggestion`: "할 일 아님" 뒤의 판단 규칙 제안. 창에만 있는 상태다.
     /// - `progress`: 만드는 중인 브리핑의 단계. 오늘 화면 맨 아래에 "만드는 중" 메시지로 둔다.
@@ -913,20 +915,14 @@ private struct CardBuilder {
         return BriefingCopy.overdue(text, elapsed: BriefingFormat.elapsed(now.timeIntervalSince(deadline)))
     }
 
-    /// ID로 만드는 Dooray 업무 링크. 참조에 프로젝트 ID가 없으므로 테넌트의 프로젝트 없는 업무
-    /// 주소(`/project/tasks/<업무ID>`)를 쓴다. 메신저, 메일, Slack은 아직 링크가 없다.
+    /// 참조 순서대로 만든 원문 링크(`SourceLinks`). 같은 주소는 한 번만 둔다. 메일은 링크가 없다.
     private func links(_ refs: [ItemRef]) -> [TodoCard.SourceLink] {
-        guard let webBase else { return [] }
         var urls: [URL] = []
         for ref in refs {
-            let postID: String
-            switch ref {
-            case .task(let id), .comment(let id, _): postID = id
-            case .chat, .mail, .slack: continue
-            }
-            let url = webBase.appending(path: "project/tasks/\(postID)")
-            if !urls.contains(url) { urls.append(url) }
+            guard let url = SourceLinks.url(for: ref, doorayWeb: webBase), !urls.contains(url) else { continue }
+            urls.append(url)
         }
+        if urls.isEmpty { return [] }
         if urls.count == 1 {
             return [TodoCard.SourceLink(label: BriefingCopy.original, url: urls[0])]
         }

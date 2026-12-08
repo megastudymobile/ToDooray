@@ -80,6 +80,11 @@ public actor DoorayClient {
         return me.id
     }
 
+    /// 내 멤버 ID. 두레이 메신저 앱 주소의 `memberId`에 쓴다. 이미 읽었으면 요청을 보내지 않는다.
+    public func myMemberID() async throws(DoorayError) -> String {
+        try await member()
+    }
+
     /// 내 이름. 실시간 브리핑이 "내 이름이 들어간 메시지"를 알아보는 데 쓴다. 내 멤버 ID를 이미
     /// 읽었으면 요청을 보내지 않는다. 이름을 알 수 없으면 빈 문자열이다.
     public func myName() async throws(DoorayError) -> String {

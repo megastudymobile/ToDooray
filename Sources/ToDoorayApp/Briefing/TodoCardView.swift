@@ -1,4 +1,5 @@
 // Author: JunyoungJung · 2026-12-02
+import AppKit
 import Briefing
 import SwiftUI
 
@@ -76,10 +77,16 @@ struct TodoCardView: View {
         }
     }
 
-    private var fullTitle: some View {
-        Text(card.title)
-            .font(DS.Typography.title)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    /// 원문이 있으면 제목을 눌러 첫 원문을 연다(디자인시스템 TodoCard). 원문이 없으면 글자일 뿐이다.
+    @ViewBuilder private var fullTitle: some View {
+        if let url = card.titleLink {
+            TitleLink(title: card.title) { perform(.openSource(url)) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(card.title)
+                .font(DS.Typography.title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var compactLine: some View {
@@ -134,7 +141,8 @@ struct TodoCardView: View {
             Text(card.origin).foregroundStyle(DS.Palette.labelSecondary)
             ForEach(card.links, id: \.url) { link in
                 Text("·").foregroundStyle(DS.Palette.labelSecondary)
-                Link(link.label, destination: link.url)
+                Button(link.label) { perform(.openSource(link.url)) }
+                    .buttonStyle(.link)
             }
         }
         .font(DS.Typography.caption)
@@ -276,5 +284,32 @@ private struct CardFrame: ViewModifier {
                 RoundedRectangle(cornerRadius: DS.Radius.card)
                     .strokeBorder(isOverdue ? DS.Palette.cardOverdueBorder : DS.Palette.cardBorder, lineWidth: DS.Stroke.thin)
             )
+    }
+}
+
+/// 누를 수 있는 카드 제목. 마우스를 올리면 밑줄과 손가락 커서를 보인다.
+private struct TitleLink: View {
+    let title: String
+    let open: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: open) {
+            Text(title)
+                .font(DS.Typography.title)
+                .underline(hovering)
+                .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.plain)
+        .help(BriefingCopy.openOriginal)
+        .onHover { inside in
+            hovering = inside
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .onDisappear {
+            // 마우스를 올린 채 카드가 사라지면 밀어 넣은 커서를 되돌린다.
+            if hovering { NSCursor.pop() }
+        }
     }
 }

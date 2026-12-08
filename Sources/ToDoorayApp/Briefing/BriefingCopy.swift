@@ -91,6 +91,8 @@ enum BriefingCopy {
     static let new = "신규"
     static let original = "원문"
     static func original(_ number: Int) -> String { "원문 \(number)" }
+    /// 누를 수 있는 카드 제목의 도움말.
+    static let openOriginal = "원문 열기"
     static func doneState(time: String) -> String { "처리함 · \(time)" }
     static func notTodoLine(_ title: String) -> String { "뺌 · \(title)" }
     static func due(_ when: String) -> String { when.hasSuffix("까지") ? when : "\(when)까지" }

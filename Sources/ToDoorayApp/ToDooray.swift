@@ -86,7 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openMemory: { [weak self, weak memoryWindow] in
                 self?.panel?.close()
                 Task { await memoryWindow?.show() }
-            }
+            },
+            openSource: { [weak model] url in model?.openSourceLink(url) }
         )
         // 감시기가 저장한 브리핑과 보탠 메모리가 브리핑 탭에 바로 보이게 한다.
         model.onBriefingStored = { [weak briefingFeed] in

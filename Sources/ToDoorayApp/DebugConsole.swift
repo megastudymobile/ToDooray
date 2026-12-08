@@ -159,6 +159,9 @@ import DooraySync
 /// 상태, 확인 요청 버블(`questions`)과 판단 규칙 제안(`suggestion`), 명령을 받은 때부터 응답까지의
 /// `elapsedMs`가 들어 있다.
 ///
+/// 카드의 제목이나 "원문"을 누르면 주소를 열지 않고 {"type":"openedSource","url":…} 한 줄을 출력한다.
+/// 메신저 주소는 두레이 메신저 앱이 있으면 앱 주소로 바뀐 뒤 나온다.
+///
 /// 브리핑 메모리(`MemoryConsole.swift`). 메모리 파일은 `TODOORAY_BRIEFINGS` 폴더의 `memory.json`이다:
 ///
 ///     memory                           {"type":"memory","memory":{…},"page":{…},"error":…}: 저장된 메모리(파일과
@@ -252,6 +255,7 @@ final class DebugConsole {
             }
             emit(WatchEventLine(event))
         }
+        model.onOpenSource = { [weak self] url in self?.emit(OpenedSourceEvent(url: url.absoluteString)) }
     }
 
     private func openTask(_ id: String) -> DoorayTask? {
@@ -978,6 +982,12 @@ private struct BriefingStateInput: Decodable {
             return nil
         }
     }
+}
+
+/// 카드의 제목이나 "원문"을 눌러 열 주소. 콘솔 실행에서는 실제로 열지 않는다.
+private struct OpenedSourceEvent: Encodable {
+    let type = "openedSource"
+    let url: String
 }
 
 private struct NotifiedEvent: Encodable {

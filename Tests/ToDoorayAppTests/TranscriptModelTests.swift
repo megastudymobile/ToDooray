@@ -125,15 +125,33 @@ private extension [TranscriptRow] {
         #expect(full.chips.last?.text == "확인 못 함 · 메일, Slack")
     }
 
-    @Test func aMergedCardShowsEverySourceAndOneTaskLink() throws {
+    @Test func aMergedCardLinksEachSourceAndItsTitleOpensTheFirst() throws {
         let full = try #require(rows(try record("day-full"), now: Self.fullDayNow).fullBubbles.first)
         let merged = try #require(full.cards.first { $0.title == "배포 일정 회신" })
         #expect(merged.sources == [.task, .chat])
         #expect(merged.ref == ref("task:15"))
-        #expect(merged.links == [TodoCard.SourceLink(label: "원문", url: URL(string: "https://example.dooray.com/project/tasks/15")!)])
+        let task = URL(string: "https://example.dooray.com/project/tasks/15")!
+        let room = URL(string: "https://example.dooray.com/messenger/channel/2001/log/3101")!
+        #expect(merged.links == [TodoCard.SourceLink(label: "원문 1", url: task), TodoCard.SourceLink(label: "원문 2", url: room)])
+        #expect(merged.titleLink == task)
         #expect(merged.origin == "예시-프로젝트/15 · 10:12")
-        // 메신저와 메일 참조에는 링크가 없다.
-        #expect(full.cards.first { $0.title == "보안 교육 수료 여부 회신" }?.links == [])
+    }
+
+    @Test func slackOpensItsChannelAndMailHasNoLink() throws {
+        let full = try #require(rows(try record("day-full"), now: Self.fullDayNow).fullBubbles.first)
+        let slack = try #require(full.cards.first { $0.title == "앱 버전 확인" })
+        #expect(slack.links == [TodoCard.SourceLink(label: "원문", url: URL(string: "https://slack.com/app_redirect?channel=CEXAMPLE")!)])
+        let mail = try #require(full.cards.first { $0.title == "보안 교육 수료 여부 회신" })
+        #expect(mail.links == [])
+        #expect(mail.titleLink == nil)
+    }
+
+    @Test func withoutADoorayAddressOnlySlackHasALink() throws {
+        let day = try record("day-full")
+        let made = TranscriptModel.make(record: day, carryover: nil, webBase: nil, now: at(Self.fullDayNow), timeZone: seoulZone)
+        let full = try #require(made.fullBubbles.first)
+        #expect(full.cards.first { $0.title == "배포 일정 회신" }?.links == [])
+        #expect(full.cards.first { $0.title == "앱 버전 확인" }?.links.count == 1)
     }
 
     @Test func undoCancelsTheLatestActionOnThatReference() throws {

@@ -24,6 +24,8 @@ enum TranscriptAction: Equatable {
     /// 판단 규칙 제안의 "이번만".
     case dismissRule
     case openMemory
+    /// 카드의 제목이나 "원문"을 눌렀다. 원문 주소를 연다.
+    case openSource(URL)
 }
 
 /// 패널의 브리핑 탭이 쓰는 피드와 동작. 탭을 고르고 패널을 여는 일은 `PanelController`가 한다.
@@ -34,19 +36,22 @@ final class BriefingTab {
     private let briefNow: () -> Void
     private let checkNow: () -> Void
     private let openMemory: () -> Void
+    private let openSource: (URL) -> Void
 
     init(
         feed: BriefingFeed,
         openSettings: @escaping () -> Void,
         briefNow: @escaping () -> Void = {},
         checkNow: @escaping () -> Void = {},
-        openMemory: @escaping () -> Void = {}
+        openMemory: @escaping () -> Void = {},
+        openSource: @escaping (URL) -> Void = { _ in }
     ) {
         self.feed = feed
         self.openSettings = openSettings
         self.briefNow = briefNow
         self.checkNow = checkNow
         self.openMemory = openMemory
+        self.openSource = openSource
     }
 
     /// `day`(nil이면 오늘)와 메모리를 읽는다. `focus`를 주면 탭이 그 브리핑으로 스크롤한다.
@@ -96,6 +101,8 @@ final class BriefingTab {
             feed.dismissSuggestion()
         case .openMemory:
             openMemory()
+        case .openSource(let url):
+            openSource(url)
         }
     }
 }

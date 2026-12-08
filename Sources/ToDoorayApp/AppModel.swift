@@ -75,6 +75,8 @@ final class AppModel {
     #if DEBUG
     /// 디버그 콘솔이 감시기의 일을 한 줄씩 출력한다.
     @ObservationIgnored var onWatchEvent: ((WatchEvent) -> Void)?
+    /// 디버그 콘솔이 원문을 실제로 열지 않고 열 주소만 출력한다.
+    @ObservationIgnored var onOpenSource: ((URL) -> Void)?
     /// 시계가 멈춰 있으면 분 단위 heartbeat는 감시기를 돌리지 않는다. 같은 시각을 되풀이해 읽을
     /// 뿐이기 때문이다. 콘솔의 `briefing tick`이 시계를 옮기며 돌린다.
     @ObservationIgnored private var clockFrozen = false
@@ -429,6 +431,36 @@ final class AppModel {
 
     func webURL(for task: DoorayTask) -> URL? {
         settings.webBase.map(task.webURL(tenant:))
+    }
+
+    /// 브리핑 카드의 원문을 연다. 메신저 주소는 두레이 메신저 앱이 있으면 앱으로 열고, 앱이 없거나
+    /// 내 멤버 ID를 읽지 못하면 브라우저로 연다.
+    func openSourceLink(_ url: URL) {
+        guard SourceLinks.isMessenger(url), Self.hasMessengerApp, let client else {
+            open(url)
+            return
+        }
+        Task {
+            let memberID = try? await client.myMemberID()
+            let appURL = memberID.flatMap { SourceLinks.messengerAppURL(for: url, memberID: $0) }
+            open(appURL ?? url)
+        }
+    }
+
+    private func open(_ url: URL) {
+        #if DEBUG
+        if let onOpenSource {
+            onOpenSource(url)
+            return
+        }
+        #endif
+        NSWorkspace.shared.open(url)
+    }
+
+    /// 두레이 메신저 앱 주소를 열 앱이 이 Mac에 있는가.
+    private static var hasMessengerApp: Bool {
+        guard let probe = URL(string: "\(SourceLinks.messengerAppScheme)://") else { return false }
+        return NSWorkspace.shared.urlForApplication(toOpen: probe) != nil
     }
 
     #if DEBUG

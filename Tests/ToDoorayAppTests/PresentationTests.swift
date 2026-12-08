@@ -7,8 +7,10 @@ private func loaded(_ tasks: [DoorayTask], fetchedAt: Date = noon) -> AppState {
     .loaded(Snapshot(tasks: tasks, projects: [], fetchedAt: fetchedAt))
 }
 
-private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = .showAll) -> StatusTitle {
-    StatusTitle.make(state: state, filter: filter, now: now, calendar: seoul)
+private func title(
+    _ state: AppState, at now: Date = noon, filter: TaskFilter = .showAll, display: TaskDisplay = TaskDisplay()
+) -> StatusTitle {
+    StatusTitle.make(state: state, filter: filter, display: display, now: now, calendar: seoul)
 }
 
 @Suite struct StatusTitleTests {
@@ -71,8 +73,10 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
 }
 
 @Suite struct PanelModelTests {
-    private func panel(_ state: AppState, at now: Date = noon, filter: TaskFilter = .showAll) -> PanelModel {
-        PanelModel.make(state: state, filter: filter, now: now, calendar: seoul)
+    private func panel(
+        _ state: AppState, at now: Date = noon, filter: TaskFilter = .showAll, display: TaskDisplay = TaskDisplay()
+    ) -> PanelModel {
+        PanelModel.make(state: state, filter: filter, display: display, now: now, calendar: seoul)
     }
 
     @Test func headerShowsTheDayAndEveryOpenTask() throws {
@@ -81,7 +85,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
     }
 
     @Test func todayListHoldsEverythingButUpcomingTasksNotStartedInContractOrder() throws {
-        guard case .tasks(let today, let next) = panel(loaded(try basicTasks())).body else {
+        guard case .tasks(let today, _, let next) = panel(loaded(try basicTasks())).body else {
             Issue.record("expected a task list")
             return
         }
@@ -115,7 +119,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
             task("3", due: "2026-11-21T09:00:00+09:00"),
             task("4", state: .working),
         ])
-        guard case .tasks(let today, let next) = panel(state).body else {
+        guard case .tasks(let today, _, let next) = panel(state).body else {
             Issue.record("expected a task list")
             return
         }
@@ -134,7 +138,8 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
             task("4", due: "2026-11-17T18:00:00+09:00"),
             task("5", due: "2025-12-31T18:00:00+09:00"),
         ])
-        guard case .tasks(let today, _) = panel(state).body else {
+        // 문구 형식만 본다. 1년 전 마감도 `today`에 남도록 접기를 끈다.
+        guard case .tasks(let today, _, _) = panel(state, display: TaskDisplay(staleAfterDays: nil)).body else {
             Issue.record("expected a task list")
             return
         }
@@ -153,7 +158,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
             task("2", due: "2027-01-04T09:30:00+09:00"),
             task("3", due: "2027-01-05T09:30:00+09:00"),
         ])
-        guard case .tasks(let today, let next) = panel(state).body else {
+        guard case .tasks(let today, _, let next) = panel(state).body else {
             Issue.record("expected a task list")
             return
         }
@@ -162,7 +167,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
         #expect(next?.moreCount == 2)
 
         let later = loaded([task("2", due: "2027-01-04T09:30:00+09:00")])
-        guard case .tasks(_, let nextYear) = panel(later).body else {
+        guard case .tasks(_, _, let nextYear) = panel(later).body else {
             Issue.record("expected a task list")
             return
         }
@@ -212,7 +217,7 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
         ])
         let model = panel(state, filter: filter)
         #expect(model.header.openCount == 2)
-        guard case .tasks(let today, let next) = model.body else {
+        guard case .tasks(let today, _, let next) = model.body else {
             Issue.record("expected a task list")
             return
         }
@@ -247,6 +252,83 @@ private func title(_ state: AppState, at now: Date = noon, filter: TaskFilter = 
         let everything = TaskFilter.showAll.pickingEvery(TaskFilter.showAll.choices(tasks: tasks, projects: [], loadedMilestones: [:]))
         #expect(panel(loaded(tasks), filter: everything).filterNote == "필터 적용 중 · 숨긴 업무 0건")
         #expect(panel(.loading, filter: everything).filterNote == nil)
+    }
+
+    // MARK: 오래 밀린 업무와 직접 숨긴 업무
+
+    /// 11/1 마감(18일 지남), 11/18 마감(어제), 마감 없음.
+    private var lateTasks: [DoorayTask] {
+        [
+            task("1", due: "2026-11-01T18:00:00+09:00"),
+            task("2", due: "2026-11-18T18:00:00+09:00"),
+            task("3"),
+        ]
+    }
+
+    @Test func overdueTasksOlderThanTheThresholdFoldIntoTheirOwnGroup() {
+        let model = panel(loaded(lateTasks))
+        guard case .tasks(let today, let stale, _) = model.body else {
+            Issue.record("expected a task list")
+            return
+        }
+        #expect(today.map(\.id) == ["2", "3"])
+        #expect(stale?.rows.map(\.id) == ["1"])
+        #expect(stale?.title == "오래 밀린 업무 1건 · 14일 넘게 마감 지남")
+        #expect(stale?.rows.first?.detail == "FE-1 · 마감 지남 · 11월 1일 18:00")
+        // 접은 업무도 남은 업무다.
+        #expect(model.header.openCount == 3)
+    }
+
+    @Test func foldingOffKeepsEveryOverdueTaskInToday() {
+        let model = panel(loaded(lateTasks), display: TaskDisplay(staleAfterDays: nil))
+        guard case .tasks(let today, let stale, _) = model.body else {
+            Issue.record("expected a task list")
+            return
+        }
+        #expect(today.map(\.id) == ["1", "2", "3"])
+        #expect(stale == nil)
+        #expect(title(loaded(lateTasks), display: TaskDisplay(staleAfterDays: nil)).full == "마감 지남 2건")
+    }
+
+    @Test func theMenuBarCountsOnlyRecentlyOverdueTasks() {
+        #expect(title(loaded(lateTasks)) == StatusTitle(symbol: .normal, full: "마감 지남 1건", compact: "3"))
+        // 마감 지남이 모두 오래 밀린 업무면 남은 업무 수를 쓴다.
+        #expect(title(loaded([task("1", due: "2026-11-01T18:00:00+09:00")])) == StatusTitle(symbol: .normal, full: "할 일 1건", compact: "1"))
+    }
+
+    @Test func aHiddenTaskLeavesTheListTheCountsAndTheMenuBar() {
+        var display = TaskDisplay()
+        display.hide(lateTasks[1], .untilDueChanges, now: noon, calendar: seoul)
+        let model = panel(loaded(lateTasks), display: display)
+        guard case .tasks(let today, let stale, _) = model.body else {
+            Issue.record("expected a task list")
+            return
+        }
+        #expect(today.map(\.id) == ["3"])
+        #expect(stale?.rows.map(\.id) == ["1"])
+        #expect(model.header.openCount == 2)
+        #expect(model.userHiddenNote == "직접 숨긴 업무 1건")
+        #expect(model.filterNote == nil)
+        #expect(title(loaded(lateTasks), display: display) == StatusTitle(symbol: .normal, full: "할 일 2건", compact: "2"))
+    }
+
+    @Test func theHiddenNoteCountsOnlyTasksTheFilterLetsThrough() {
+        var display = TaskDisplay()
+        display.hide(lateTasks[1], .untilDueChanges, now: noon, calendar: seoul)
+        let filter = TaskFilter(projects: [:])
+        let model = panel(loaded(lateTasks), filter: filter, display: display)
+        #expect(model.body == .allDone)
+        #expect(model.userHiddenNote == nil)
+        #expect(model.filterNote == "필터 적용 중 · 숨긴 업무 3건")
+    }
+
+    @Test func hidingEveryTaskIsAllDoneWithTheNote() {
+        var display = TaskDisplay()
+        display.hide(task("3"), .untilDueChanges, now: noon, calendar: seoul)
+        let model = panel(loaded([task("3")]), display: display)
+        #expect(model.body == .allDone)
+        #expect(model.header.openCount == 0)
+        #expect(model.userHiddenNote == "직접 숨긴 업무 1건")
     }
 
     @Test func anEmptyListIsAllDone() {

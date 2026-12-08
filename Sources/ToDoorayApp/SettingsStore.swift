@@ -25,6 +25,7 @@ final class SettingsStore {
     private struct MemoryValues {
         var settings: Settings
         var filter: TaskFilter
+        var display = TaskDisplay()
         var briefing: BriefingPreferences
         var mail: MailAccountSettings
         var mailPassword: MailPassword?
@@ -32,6 +33,7 @@ final class SettingsStore {
 
     private static let account = "dooray-api-token"
     private static let filterKey = "taskFilter"
+    private static let displayKey = "taskDisplay"
     private static let briefingKey = "briefing"
     private static let mailKey = "mailAccount"
     private static let log = Logger(subsystem: "ToDooray", category: "settings")
@@ -102,6 +104,32 @@ final class SettingsStore {
             backend = .memory(values)
         case .system(let defaults, _):
             defaults.set(try? JSONEncoder().encode(filter), forKey: Self.filterKey)
+        }
+    }
+
+    /// 직접 숨긴 업무와 오래 밀린 업무의 기준. 저장한 적이 없거나 읽을 수 없으면 기본값(14일, 숨김 없음)이다.
+    func loadDisplay() -> TaskDisplay {
+        switch backend {
+        case .memory(let values):
+            return values.display
+        case .system(let defaults, _):
+            guard let data = defaults.data(forKey: Self.displayKey) else { return TaskDisplay() }
+            do {
+                return try JSONDecoder().decode(TaskDisplay.self, from: data)
+            } catch {
+                Self.log.error("Ignoring unreadable task display options: \(error)")
+                return TaskDisplay()
+            }
+        }
+    }
+
+    func saveDisplay(_ display: TaskDisplay) {
+        switch backend {
+        case .memory(var values):
+            values.display = display
+            backend = .memory(values)
+        case .system(let defaults, _):
+            defaults.set(try? JSONEncoder().encode(display), forKey: Self.displayKey)
         }
     }
 
@@ -219,6 +247,8 @@ final class SettingsStore {
         let webBase: String?
         let token: String?
         let filter: TaskFilter?
+        /// 직접 숨긴 업무와 오래 밀린 업무의 기준. 콘솔 `display`와 같은 JSON이다.
+        let display: TaskDisplay?
         /// 브리핑 탭의 값. 콘솔 `briefing settings`와 같은 JSON이다.
         let briefing: BriefingPreferences?
         /// 연결 탭의 메일 계정. 비밀번호는 `mailPassword`에 따로 둔다. 둘 다 지어낸 값만 쓴다.
@@ -237,7 +267,7 @@ final class SettingsStore {
             token: file.token.flatMap { APIToken($0) }
         )
         return MemoryValues(
-            settings: settings, filter: file.filter ?? .showAll, briefing: file.briefing ?? .off,
+            settings: settings, filter: file.filter ?? .showAll, display: file.display ?? TaskDisplay(), briefing: file.briefing ?? .off,
             mail: file.mail ?? MailAccountSettings(), mailPassword: file.mailPassword.flatMap(MailPassword.init)
         )
     }

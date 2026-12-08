@@ -9,7 +9,8 @@ Usage:
 
 It prints "LISTENING <port>" once bound. Port 0 picks a free port.
 
-  GET /__mock/requests   every request served so far, as [{path, query, status}]
+  GET /__mock/requests   every request served so far, as [{method, path, query, status, body}].
+                         body is the parsed JSON a PUT or POST sent, and absent otherwise
   GET /__mock/unmatched  the requests that matched no route
 
   GET /releases/latest   fixtures/releases/latest.json, standing in for GitHub's latest release
@@ -41,21 +42,23 @@ class Scenario:
                 }
                 for response in request["responses"]
             ]
-            self.routes.append({"path": request["path"], "query": request.get("query", {}),
-                                "responses": responses, "hits": 0})
+            self.routes.append({"method": request.get("method", "GET"), "path": request["path"],
+                                "query": request.get("query", {}), "responses": responses, "hits": 0})
         self.lock = threading.Lock()
         self.requests = []
         self.unmatched = []
 
-    def respond(self, path, query, authorization):
+    def respond(self, method, path, query, authorization, body=None):
         with self.lock:
-            entry = {"path": path, "query": query}
+            entry = {"method": method, "path": path, "query": query}
+            if body is not None:
+                entry["body"] = body
             self.requests.append(entry)
             if authorization != self.authorization:
                 entry["status"] = 401
                 return 401, {}, b"", 0
             for route in self.routes:
-                if route["path"] == path and query_matches(route["query"], query):
+                if route["method"] == method and route["path"] == path and query_matches(route["query"], query):
                     response = route["responses"][min(route["hits"], len(route["responses"]) - 1)]
                     route["hits"] += 1
                     entry["status"] = response["status"]
@@ -86,8 +89,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {}, json.dumps(self.scenario.requests).encode())
         if url.path == "/__mock/unmatched":
             return self.reply(200, {}, json.dumps(self.scenario.unmatched).encode())
+        self.serve("GET", url)
+
+    def do_PUT(self):
+        self.serve("PUT", urlsplit(self.path))
+
+    def do_POST(self):
+        self.serve("POST", urlsplit(self.path))
+
+    def serve(self, method, url):
+        sent = None
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            raw = self.rfile.read(length)
+            try:
+                sent = json.loads(raw)
+            except ValueError:
+                sent = raw.decode("utf-8", "replace")
         query = dict(parse_qsl(url.query, keep_blank_values=True))
-        status, headers, body, delay = self.scenario.respond(url.path, query, self.headers.get("Authorization"))
+        status, headers, body, delay = self.scenario.respond(method, url.path, query, self.headers.get("Authorization"), sent)
         time.sleep(delay)
         self.reply(status, headers, body)
 

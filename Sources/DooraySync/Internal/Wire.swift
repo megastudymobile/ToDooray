@@ -252,7 +252,12 @@ enum Endpoint: Sendable {
     case changedPosts(ProjectID, updatedSince: String)
     /// 최신 댓글 순. 크기는 페이지 값이 정한다.
     case comments(ProjectID, postID: String)
+    /// 업무 하나. 읽기(GET)와 고치기(PUT)가 같은 경로다.
     case post(ProjectID, postID: String)
+    /// 업무 완료(POST). 모든 담당자의 상태가 완료로 바뀐다.
+    case setDone(ProjectID, postID: String)
+    /// 댓글 남기기(POST).
+    case newComment(ProjectID, postID: String)
 
     /// `base` may carry a path prefix, so the path is appended to it.
     func url(base: URL, page: Page?) -> URL {
@@ -288,6 +293,10 @@ enum Endpoint: Sendable {
             query.append(URLQueryItem(name: "order", value: "-createdAt"))
         case .post(let project, let post):
             path = "project/v1/projects/\(project)/posts/\(post)"
+        case .setDone(let project, let post):
+            path = "project/v1/projects/\(project)/posts/\(post)/set-done"
+        case .newComment(let project, let post):
+            path = "project/v1/projects/\(project)/posts/\(post)/logs"
         }
         if let page {
             query.append(URLQueryItem(name: "page", value: String(page.index)))

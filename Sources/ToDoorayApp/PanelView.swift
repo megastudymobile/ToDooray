@@ -13,10 +13,22 @@ struct PanelView: View {
     static let shadowMargin: CGFloat = 24
 
     var body: some View {
-        let content = PanelModel.make(state: model.state, filter: model.filter, now: model.now, calendar: .current)
+        let content = PanelModel.make(state: model.state, filter: model.filter, display: model.display, now: model.now, calendar: .current)
+        let menu = RowMenu(now: model.now, locked: model.taskEdit?.isSending == true)
         VStack(spacing: DS.Space.s10) {
             HeaderCard(header: content.header)
-            BodyCard(content: content.body, footer: content.footer, filterNote: content.filterNote, perform: perform)
+            BodyCard(
+                content: content.body,
+                footer: content.footer,
+                filterNote: content.filterNote,
+                userHiddenNote: content.userHiddenNote,
+                menu: menu,
+                sort: model.display.sort,
+                perform: perform
+            )
+            if let edit = model.taskEdit {
+                EditCard(edit: edit, now: model.now, perform: perform)
+            }
             BriefingLine(model: model, perform: perform)
             BottomBar(isSyncing: model.isSyncing, canRefresh: model.canRefresh, update: model.update.release, perform: perform)
         }
@@ -112,17 +124,27 @@ private struct BodyCard: View {
     let content: PanelModel.Body
     let footer: String?
     let filterNote: String?
+    let userHiddenNote: String?
+    let menu: RowMenu
+    let sort: TaskSort
     let perform: (PanelAction) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s12) {
             switch content {
-            case .tasks(let today, let next):
-                Text(Copy.todaySection).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
+            case .tasks(let today, let stale, let next):
+                HStack(spacing: DS.Space.s8) {
+                    Text(Copy.todaySection).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
+                    Spacer(minLength: 0)
+                    SortMenu(sort: sort, perform: perform)
+                }
                 if today.isEmpty {
                     Text(Copy.nothingToday).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary)
                 } else {
-                    TaskList(rows: today, perform: perform)
+                    TaskList(rows: today, menu: menu, perform: perform)
+                }
+                if let stale {
+                    StaleSection(group: stale, menu: menu, perform: perform)
                 }
                 if let next {
                     Divider()
@@ -142,13 +164,21 @@ private struct BodyCard: View {
             case .authFailed:
                 SetupNotice(message: Copy.authFailed, perform: perform)
             }
-            if footer != nil || filterNote != nil {
+            if footer != nil || filterNote != nil || userHiddenNote != nil {
                 VStack(alignment: .leading, spacing: DS.Space.s2) {
                     if let footer {
                         Text(footer).foregroundStyle(DS.Palette.labelTertiary)
                     }
                     if let filterNote {
                         Text(filterNote).foregroundStyle(DS.Palette.labelSecondary)
+                    }
+                    if let userHiddenNote {
+                        // 숨긴 업무는 설정 창의 목록에서 다시 보이게 할 수 있다.
+                        Button { perform(.openHiddenTasks) } label: {
+                            Text(userHiddenNote).foregroundStyle(DS.Palette.labelSecondary).underline()
+                        }
+                        .buttonStyle(.plain)
+                        .help(Copy.userHiddenHelp)
                     }
                 }
                 .font(DS.Typography.small)
@@ -158,18 +188,55 @@ private struct BodyCard: View {
     }
 }
 
-private struct TaskList: View {
-    let rows: [PanelModel.Row]
+/// 오래 밀린 업무 묶음. 처음에는 접혀 있고, 머리 줄을 누르면 펼친다. 펼친 상태는 패널을 다시 열면 접힌다.
+private struct StaleSection: View {
+    let group: PanelModel.StaleGroup
+    let menu: RowMenu
     let perform: (PanelAction) -> Void
 
-    private static let maxVisibleRows = 8
+    /// 펼쳐도 패널이 화면을 넘지 않게 이 줄 수를 넘으면 스크롤한다.
+    private static let maxVisibleRows = 5
+
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s8) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: DS.Space.s6) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(DS.Typography.smallStrong)
+                        .frame(width: 12)
+                    Text(group.title).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(DS.Typography.callout)
+                .foregroundStyle(DS.Palette.labelSecondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "펼침" : "접힘")
+            if expanded {
+                TaskList(rows: group.rows, quiet: true, maxVisibleRows: Self.maxVisibleRows, menu: menu, perform: perform)
+            }
+        }
+    }
+}
+
+private struct TaskList: View {
+    let rows: [PanelModel.Row]
+    /// 오래 밀린 업무처럼 덜 눈에 띄게 그릴 목록.
+    var quiet = false
+    var maxVisibleRows = 8
+    let menu: RowMenu
+    let perform: (PanelAction) -> Void
+
     /// A one-line subject, its detail line and the row's insets.
     private static let rowHeight: CGFloat = 42
     private static let rowSpacing = DS.Space.s4
 
     var body: some View {
-        if rows.count > Self.maxVisibleRows {
-            let visible = CGFloat(Self.maxVisibleRows)
+        if rows.count > maxVisibleRows {
+            let visible = CGFloat(maxVisibleRows)
             ScrollView {
                 stack
             }
@@ -185,15 +252,55 @@ private struct TaskList: View {
     private var stack: some View {
         VStack(alignment: .leading, spacing: Self.rowSpacing) {
             ForEach(rows) { row in
-                TaskRow(row: row) { perform(.openTask(row.task)) }
+                TaskRow(row: row, quiet: quiet, menu: menu, perform: perform)
             }
         }
     }
 }
 
+/// "오늘" 제목 오른쪽의 정렬 메뉴. 고른 정렬에 체크 표시가 붙는다.
+private struct SortMenu: View {
+    let sort: TaskSort
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        Menu {
+            Picker(Copy.sortMenu, selection: Binding(get: { sort }, set: { perform(.setSort($0)) })) {
+                ForEach(TaskSort.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: DS.Space.s4) {
+                Image(systemName: "arrow.up.arrow.down")
+                Text(sort.title)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .font(DS.Typography.captionStrong)
+        .foregroundStyle(DS.Palette.labelSecondary)
+        .help(Copy.sortMenu)
+        .accessibilityLabel("\(Copy.sortMenu): \(sort.title)")
+    }
+}
+
+/// 업무 줄의 우클릭 메뉴가 쓰는 값.
+private struct RowMenu {
+    /// 마감 프리셋의 기준 시각.
+    let now: Date
+    /// 다른 고치기를 보내는 중이면 고치기 메뉴를 막는다.
+    let locked: Bool
+}
+
 private struct TaskRow: View {
     let row: PanelModel.Row
-    let open: () -> Void
+    let quiet: Bool
+    let menu: RowMenu
+    let perform: (PanelAction) -> Void
 
     /// Room for the hover highlight around the row. The list takes it back at its edges.
     static let horizontalInset = DS.Space.s6
@@ -202,16 +309,16 @@ private struct TaskRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: open) {
+        Button { perform(.openTask(row.task)) } label: {
             HStack(spacing: DS.Space.s10) {
-                RoundedRectangle(cornerRadius: DS.Radius.bar).fill(row.urgency.color).frame(width: 3.5)
+                RoundedRectangle(cornerRadius: DS.Radius.bar).fill(quiet ? DS.Palette.barNone : row.urgency.color).frame(width: 3.5)
                 VStack(alignment: .leading, spacing: DS.Space.s2) {
                     Text(row.subject)
                         .font(DS.Typography.headline)
                         .lineLimit(2)
                     Text(row.detail)
                         .font(DS.Typography.caption)
-                        .foregroundStyle(row.urgency == .overdue ? DS.Palette.danger : DS.Palette.labelSecondary)
+                        .foregroundStyle(row.urgency == .overdue && !quiet ? DS.Palette.danger : DS.Palette.labelSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -224,6 +331,128 @@ private struct TaskRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .contextMenu {
+            let task = row.task
+            Menu(Copy.changeDueMenu) {
+                ForEach(DuePreset.choices(for: task, now: menu.now, calendar: .current), id: \.preset) { choice in
+                    Button(Copy.duePreset(choice.preset, due: choice.due, calendar: .current)) {
+                        perform(.changeDue(task, choice.due))
+                    }
+                }
+                Divider()
+                Button(Copy.pickDueMenu) { perform(.pickDue(task)) }
+                if task.dueDate != nil {
+                    Button(Copy.removeDueMenu) { perform(.changeDue(task, nil)) }
+                }
+            }
+            .disabled(menu.locked)
+            Button(Copy.completeMenu) { perform(.beginEdit(.confirmingDone(task))) }
+                .disabled(menu.locked)
+            Divider()
+            ForEach(TaskDisplay.HideOption.allCases, id: \.self) { option in
+                Button(option.title) { perform(.hide(task, option)) }
+            }
+        }
+    }
+}
+
+/// 패널 안의 업무 고치기 카드: 완료 확인, 보내는 중, 결과. 날짜 고르기는 알럿(`DueDateAlert`)으로 띄운다.
+private struct EditCard: View {
+    let edit: TaskEdit
+    let now: Date
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        Group {
+            switch edit {
+            case .confirmingDone(let task):
+                CompleteForm(task: task, perform: perform).id(task.id)
+            case .sending(let task, let action):
+                HStack(spacing: DS.Space.s8) {
+                    ProgressView().controlSize(.small)
+                    Text(Copy.editSending(task, action)).font(DS.Typography.body)
+                }
+            case .finished(let outcome):
+                EditResult(symbol: "checkmark.circle", message: Copy.editOutcome(outcome, calendar: .current), perform: perform) {
+                    if case .moved = outcome {
+                        Button(Copy.editUndo) { perform(.undoDueChange) }.controlSize(.small)
+                    }
+                }
+            case .failed(let task, let failure):
+                EditResult(symbol: "exclamationmark.triangle", message: Copy.editFailure(task, failure), perform: perform) {
+                    Button(Copy.editOpenInDooray) { perform(.openTask(task)) }.controlSize(.small)
+                }
+            }
+        }
+        .modifier(Card())
+    }
+}
+
+/// 고친 결과 한 줄과 닫기 단추.
+private struct EditResult<Actions: View>: View {
+    let symbol: String
+    let message: String
+    let perform: (PanelAction) -> Void
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
+            HStack(alignment: .top, spacing: DS.Space.s8) {
+                Image(systemName: symbol).foregroundStyle(DS.Palette.labelSecondary)
+                Text(message).font(DS.Typography.body).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { perform(.dismissEdit) } label: {
+                    Image(systemName: "xmark")
+                        .font(DS.Typography.smallStrong)
+                        .foregroundStyle(DS.Palette.labelSecondary)
+                }
+                .buttonStyle(.plain)
+                .help(Copy.editDismiss)
+                .accessibilityLabel(Copy.editDismiss)
+            }
+            HStack(spacing: DS.Space.s8) {
+                actions()
+            }
+        }
+    }
+}
+
+/// "완료로 바꾸기…"의 확인과 남길 댓글.
+private struct CompleteForm: View {
+    let task: DoorayTask
+    let perform: (PanelAction) -> Void
+    @State private var comment = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
+            EditFormTitle(title: Copy.completeTitle, task: task)
+            Text(Copy.completeWarning).font(DS.Typography.callout).foregroundStyle(DS.Palette.labelSecondary)
+            TextField(Copy.completeCommentPlaceholder, text: $comment, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+            HStack(spacing: DS.Space.s8) {
+                Spacer(minLength: 0)
+                Button(Copy.editCancel) { perform(.dismissEdit) }
+                Button(Copy.completeConfirm) { perform(.complete(task, comment: comment)) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.small)
+        }
+    }
+}
+
+private struct EditFormTitle: View {
+    let title: String
+    let task: DoorayTask
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s2) {
+            Text(title).font(DS.Typography.bodyStrong)
+            Text(Copy.editTarget(task))
+                .font(DS.Typography.caption)
+                .foregroundStyle(DS.Palette.labelSecondary)
+                .lineLimit(1)
+        }
     }
 }
 

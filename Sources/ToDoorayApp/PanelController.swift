@@ -4,6 +4,23 @@ import SwiftUI
 
 enum PanelAction: Equatable {
     case openTask(DoorayTask)
+    /// 업무 줄의 우클릭 메뉴. 고른 기간 동안 그 업무를 숨긴다.
+    case hide(DoorayTask, TaskDisplay.HideOption)
+    /// "직접 숨긴 업무 n건" 줄. 설정 창의 숨긴 목록을 연다.
+    case openHiddenTasks
+    /// 우클릭 메뉴의 "완료로 바꾸기…". 패널 안에 확인 카드를 연다.
+    case beginEdit(TaskEdit)
+    /// 우클릭 메뉴의 "날짜 고르기…". 달력 알럿을 띄운다.
+    case pickDue(DoorayTask)
+    /// 마감을 바꾼다. nil이면 마감을 없앤다.
+    case changeDue(DoorayTask, Date?)
+    /// 완료 카드의 "완료로 바꾸기". 댓글이 비어 있으면 남기지 않는다.
+    case complete(DoorayTask, comment: String)
+    case undoDueChange
+    /// 고치기 카드의 취소·닫기.
+    case dismissEdit
+    /// "오늘" 제목 옆의 정렬 메뉴.
+    case setSort(TaskSort)
     case openDooray
     case openSettings
     case openBriefing
@@ -61,11 +78,15 @@ final class PanelController {
         panel.makeKey()
         installDismissal()
         onVisibilityChange?(true)
+        // 지난번에 열었을 때의 고치기 카드는 치운다. 보내는 중인 카드는 결과가 나올 때까지 둔다.
+        model.dismissEdit()
         model.refresh(.panelOpened)
     }
 
     func close() {
         guard isOpen else { return }
+        // 날짜 고르기 알럿은 패널에서 시작한 흐름이므로 함께 닫는다.
+        DueDateAlert.cancel()
         panel?.orderOut(nil)
         removeDismissal()
         onVisibilityChange?(false)
@@ -125,7 +146,10 @@ final class PanelController {
             eventMonitors.append(monitor)
         }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: mouseDown, handler: { [weak self] event in
-            if let self, !(self.frame?.contains(NSEvent.mouseLocation) ?? false) {
+            // 앱 안에서는 패널 밖을 누르면 닫는다. 메뉴 막대 아이콘은 그 동작에 맡긴다. 패널이 띄운
+            // 날짜 고르기 알럿을 누를 때는 닫지 않는다.
+            let onAlert = event.window != nil && event.window === DueDateAlert.window
+            if let self, !onAlert, !(self.frame?.contains(NSEvent.mouseLocation) ?? false) {
                 self.closeUnlessOnStatusItem()
             }
             return event

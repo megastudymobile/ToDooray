@@ -7,6 +7,16 @@ struct Snapshot: Equatable {
     /// Every project I belong to, so the filter can list one before it has a task.
     let projects: [DoorayProject]
     let fetchedAt: Date
+
+    /// 패널에서 고친 업무 하나를 바꾼 목록. 목록에 없는 업무면 그대로다.
+    func replacing(_ task: DoorayTask) -> Snapshot {
+        Snapshot(tasks: tasks.map { $0.id == task.id ? task : $0 }, projects: projects, fetchedAt: fetchedAt)
+    }
+
+    /// 패널에서 완료한 업무를 뺀 목록.
+    func removing(taskID: String) -> Snapshot {
+        Snapshot(tasks: tasks.filter { $0.id != taskID }, projects: projects, fetchedAt: fetchedAt)
+    }
 }
 
 enum AppState: Equatable {
@@ -32,6 +42,10 @@ enum AppState: Equatable {
         /// Settings were loaded or saved. `complete` means a token and a web address exist.
         case configured(complete: Bool)
         case synced(Result<OpenTasks, DoorayError>, at: Date)
+        /// 패널에서 업무의 마감을 바꿨다. 다음 동기화를 기다리지 않고 목록에 반영한다.
+        case taskChanged(DoorayTask)
+        /// 패널에서 업무를 완료했다. 열린 업무가 아니므로 목록에서 뺀다.
+        case taskClosed(id: String)
     }
 
     /// The only way the state changes.
@@ -54,6 +68,21 @@ enum AppState: Equatable {
             case (.loading, .failure(let error)), (.failed, .failure(let error)):
                 return .failed(error)
             }
+
+        case .taskChanged(let task):
+            return updatingSnapshot { $0.replacing(task) }
+
+        case .taskClosed(let id):
+            return updatingSnapshot { $0.removing(taskID: id) }
+        }
+    }
+
+    /// 목록이 있는 상태에서만 목록을 고친다. 실패 표시(`stale`)는 그대로 둔다.
+    private func updatingSnapshot(_ change: (Snapshot) -> Snapshot) -> AppState {
+        switch self {
+        case .loaded(let snapshot): .loaded(change(snapshot))
+        case .stale(let snapshot, let error): .stale(change(snapshot), error)
+        case .needsSetup, .loading, .failed, .authFailed: self
         }
     }
 }

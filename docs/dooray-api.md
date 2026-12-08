@@ -268,6 +268,51 @@ Dooray는 담당자마다 상태를 따로 가진다. 업무 전체는 진행 �
 
 `ScanWireTests`의 `plainTextMatchesTheCollector`로 확인한다.
 
+## 업무 고치기
+
+패널의 우클릭 메뉴가 업무의 마감을 바꾸고 업무를 완료로 바꾼다. 앱이 Dooray에 쓰는 곳은 이것뿐이다. 호출 형식은 dooray-slack-briefing 저장소의 Kotlin CLI 0.7.0(`DoorayHttpClient.kt`, `UpdateProjectPostTool.kt`, `ScheduleService.kt`)에서 확인했다. 마감 바꾸기는 2026-12-08에 실제 계정에서 담당자가 그룹인 업무로 확인했다. 처음에는 빈 키를 `null`로 적고 그룹 객체를 구성원 목록까지 통째로 보내 400을 받았고, 아래 형식으로 고친 뒤 반영됐다. 완료와 댓글은 실제 계정으로 보내 보지 않았다.
+
+| 목적 | 요청 |
+| --- | --- |
+| 업무 수정 | `PUT /project/v1/projects/{projectId}/posts/{postId}` |
+| 업무 완료 | `POST /project/v1/projects/{projectId}/posts/{postId}/set-done`. 본문이 없다 |
+| 댓글 남기기 | `POST /project/v1/projects/{projectId}/posts/{postId}/logs` |
+
+본문은 JSON이고 `Content-Type: application/json`을 붙인다. 응답은 `header.isSuccessful`만 본다.
+
+### 마감 바꾸기
+
+업무 수정은 업무 전체를 바꾼다. 그래서 마감 하나를 바꿀 때도 다음 순서를 지킨다.
+
+1. `GET /project/v1/projects/{projectId}/posts/{postId}`로 업무를 다시 읽는다.
+2. 읽은 `dueDate`가 패널이 보던 마감과 다르면 멈춘다(`conflict`). 다른 사람이 먼저 고쳤다.
+3. 읽은 값을 그대로 채우고 마감만 바꿔 `PUT`으로 보낸다.
+4. 다시 읽어 `dueDate`가 보낸 마감과 같은지 본다. 다르면 실패로 본다(`notApplied`).
+
+`PUT` 본문은 CLI와 같은 필드를 쓴다. CLI처럼 값이 없는 키는 보내지 않고, 마감을 없앨 때만 `dueDate`를 `null`로 적는다. Dooray가 400과 함께 `header.resultMessage`를 주면 그 이유를 실패 카드에 그대로 보여 준다.
+
+| 필드 | 값 |
+| --- | --- |
+| `users.to`, `users.cc` | 읽은 항목마다 `type`과 대상을 가리키는 값만 적는다. `member`는 `organizationMemberId`, `group`은 `projectMemberGroupId`, `emailUser`는 `emailAddress`와 `name`이다. 그룹의 구성원 목록(`members`)과 사람마다 다른 상태(`workflow`)는 보내지 않는다. 가리키는 값이 없는 항목이 있으면 담당자를 잃을 수 있으므로 보내지 않는다 |
+| `subject`, `body`, `startedAt`, `priority`, `estimatedDays` | 읽은 값. `priority`가 없으면 `none` |
+| `milestoneId` | 읽은 `milestone.id`. 없으면 키를 뺀다 |
+| `tagIds` | 읽은 `tags[].id` |
+| `version` | 읽은 값. Dooray의 조건부 갱신에 쓴다. 업무에 없으면 키를 뺀다 |
+| `dueDate` | 새 마감. 내 시간대의 오프셋을 붙인 ISO 8601(`2026-12-11T18:00:00+09:00`). 마감을 없애면 `null` |
+| `dueDateFlag` | 마감이 있으면 `true`, 없으면 `false` |
+
+`dueDateFlag`의 뜻은 공개 문서로 확인하지 못했다. 받은 업무에서 마감이 있는 업무만 `true`였으므로 그렇게 보낸다. 다시 읽기(4번)가 서버가 다르게 해석한 경우를 잡는다.
+
+메뉴의 날짜는 오늘을 기준으로 고른다. 원래 마감의 시각을 그대로 두고, 마감이 없던 업무는 18시로 한다.
+
+### 완료
+
+완료는 내 담당자 상태만이 아니라 모든 담당자의 상태를 완료로 바꾼다. 그래서 패널은 확인을 받고 보낸다. 댓글을 적으면 먼저 남기고, 댓글을 남기지 못하면 완료하지 않는다. 댓글 본문은 `{ "body": { "mimeType": "text/x-markdown", "content": "…" } }`이다.
+
+### 목록 반영
+
+성공하면 다음 동기화를 기다리지 않고 목록을 고친다. 바꾼 마감은 그 업무에 바로 적용하고, 완료한 업무는 목록에서 뺀다. 고치기가 끝나기 전에 시작한 동기화의 결과는 고치기 전의 목록일 수 있으므로 버리고 다시 받는다.
+
 ## 업무 웹 주소
 
 `https://{테넌트}.dooray.com/task/{projectId}/{postId}` 형식이다. 테넌트 주소는 API로 얻지 못하므로 설정에서 받는다.

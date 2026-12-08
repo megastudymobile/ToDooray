@@ -85,6 +85,10 @@ public enum DoorayError: Error, Sendable, Equatable {
     /// The body did not match the documented shape. The string names the field path.
     case invalidResponse(String)
     case cancelled
+    /// 업무 고치기: 패널이 본 마감과 Dooray의 지금 마감이 달라 바꾸지 않았다. 다른 사람이 먼저 고쳤다.
+    case conflict
+    /// 업무 고치기: 요청은 성공했는데 다시 읽은 업무가 요청과 다르다.
+    case notApplied
 
     /// The case name that `fixtures/scenarios/*/expected.json` uses in `error`.
     public var name: String {
@@ -96,6 +100,8 @@ public enum DoorayError: Error, Sendable, Equatable {
         case .network: "network"
         case .invalidResponse: "invalidResponse"
         case .cancelled: "cancelled"
+        case .conflict: "conflict"
+        case .notApplied: "notApplied"
         }
     }
 }

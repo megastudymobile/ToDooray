@@ -195,6 +195,8 @@ struct SettingsView: View {
     private var filterForm: some View {
         Form {
             FilterSection(model: model)
+            StaleOverdueSection(model: model)
+            HiddenTasksSection(model: model)
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)

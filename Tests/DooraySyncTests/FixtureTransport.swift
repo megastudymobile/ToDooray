@@ -31,6 +31,8 @@ struct Scenario: Sendable, CustomStringConvertible {
     }
 
     struct Route: Sendable {
+        /// 적지 않으면 GET이다.
+        let method: String
         let path: String
         let query: [String: String]
         let responses: [CannedResponse]
@@ -125,6 +127,7 @@ struct Scenario: Sendable, CustomStringConvertible {
     }
 
     private struct FileRoute: Decodable {
+        let method: String?
         let path: String
         let query: [String: String]?
         let responses: [FileResponse]
@@ -155,6 +158,7 @@ struct Scenario: Sendable, CustomStringConvertible {
         runs = file.runs ?? 1
         routes = try file.requests.map { route in
             Route(
+                method: route.method ?? "GET",
                 path: route.path,
                 query: route.query ?? [:],
                 responses: try route.responses.map { response in
@@ -203,7 +207,7 @@ actor FixtureTransport: HTTPTransport {
         self.scenario = scenario
     }
 
-    func get(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         inFlight += 1
         maxInFlight = max(maxInFlight, inFlight)
         defer { inFlight -= 1 }
@@ -217,7 +221,9 @@ actor FixtureTransport: HTTPTransport {
             (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") },
             uniquingKeysWith: { first, _ in first }
         )
-        guard let index = scenario.routes.firstIndex(where: { $0.path == components?.path && Self.matches($0.query, query) }) else {
+        guard let index = scenario.routes.firstIndex(where: {
+            $0.method == request.method && $0.path == components?.path && Self.matches($0.query, query)
+        }) else {
             unmatched.append(request)
             return HTTPResponse(status: 599, headers: [:], body: Data())
         }

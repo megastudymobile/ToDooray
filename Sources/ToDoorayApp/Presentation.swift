@@ -48,7 +48,9 @@ struct StatusTitle: Equatable {
     /// With a list, the title follows the next deadline today. An overdue task is not the
     /// title: the oldest one sorts first and would stay pinned to the menu bar for weeks.
     /// A stale list renders like a fresh one, since it is still the best answer available.
-    static func make(state: AppState, filter: TaskFilter, now: Date, calendar: Calendar) -> StatusTitle {
+    /// 직접 숨긴 업무는 세지 않고, 오래 밀린 업무(`TaskDisplay.isStale`)는 "마감 지남" 숫자에서 뺀다.
+    /// 그래야 메뉴바 숫자가 최근에 놓친 업무만 가리킨다.
+    static func make(state: AppState, filter: TaskFilter, display: TaskDisplay, now: Date, calendar: Calendar) -> StatusTitle {
         guard let snapshot = state.snapshot else {
             switch state {
             case .needsSetup: return StatusTitle(symbol: .attention, full: Copy.titleNeedsSetup, compact: "")
@@ -58,7 +60,8 @@ struct StatusTitle: Equatable {
             }
         }
 
-        let items = Agenda.items(filter.apply(snapshot.tasks).visible, now: now, calendar: calendar)
+        let shown = display.apply(filter.apply(snapshot.tasks).visible, now: now).visible
+        let items = Agenda.items(shown, now: now, calendar: calendar)
         guard !items.isEmpty else {
             return StatusTitle(symbol: .allDone, full: Copy.titleNothingOpen, compact: "")
         }
@@ -66,7 +69,7 @@ struct StatusTitle: Equatable {
         if let next = items.first(where: { $0.urgency == .dueToday }) {
             return StatusTitle(symbol: .normal, full: TitleText.capped(next.task.subject), compact: count)
         }
-        let overdue = items.count { $0.urgency == .overdue }
+        let overdue = items.count { $0.urgency == .overdue && !display.isStale($0, now: now, calendar: calendar) }
         let full = overdue > 0 ? Copy.titleOverdue(overdue) : Copy.titleOpen(items.count)
         return StatusTitle(symbol: .normal, full: full, compact: count)
     }
@@ -155,6 +158,12 @@ struct PanelModel: Equatable {
         var id: String { task.id }
     }
 
+    /// 마감이 오래 지난 업무를 접어 두는 묶음. 패널에서 누르면 펼친다.
+    struct StaleGroup: Equatable {
+        var title: String
+        var rows: [Row]
+    }
+
     /// The earliest upcoming task and how many more upcoming tasks follow it.
     struct Next: Equatable {
         var task: DoorayTask
@@ -169,9 +178,10 @@ struct PanelModel: Equatable {
         case authFailed
         case failed(message: String)
         case allDone
-        /// `today` holds overdue, due-today and no-due tasks in contract order.
-        /// Upcoming tasks fold into `next`.
-        case tasks(today: [Row], next: Next?)
+        /// `today` holds overdue, due-today and no-due tasks in the order `TaskDisplay.sort` picks, contract
+        /// order by default. Upcoming tasks fold into `next`. 오래 밀린 마감 지남 업무는 `today` 대신 `stale`에
+        /// 같은 순서로 둔다.
+        case tasks(today: [Row], stale: StaleGroup?, next: Next?)
     }
 
     var header: Header
@@ -179,18 +189,23 @@ struct PanelModel: Equatable {
     var footer: String?
     /// Tasks the filter hides. nil when no filter is on or there is no list.
     var hiddenCount: Int?
+    /// 사용자가 패널에서 직접 숨긴 업무 가운데 필터를 통과한 수. 목록이 없으면 0이다.
+    var userHiddenCount = 0
 
     /// The panel never hides work silently: with a filter on, this line says how much it hides.
     var filterNote: String? { hiddenCount.map(Copy.filterNote) }
+    /// 직접 숨긴 업무가 있을 때만 있는 줄. 누르면 설정 창의 숨긴 목록을 연다.
+    var userHiddenNote: String? { userHiddenCount > 0 ? Copy.userHiddenNote(userHiddenCount) : nil }
 
-    static func make(state: AppState, filter: TaskFilter, now: Date, calendar: Calendar) -> PanelModel {
+    static func make(state: AppState, filter: TaskFilter, display: TaskDisplay, now: Date, calendar: Calendar) -> PanelModel {
         let filtered = state.snapshot.map { filter.apply($0.tasks) }
+        let shown = filtered.map { display.apply($0.visible, now: now) }
         let header = Header(
             weekday: Format.weekday(now, calendar),
             date: Format.longDate(now, calendar),
-            openCount: filtered?.visible.count
+            openCount: shown?.visible.count
         )
-        guard let snapshot = state.snapshot, let filtered else {
+        guard let snapshot = state.snapshot, let filtered, let shown else {
             let body: Body = switch state {
             case .needsSetup: .needsSetup
             case .authFailed: .authFailed
@@ -200,6 +215,7 @@ struct PanelModel: Equatable {
             return PanelModel(header: header, body: body, footer: nil, hiddenCount: nil)
         }
         let hiddenCount = filter.isActive ? filtered.hiddenCount : nil
+        let userHiddenCount = shown.hiddenCount
 
         let footer: String = if case .stale(_, let error) = state {
             Copy.staleFooter(reason: Copy.failure(error), fetchedAt: Format.time(snapshot.fetchedAt, calendar))
@@ -207,14 +223,14 @@ struct PanelModel: Equatable {
             Copy.updated(Format.ago(snapshot.fetchedAt, now: now))
         }
 
-        let items = Agenda.items(filtered.visible, now: now, calendar: calendar)
+        let items = Agenda.items(shown.visible, now: now, calendar: calendar)
         guard !items.isEmpty else {
-            return PanelModel(header: header, body: .allDone, footer: footer, hiddenCount: hiddenCount)
+            return PanelModel(header: header, body: .allDone, footer: footer, hiddenCount: hiddenCount, userHiddenCount: userHiddenCount)
         }
         // Work already in progress belongs to today even when its deadline is later.
         let belongsToday = { (item: AgendaItem) in item.urgency != .upcoming || item.task.state == .working }
-        let upcoming = items.filter { !belongsToday($0) }
-        let today = items.filter(belongsToday).map { item in
+        let isStale = { (item: AgendaItem) in display.isStale(item, now: now, calendar: calendar) }
+        let row = { (item: AgendaItem) in
             Row(
                 task: item.task,
                 urgency: item.urgency,
@@ -222,6 +238,13 @@ struct PanelModel: Equatable {
                 detail: Format.detail(item, now: now, calendar: calendar)
             )
         }
+        let upcoming = items.filter { !belongsToday($0) }
+        let today = display.sort.ordered(items.filter { belongsToday($0) && !isStale($0) }).map(row)
+        let staleRows = display.sort.ordered(items.filter(isStale)).map(row)
+        let stale = staleRows.isEmpty ? nil : StaleGroup(
+            title: Copy.staleGroup(count: staleRows.count, days: display.staleAfterDays ?? 0),
+            rows: staleRows
+        )
         let next = upcoming.first.flatMap { first in
             first.task.dueDate.map { due in
                 Next(
@@ -232,7 +255,13 @@ struct PanelModel: Equatable {
                 )
             }
         }
-        return PanelModel(header: header, body: .tasks(today: today, next: next), footer: footer, hiddenCount: hiddenCount)
+        return PanelModel(
+            header: header,
+            body: .tasks(today: today, stale: stale, next: next),
+            footer: footer,
+            hiddenCount: hiddenCount,
+            userHiddenCount: userHiddenCount
+        )
     }
 }
 
@@ -410,7 +439,84 @@ enum Copy {
     }
 
     static func filterNote(hidden: Int) -> String { "필터 적용 중 · 숨긴 업무 \(hidden)건" }
+    static func userHiddenNote(_ count: Int) -> String { "직접 숨긴 업무 \(count)건" }
+    static func staleGroup(count: Int, days: Int) -> String { "오래 밀린 업무 \(count)건 · \(days)일 넘게 마감 지남" }
+    static let userHiddenHelp = "설정에서 숨긴 업무를 다시 볼 수 있어요"
+    /// 설정 창 숨긴 목록의 기간. 다시 보이는 시각은 늘 0시이므로 날짜만 쓴다.
+    static func hiddenUntil(_ until: Date?, now: Date, calendar: Calendar) -> String {
+        guard let until else { return "마감이 바뀔 때까지" }
+        return "\(Format.day(until, now: now, calendar: calendar, withWeekday: true))부터 다시 보임"
+    }
+    static func staleChoice(_ days: Int?) -> String { days.map { "\($0)일" } ?? "접지 않음" }
     static let noMilestone = "단계 없음"
+
+    // 업무 고치기: 패널 우클릭 메뉴와 패널 안 카드.
+    static let changeDueMenu = "마감일 변경"
+    static let pickDueMenu = "날짜 고르기…"
+    static let removeDueMenu = "마감 없애기"
+    static let completeMenu = "완료로 바꾸기…"
+    static let pickDueTitle = "새 마감일"
+    static let pickDueTime = "시각"
+    static let pickDuePreviousMonth = "이전 달"
+    static let pickDueThisMonth = "이번 달"
+    static let pickDueNextMonth = "다음 달"
+    static let sortMenu = "정렬"
+    static let pickDueConfirm = "바꾸기"
+    static let completeTitle = "완료로 바꿀까요?"
+    static let completeWarning = "담당자 모두의 상태가 완료로 바뀌어요."
+    static let completeCommentPlaceholder = "남길 댓글 (선택)"
+    static let completeConfirm = "완료로 바꾸기"
+    static let editCancel = "취소"
+    static let editUndo = "되돌리기"
+    static let editOpenInDooray = "Dooray에서 열기"
+    static let editDismiss = "닫기"
+
+    static func duePreset(_ preset: DuePreset, due: Date, calendar: Calendar) -> String {
+        let name = switch preset {
+        case .tomorrow: "내일"
+        case .thisFriday: "이번 주 금요일"
+        case .nextMonday: "다음 주 월요일"
+        case .inAWeek: "1주 뒤"
+        }
+        return "\(name) · \(Format.monthDay(due, calendar))"
+    }
+
+    /// 카드 머리의 업무 이름.
+    static func editTarget(_ task: DoorayTask) -> String { "\(task.key) \(task.subject)" }
+
+    static func editSending(_ task: DoorayTask, _ action: TaskEdit.Action) -> String {
+        switch action {
+        case .changeDue: "\(task.key) 마감을 바꾸는 중…"
+        case .undoDue: "\(task.key) 마감을 되돌리는 중…"
+        case .complete: "\(task.key) 완료로 바꾸는 중…"
+        }
+    }
+
+    static func editOutcome(_ outcome: TaskEdit.Outcome, calendar: Calendar) -> String {
+        switch outcome {
+        case .moved(_, let after):
+            guard let due = after.dueDate else { return "\(after.key) 마감을 없앴어요" }
+            return "\(after.key) 마감을 옮겼어요 · \(Format.monthDay(due, calendar)) \(Format.time(due, calendar))"
+        case .restored(let task):
+            return "\(task.key) 마감을 되돌렸어요"
+        case .completed(let task):
+            return "\(task.key) 업무를 완료했어요"
+        }
+    }
+
+    static func editFailure(_ task: DoorayTask, _ failure: TaskEdit.Failure) -> String {
+        let what = switch failure.action {
+        case .changeDue: "마감을 바꾸지 못했어요"
+        case .undoDue: "마감을 되돌리지 못했어요"
+        case .complete: failure.commented ? "댓글은 남겼지만 완료로 바꾸지 못했어요" : "완료로 바꾸지 못했어요"
+        }
+        let reason = switch failure.error {
+        case .http(status: 403): "이 업무를 고칠 권한이 없어요"
+        case .http(status: 404): "업무를 찾을 수 없어요"
+        default: Copy.failure(failure.error)
+        }
+        return "\(task.key) \(what) · \(reason)"
+    }
 
     static func updated(_ ago: String) -> String { "\(ago) 업데이트" }
     static func staleFooter(reason: String, fetchedAt: String) -> String {
@@ -426,6 +532,8 @@ enum Copy {
         case .api(_, let message): message.isEmpty ? "Dooray 오류" : "Dooray 오류: \(message)"
         case .invalidResponse: "응답 형식이 달라요"
         case .cancelled: ""
+        case .conflict: "다른 사람이 먼저 마감을 바꿨어요"
+        case .notApplied: "Dooray에 반영되지 않았어요"
         }
     }
 }
@@ -433,7 +541,8 @@ enum Copy {
 /// Strings are built from calendar components, not a formatter, so they do not depend on the
 /// machine's locale or 12-hour setting.
 enum Format {
-    private static let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+    /// 일요일부터. 달력의 요일 줄도 이 순서다.
+    static let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
 
     static func weekday(_ date: Date, _ calendar: Calendar) -> String {
         weekdays[calendar.component(.weekday, from: date) - 1] + "요일"
@@ -442,6 +551,18 @@ enum Format {
     static func longDate(_ date: Date, _ calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return "\(parts.year ?? 0)년 \(parts.month ?? 0)월 \(parts.day ?? 0)일"
+    }
+
+    /// `12월 11일 (금)`. "내일" 같은 상대 표현을 쓰지 않는다. 메뉴 이름이 이미 그 말을 하기 때문이다.
+    static func monthDay(_ date: Date, _ calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.month, .day, .weekday], from: date)
+        return "\(parts.month ?? 0)월 \(parts.day ?? 0)일 (\(weekdays[(parts.weekday ?? 1) - 1]))"
+    }
+
+    /// `2026년 11월`. 날짜 고르기 달력의 제목.
+    static func yearMonth(_ date: Date, _ calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        return "\(parts.year ?? 0)년 \(parts.month ?? 0)월"
     }
 
     static func time(_ date: Date, _ calendar: Calendar) -> String {
@@ -490,7 +611,7 @@ enum Format {
         return minutes < 60 ? "\(max(minutes, 1))분 남음" : "\(minutes / 60)시간 남음"
     }
 
-    private static func day(_ date: Date, now: Date, calendar: Calendar, withWeekday: Bool) -> String {
+    static func day(_ date: Date, now: Date, calendar: Calendar, withWeekday: Bool) -> String {
         let offset = calendar.dateComponents(
             [.day],
             from: calendar.startOfDay(for: now),

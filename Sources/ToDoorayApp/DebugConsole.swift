@@ -25,6 +25,28 @@ import DooraySync
 ///     now <ISO 8601>   {"type":"ok"}, and the render clock is frozen there
 ///     filter <json>    {"type":"ok"}, and the task filter is set; `filter null` clears it.
 ///                      `{"directOnly":true}` hides tasks that reach me only through a group
+///     hide <taskId> tomorrow|monday|due
+///                      {"type":"ok"}: 패널 우클릭 메뉴처럼 업무 하나를 숨긴다. 내일까지, 다음 주 월요일까지,
+///                      마감이 바뀔 때까지
+///     unhide <taskId>|all
+///                      {"type":"ok"}: 설정 창의 "다시 보기"와 "모두 다시 보기"
+///     stale <days>|off {"type":"ok"}: 오래 밀린 업무로 접는 기준 일수. off는 접지 않는다
+///     due <taskId> tomorrow|friday|monday|week|none|<ISO 8601>
+///                      우클릭 메뉴의 "마감일 변경"처럼 Dooray에 마감을 보내고, 끝나면 {"type":"ok"} 또는
+///                      {"type":"error","message":<패널 카드 문구>}. none은 마감을 없앤다
+///     undo             {"type":"ok"}|error: 결과 카드의 "되돌리기"
+///     done <taskId> [댓글]
+///                      {"type":"ok"}|error: 완료 카드의 "완료로 바꾸기". 댓글이 있으면 먼저 남긴다
+///     edit done <taskId>
+///                      {"type":"ok"}: "완료로 바꾸기…"의 카드를 연다. `edit dismiss`는 닫는다
+///     edit pick <taskId>
+///                      {"type":"window","name":"dueAlert",…}: "날짜 고르기…"의 알럿을 띄운다. 고르면 마감을 바꾼다.
+///                      `edit cancel`은 고르지 않고 닫는다
+///     sort urgency|priority|recentlyUpdated|project
+///                      {"type":"ok"}: "오늘" 제목 옆 정렬 메뉴
+///     click <x> <y>    {"type":"ok"}: 열린 패널의 한 점을 마우스로 누른다. 좌표는 패널 창의 왼쪽 위에서 잰
+///                      포인트다. 달력 풀다운처럼 손으로만 열리는 것을 확인할 때 쓴다
+///     windows          {"type":"windows","windows":[…]}: 화면에 보이는 앱의 창. 패널이 띄운 보조 창을 찾는다
 ///     choices          {"type":"choices","projects":[…]}, the settings list with each project's milestone load
 ///     milestones <id>  {"type":"milestones", ...} once the project's milestone load settles
 ///     appearance light|dark|system
@@ -227,6 +249,48 @@ final class DebugConsole {
         }
     }
 
+    private func openTask(_ id: String) -> DoorayTask? {
+        model.state.snapshot?.tasks.first { $0.id == id }
+    }
+
+    private func handleDue(_ argument: String) async {
+        let arguments = argument.split(separator: " ").map(String.init)
+        let presets: [String: DuePreset] = ["tomorrow": .tomorrow, "friday": .thisFriday, "monday": .nextMonday, "week": .inAWeek]
+        guard arguments.count == 2, let task = openTask(arguments[0]) else {
+            emit(Reply(type: "error", message: "usage: due <open taskId> tomorrow|friday|monday|week|none|<ISO 8601>"))
+            return
+        }
+        let due: Date?
+        if arguments[1] == "none" {
+            due = nil
+        } else if let preset = presets[arguments[1]] {
+            guard let day = preset.day(now: model.now, calendar: .current) else {
+                emit(Reply(type: "error", message: "\(arguments[1]) is not offered today"))
+                return
+            }
+            due = DuePreset.dueDate(on: day, keepingTimeOf: task.dueDate, calendar: .current)
+        } else if let date = try? Date.ISO8601FormatStyle().parse(arguments[1]) {
+            due = date
+        } else {
+            emit(Reply(type: "error", message: "usage: due <open taskId> tomorrow|friday|monday|week|none|<ISO 8601>"))
+            return
+        }
+        await model.changeDue(of: task, to: due).value
+        emitEditResult()
+    }
+
+    /// 고치기가 끝난 뒤의 응답. 패널 카드와 같은 문구를 싣는다.
+    private func emitEditResult() {
+        switch model.taskEdit {
+        case .failed(let task, let failure):
+            emit(Reply(type: "error", message: Copy.editFailure(task, failure)))
+        case .finished(let outcome):
+            emit(Reply(type: "ok", message: Copy.editOutcome(outcome, calendar: .current)))
+        default:
+            emit(Reply(type: "error", message: "the edit did not run"))
+        }
+    }
+
     private func handle(_ line: String) async {
         let words = line.split(separator: " ", maxSplits: 1).map(String.init)
         switch words.first {
@@ -298,6 +362,102 @@ final class DebugConsole {
             }
             model.setFilter(filter)
             emit(Reply(type: "ok"))
+        case "hide":
+            let options: [String: TaskDisplay.HideOption] = [
+                "tomorrow": .untilTomorrow, "monday": .untilNextMonday, "due": .untilDueChanges,
+            ]
+            // 맨 위 명령은 두 낱말로만 나누므로 인자를 다시 나눈다.
+            let arguments = words.count == 2 ? words[1].split(separator: " ").map(String.init) : []
+            guard arguments.count == 2, let option = options[arguments[1]],
+                  let task = model.state.snapshot?.tasks.first(where: { $0.id == arguments[0] }) else {
+                emit(Reply(type: "error", message: "usage: hide <open taskId> tomorrow|monday|due"))
+                return
+            }
+            model.hide(task, option)
+            emit(Reply(type: "ok"))
+        case "unhide":
+            guard words.count == 2 else {
+                emit(Reply(type: "error", message: "usage: unhide <taskId>|all"))
+                return
+            }
+            if words[1] == "all" { model.unhideAll() } else { model.unhide(words[1]) }
+            emit(Reply(type: "ok"))
+        case "stale":
+            guard words.count == 2, words[1] == "off" || Int(words[1]).map({ $0 > 0 }) == true else {
+                emit(Reply(type: "error", message: "usage: stale <days>|off"))
+                return
+            }
+            model.setStaleAfterDays(Int(words[1]))
+            emit(Reply(type: "ok"))
+        case "due":
+            await handleDue(words.count == 2 ? words[1] : "")
+        case "undo":
+            guard case .finished(.moved) = model.taskEdit else {
+                emit(Reply(type: "error", message: "nothing to undo"))
+                return
+            }
+            await model.undoDueChange().value
+            emitEditResult()
+        case "done":
+            // 업무 ID 뒤의 나머지 전체가 댓글이다.
+            let arguments = words.count == 2 ? words[1].split(separator: " ", maxSplits: 1).map(String.init) : []
+            guard let id = arguments.first, let task = openTask(id) else {
+                emit(Reply(type: "error", message: "usage: done <open taskId> [comment]"))
+                return
+            }
+            await model.complete(task, comment: arguments.count == 2 ? arguments[1] : "").value
+            emitEditResult()
+        case "edit":
+            let arguments = words.count == 2 ? words[1].split(separator: " ").map(String.init) : []
+            if arguments == ["dismiss"] {
+                model.dismissEdit()
+                emit(Reply(type: "ok"))
+                return
+            }
+            if arguments == ["cancel"] {
+                DueDateAlert.cancel()
+                emit(Reply(type: "ok"))
+                return
+            }
+            guard arguments.count == 2, let task = openTask(arguments[1]), ["pick", "done"].contains(arguments[0]) else {
+                emit(Reply(type: "error", message: "usage: edit pick|done <open taskId> | edit dismiss | edit cancel"))
+                return
+            }
+            if arguments[0] == "done" {
+                model.beginEdit(.confirmingDone(task))
+                emit(Reply(type: "ok"))
+                return
+            }
+            DueDateAlert.show(for: task, now: model.now) { [model] due in
+                if let due { model.changeDue(of: task, to: due) }
+            }
+            emit(WindowEvent(name: "dueAlert", window: DueDateAlert.window))
+        case "sort":
+            guard words.count == 2, let sort = TaskSort(rawValue: words[1]) else {
+                emit(Reply(type: "error", message: "usage: sort urgency|priority|recentlyUpdated|project"))
+                return
+            }
+            model.setSort(sort)
+            emit(Reply(type: "ok"))
+        case "click":
+            let numbers = words.count == 2 ? words[1].split(separator: " ").compactMap { Double($0) } : []
+            guard numbers.count == 2, let window = panel.visibleWindow else {
+                emit(Reply(type: "error", message: "usage: click <x> <y>, with the panel open"))
+                return
+            }
+            // 창 좌표는 아래에서 위로 잰다.
+            let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(
+                    with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ) {
+                    NSApp.postEvent(event, atStart: false)
+                }
+            }
+            emit(Reply(type: "ok"))
+        case "windows":
+            emit(WindowsEvent())
         case "choices":
             emit(ChoicesEvent(model: model))
         case "milestones":
@@ -1313,6 +1473,30 @@ struct WindowEvent: Encodable {
     }
 }
 
+private struct WindowsEvent: Encodable {
+    struct Window: Encodable {
+        let kind: String
+        let windowNumber: Int
+        let titled: Bool
+        let frame: [Double]
+    }
+
+    let type = "windows"
+    let windows: [Window]
+
+    @MainActor
+    init() {
+        windows = NSApp.windows.filter(\.isVisible).map { window in
+            Window(
+                kind: String(describing: Swift.type(of: window)),
+                windowNumber: window.windowNumber,
+                titled: window.styleMask.contains(.titled),
+                frame: [window.frame.minX, window.frame.minY, window.frame.width, window.frame.height]
+            )
+        }
+    }
+}
+
 private struct LoadState: Encodable {
     /// `loading`, `loaded`, `failed`, or nil when nothing was asked.
     let state: String?
@@ -1424,6 +1608,8 @@ private struct DebugState: Encodable {
         let detail: String
         let urgency: String
         let state: String
+        /// 마감. 없으면 빠진다.
+        let due: Date?
     }
 
     struct Next: Encodable {
@@ -1481,6 +1667,28 @@ private struct DebugState: Encodable {
         }
     }
 
+    struct Edit: Encodable {
+        /// confirmingDone, sending, finished, failed
+        let kind: String
+        let taskID: String
+        let message: String?
+
+        @MainActor
+        init(_ edit: TaskEdit) {
+            switch edit {
+            case .confirmingDone(let task): (kind, taskID, message) = ("confirmingDone", task.id, nil)
+            case .sending(let task, let action): (kind, taskID, message) = ("sending", task.id, Copy.editSending(task, action))
+            case .finished(let outcome):
+                let task = switch outcome {
+                case .moved(_, let after): after
+                case .restored(let task), .completed(let task): task
+                }
+                (kind, taskID, message) = ("finished", task.id, Copy.editOutcome(outcome, calendar: .current))
+            case .failed(let task, let failure): (kind, taskID, message) = ("failed", task.id, Copy.editFailure(task, failure))
+            }
+        }
+    }
+
     let type = "state"
     let kind: String
     /// The `DoorayError` name for `stale` and `failed`.
@@ -1496,7 +1704,15 @@ private struct DebugState: Encodable {
     /// nil when no filter is on or there is no list.
     let hiddenCount: Int?
     let filter: TaskFilter
+    /// 직접 숨긴 업무 가운데 필터를 통과한 수. 패널의 "직접 숨긴 업무 n건".
+    let userHiddenCount: Int
+    let display: TaskDisplay
     let todayRowIDs: [String]
+    /// 패널의 "오래 밀린 업무" 묶음에 접힌 업무. 없으면 빈 배열이다.
+    let staleRowIDs: [String]
+    let staleTitle: String?
+    /// 패널의 업무 고치기 카드. 없으면 빠진다.
+    let edit: Edit?
     let next: Next?
     let footer: String?
     let panel: PanelEvent
@@ -1536,16 +1752,23 @@ private struct DebugState: Encodable {
             frame: statusItem.anchorWindow.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height] }
         )
 
-        let content = PanelModel.make(state: state, filter: model.filter, now: model.now, calendar: calendar)
+        let content = PanelModel.make(state: state, filter: model.filter, display: model.display, now: model.now, calendar: calendar)
         header = content.header
         footer = content.footer
         hiddenCount = content.hiddenCount
+        userHiddenCount = content.userHiddenCount
         filter = model.filter
-        if case .tasks(let today, let upcoming) = content.body {
+        display = model.display
+        edit = model.taskEdit.map { Edit($0) }
+        if case .tasks(let today, let stale, let upcoming) = content.body {
             todayRowIDs = today.map(\.id)
+            staleRowIDs = stale?.rows.map(\.id) ?? []
+            staleTitle = stale?.title
             next = upcoming.map { Next(id: $0.task.id, subject: $0.subject, when: $0.when, moreCount: $0.moreCount) }
         } else {
             todayRowIDs = []
+            staleRowIDs = []
+            staleTitle = nil
             next = nil
         }
         let items = Agenda.items(state.snapshot?.tasks ?? [], now: model.now, calendar: calendar)
@@ -1556,7 +1779,8 @@ private struct DebugState: Encodable {
                 subject: item.task.subject,
                 detail: Format.detail(item, now: model.now, calendar: calendar),
                 urgency: item.urgency.name,
-                state: item.task.state.rawValue
+                state: item.task.state.rawValue,
+                due: item.task.dueDate
             )
         }
         visibleIDs = items.filter { model.filter.admits($0.task) }.map(\.task.id)

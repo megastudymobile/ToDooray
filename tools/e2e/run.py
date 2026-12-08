@@ -8,7 +8,10 @@ A scenario in FILTERS also gets each of its task filters through the console, an
 checks which tasks stay visible, the counts, and that the change sent no request. A scenario in
 CHOICES also checks the settings list: every project including one with no task, a filter
 that picks only that project, and the on-demand milestone load with its cache. A scenario in
-UPDATES also checks how the update check ends for the version the app is pinned at.
+UPDATES also checks how the update check ends for the version the app is pinned at. A scenario in
+EDITS also changes tasks the way the panel's right-click menu does: it moves a due date and undoes
+it, hits a due someone else moved, completes a task with a comment, and is refused completing
+another. The run checks the list, the card text and every request body the mock server received.
 
 A scenario in WATCH runs the realtime briefing instead: the console's `briefing tick` moves the
 frozen clock one minute at a time, so an hour of polling takes seconds. The AI is
@@ -83,6 +86,22 @@ CHOICES = {
         "hiddenCount": 9,
         "milestoneProject": "3000000000000000002",
         "milestones": ["v1.0.0", "v1.0.1", "v1.1.0"],
+    },
+}
+
+# 업무 고치기. 시각은 scenario.json의 now(2026-11-19 목 12:00 서울) 기준이다.
+EDITS = {
+    "basic": {
+        "move": {"id": "5000000000000000001", "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000001",
+                 "preset": "tomorrow", "due": "2026-11-20T09:00:00Z", "sent": "2026-11-20T18:00:00+09:00",
+                 "original": "2026-11-18T09:00:00Z", "restored": "2026-11-18T18:00:00+09:00",
+                 "message": "FE-1203 마감을 옮겼어요 · 11월 20일 (금) 18:00"},
+        "conflict": {"id": "5000000000000000005", "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000005",
+                     "message": "APP-91 마감을 바꾸지 못했어요 · 다른 사람이 먼저 마감을 바꿨어요"},
+        "complete": {"id": "5000000000000000004", "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000004",
+                     "comment": "배포로 해결", "message": "APP-88 업무를 완료했어요"},
+        "refused": {"id": "5000000000000000009", "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000009",
+                    "message": "OPS-12 완료로 바꾸지 못했어요 · 이 업무를 고칠 권한이 없어요"},
     },
 }
 
@@ -241,9 +260,12 @@ def check(app, server, name, expected):
         check_filter(app, server, state, case)
     if name in CHOICES:
         check_choices(app, server, CHOICES[name])
+    edits = check_edits(app, server, EDITS[name]) if name in EDITS else None
 
     expect(app.quit() == 0, "the app did not exit cleanly")
     summary = f"{state['kind']}, {len(state['agenda'])} tasks, title {title!r}, {placement}"
+    if edits:
+        summary += f", {edits}"
     return f"{summary}, update {update}" if update else summary
 
 
@@ -319,6 +341,100 @@ def check_choices(app, server, case):
     expect(listed["milestoneLoad"].get("state") == "loaded", f"choices show the load as {listed['milestoneLoad']}")
     names = [milestone["name"] for milestone in listed["milestones"]]
     expect(names == case["milestones"] + ["단계 없음"], f"choices list milestones {names}")
+
+
+def answer(app, command, timeout=10):
+    """A command that replies with either ok or error, such as the task edits."""
+    app.send(command)
+    return app.wait_for(f"the reply to '{command}'", lambda event: event["type"] in ("ok", "error"), timeout)
+
+
+def check_edits(app, server, case):
+    def sent_since(start):
+        return server.get("/__mock/requests")[start:]
+
+    def due_of(task_id):
+        rows = [row for row in app.ask("state", "state")["agenda"] if row["id"] == task_id]
+        return rows[0].get("due") if rows else "gone"
+
+    # 마감 바꾸기: 다시 읽고, 다른 필드를 그대로 채워 보내고, 다시 읽어 확인한다.
+    move = case["move"]
+    start = len(server.get("/__mock/requests"))
+    reply = answer(app, f"due {move['id']} {move['preset']}")
+    expect(reply == {"type": "ok", "message": move["message"]}, f"moving the due replied {reply}")
+    expect(due_of(move["id"]) == move["due"], f"the list shows due {due_of(move['id'])}")
+    calls = sent_since(start)
+    expect([(c["method"], c["path"]) for c in calls] == [("GET", move["path"]), ("PUT", move["path"]), ("GET", move["path"])],
+           f"moving the due sent {[(c['method'], c['path']) for c in calls]}")
+    body = calls[1]["body"]
+    expect(body["dueDate"] == move["sent"] and body["dueDateFlag"] is True, f"the PUT sent due {body['dueDate']}")
+    expect(body["subject"] == "결제 모듈 오류 수정" and body["version"] == 3 and body["priority"] == "high",
+           f"the PUT did not keep the other fields: {body}")
+    # 값이 없는 마일스톤은 키를 빼고 보낸다.
+    expect(body["body"]["content"].startswith("결제 실패") and "milestoneId" not in body and body["tagIds"] == [],
+           f"the PUT did not keep the body, milestone or tags: {body}")
+    expect(body["users"]["to"] == [{"type": "member", "member": {"organizationMemberId": "1000000000000000001"}}],
+           f"the PUT sent assignees {body['users']['to']}")
+    expect(len(body["users"]["cc"]) == 1, f"the PUT sent cc {body['users']['cc']}")
+    state = app.ask("state", "state")
+    expect(state["edit"]["kind"] == "finished", f"the card is {state['edit']}")
+
+    start = len(server.get("/__mock/requests"))
+    reply = answer(app, "undo")
+    expect(reply == {"type": "ok", "message": "FE-1203 마감을 되돌렸어요"}, f"undo replied {reply}")
+    expect(due_of(move["id"]) == move["original"], f"undo left due {due_of(move['id'])}")
+    puts = [c for c in sent_since(start) if c["method"] == "PUT"]
+    expect(len(puts) == 1 and puts[0]["body"]["dueDate"] == move["restored"] and puts[0]["body"]["version"] == 4,
+           f"undo sent {[c.get('body', {}).get('dueDate') for c in puts]}")
+    expect(answer(app, "undo")["type"] == "error", "a restored due could be undone again")
+
+    # 다른 사람이 먼저 마감을 옮겼으면 보내지 않는다.
+    conflict = case["conflict"]
+    start = len(server.get("/__mock/requests"))
+    reply = answer(app, f"due {conflict['id']} monday")
+    expect(reply == {"type": "error", "message": conflict["message"]}, f"the conflict replied {reply}")
+    calls = sent_since(start)
+    expect([c["method"] for c in calls] == ["GET"], f"the conflict sent {[(c['method'], c['path']) for c in calls]}")
+
+    # 댓글을 남기고 완료하면 목록에서 빠진다.
+    complete = case["complete"]
+    start = len(server.get("/__mock/requests"))
+    reply = answer(app, f"done {complete['id']} {complete['comment']}")
+    expect(reply == {"type": "ok", "message": complete["message"]}, f"completing replied {reply}")
+    expect(due_of(complete["id"]) == "gone", "the completed task stays in the list")
+    calls = sent_since(start)
+    expect([(c["method"], c["path"]) for c in calls] == [("POST", complete["path"] + "/logs"), ("POST", complete["path"] + "/set-done")],
+           f"completing sent {[(c['method'], c['path']) for c in calls]}")
+    expect(calls[0]["body"] == {"body": {"mimeType": "text/x-markdown", "content": complete["comment"]}}, f"the comment was {calls[0]['body']}")
+    expect("body" not in calls[1], "set-done sent a body")
+
+    # 완료를 거절하면 목록에 남는다.
+    refused = case["refused"]
+    reply = answer(app, f"done {refused['id']}")
+    expect(reply == {"type": "error", "message": refused["message"]}, f"the refused completion replied {reply}")
+    expect(due_of(refused["id"]) != "gone", "the refused task left the list")
+
+    # "날짜 고르기…"는 알럿 창으로 뜬다. 알럿이 떠 있어도 앱은 계속 응답하고 패널은 열려 있다.
+    panel = app.ask("open", "panel")
+    expect(panel["open"], "the panel did not open")
+    alert = app.ask(f"edit pick {move['id']}", "window")
+    expect(alert["windowNumber"] is not None, "the date alert did not open")
+    shown = [window["windowNumber"] for window in app.ask("windows", "windows")["windows"]]
+    expect(alert["windowNumber"] in shown and panel["windowNumber"] in shown, "the alert or the panel is not on screen")
+    expect(answer(app, "edit cancel")["type"] == "ok", "edit cancel failed")
+    shown = [window["windowNumber"] for window in app.ask("windows", "windows")["windows"]]
+    expect(alert["windowNumber"] not in shown, "the date alert stayed after cancel")
+    expect(app.ask("state", "state").get("edit") is None, "cancelling the alert left a card")
+    expect(not app.ask("close", "panel")["open"], "the panel did not close")
+
+    # 패널 안 카드는 패널을 다시 열면 치운다.
+    expect(answer(app, f"edit done {move['id']}")["type"] == "ok", "edit done failed")
+    expect(app.ask("state", "state")["edit"]["kind"] == "confirmingDone", "the done card did not open")
+    expect(app.ask("open", "panel")["open"], "the panel did not open")
+    expect(app.ask("state", "state").get("edit") is None, "opening the panel kept an old card")
+    expect(not app.ask("close", "panel")["open"], "the panel did not close")
+    expect(server.get("/__mock/unmatched") == [], "an edit sent a request no route matches")
+    return "edits: move, undo, conflict, complete, refused"
 
 
 def run(bundle: Path, directory: Path, spec: dict) -> str:

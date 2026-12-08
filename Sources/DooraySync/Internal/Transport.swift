@@ -3,6 +3,10 @@ import Foundation
 struct HTTPRequest: Sendable {
     let url: URL
     let headers: [String: String]
+    /// 읽기는 GET, 업무 고치기는 PUT과 POST다.
+    var method = "GET"
+    /// JSON 본문. GET에는 없다.
+    var body: Data?
 }
 
 struct HTTPResponse: Sendable {
@@ -14,7 +18,7 @@ struct HTTPResponse: Sendable {
 
 protocol HTTPTransport: Sendable {
     /// Throws only when there is no response. A non-2xx status is a normal return.
-    func get(_ request: HTTPRequest) async throws -> HTTPResponse
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse
 }
 
 struct URLSessionTransport: HTTPTransport {
@@ -26,8 +30,10 @@ struct URLSessionTransport: HTTPTransport {
         return URLSession(configuration: configuration)
     }()
 
-    func get(_ request: HTTPRequest) async throws -> HTTPResponse {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        urlRequest.httpBody = request.body
         for (name, value) in request.headers {
             urlRequest.setValue(value, forHTTPHeaderField: name)
         }

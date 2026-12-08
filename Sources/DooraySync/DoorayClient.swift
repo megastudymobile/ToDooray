@@ -165,6 +165,27 @@ public actor DoorayClient {
             url: endpoint.url(base: apiBase, page: page),
             headers: ["Authorization": "dooray-api \(token.reveal())", "Accept": "application/json"]
         )
+        return try await send(request)
+    }
+
+    /// 업무 고치기. `body`를 JSON으로 보내고, 응답은 `header.isSuccessful`만 본다. 429는 서버가 요청을
+    /// 처리하지 않았다는 뜻이므로 읽기와 같이 기다렸다가 다시 보낸다.
+    func write(_ method: String, _ endpoint: Endpoint, json body: (any Encodable)? = nil) async throws(DoorayError) {
+        var headers = ["Authorization": "dooray-api \(token.reveal())", "Accept": "application/json"]
+        var data: Data?
+        if let body {
+            do {
+                data = try JSONEncoder().encode(body)
+            } catch {
+                throw .invalidResponse("request")
+            }
+            headers["Content-Type"] = "application/json"
+        }
+        let request = HTTPRequest(url: endpoint.url(base: apiBase, page: nil), headers: headers, method: method, body: data)
+        let _: Envelope<IgnoredResult> = try await send(request)
+    }
+
+    private func send<Payload: Decodable>(_ request: HTTPRequest) async throws(DoorayError) -> Envelope<Payload> {
         for attempt in 0...policy.maxRateLimitRetries {
             try await waitForGate()
             let response = try await perform(request)
@@ -176,6 +197,13 @@ public actor DoorayClient {
             case 429:
                 let delay = retryAfter(response.headers) ?? policy.backoff(attempt)
                 resumeAt = max(resumeAt ?? .distantPast, policy.now().addingTimeInterval(delay))
+            case 400:
+                // 요청 형식이 틀렸다. Dooray가 본문에 이유를 적어 주면 그 말을 그대로 전한다.
+                if let header = try? JSONDecoder().decode(EnvelopeStatus.self, from: response.body).header,
+                   !header.resultMessage.isEmpty {
+                    throw .api(code: header.resultCode, message: header.resultMessage)
+                }
+                throw .http(status: response.status)
             default:
                 throw .http(status: response.status)
             }
@@ -196,7 +224,7 @@ public actor DoorayClient {
 
     private func perform(_ request: HTTPRequest) async throws(DoorayError) -> HTTPResponse {
         do {
-            return try await transport.get(request)
+            return try await transport.send(request)
         } catch let error as URLError {
             throw error.code == .cancelled ? .cancelled : .network(error.code)
         } catch is CancellationError {

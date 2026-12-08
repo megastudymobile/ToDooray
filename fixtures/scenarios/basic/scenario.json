@@ -1,5 +1,5 @@
 {
-  "description": "프로젝트 네 개. 멤버 담당과 그룹 담당, 내 몫만 closed, 내 몫 backlog, 모르는 워크플로우 ID, 빈 프로젝트, 네 긴급도가 모두 들어 있다. APP의 단계 목록은 두 페이지이고 닫힌 단계가 둘 섞여 있다.",
+  "description": "프로젝트 네 개. 멤버 담당과 그룹 담당, 내 몫만 closed, 내 몫 backlog, 모르는 워크플로우 ID, 빈 프로젝트, 네 긴급도가 모두 들어 있다. APP의 단계 목록은 두 페이지이고 닫힌 단계가 둘 섞여 있다. 업무 고치기도 있다: FE-1203은 마감을 옮겼다가 되돌리고, APP-91은 다른 사람이 먼저 마감을 옮겼고, APP-88은 댓글을 남기고 완료하며, OPS-12는 완료가 403으로 거절된다.",
   "tags": [
     "e2e"
   ],
@@ -149,6 +149,75 @@
         {
           "status": 200,
           "body": "responses/milestones-3000000000000000002-1.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000001",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000001.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000001-moved.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000001-moved.json"
+        },
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000001.json"
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/project/v1/projects/3000000000000000001/posts/5000000000000000001",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/write-ok.json"
+        }
+      ]
+    },
+    {
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000005",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/post-5000000000000000005-moved-elsewhere.json"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000004/logs",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/comment-created.json"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/project/v1/projects/3000000000000000002/posts/5000000000000000004/set-done",
+      "responses": [
+        {
+          "status": 200,
+          "body": "responses/write-ok.json"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/project/v1/projects/3000000000000000003/posts/5000000000000000009/set-done",
+      "responses": [
+        {
+          "status": 403
         }
       ]
     }

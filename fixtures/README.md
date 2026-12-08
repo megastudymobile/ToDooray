@@ -20,6 +20,7 @@
   "runs": 2,                            // 선택. 한 클라이언트로 동기화하는 횟수. 마지막 결과를 확인한다
   "requests": [
     {
+      "method": "GET",                  // 선택. 기본 GET. 업무 고치기는 PUT, POST
       "path": "/project/v1/projects/3000000000000000001/posts",
       "query": { "toMemberIds": "…", "postWorkflowClasses": "registered,working", "page": "0", "size": "100" },
       "responses": [
@@ -34,6 +35,7 @@
 
 요청을 고르는 규칙은 다음과 같다.
 
+- `method`가 같아야 한다. 적지 않은 요청은 GET이다.
 - `path`가 정확히 같고 `query`의 키와 값이 모두 같아야 한다. 순서는 상관없다. 적지 않은 키가 요청에 있으면 맞지 않는 것이다. `query`가 없으면 쿼리 없는 요청만 맞는다. 값이 `"*"`인 키는 그 키가 있기만 하면 어떤 값과도 맞는다. 바뀐 업무의 `updatedAt`처럼 확인 시각에 따라 바뀌는 값에 쓴다.
 - `responses`는 그 요청이 올 때마다 차례로 하나씩 쓴다. 마지막 응답은 계속 되풀이한다.
 - `body`와 `expect`는 이 폴더를 기준으로 한 경로다. 다른 시나리오의 파일을 `../basic/…`로 가리킬 수 있다. `body`가 없으면 빈 본문이다.

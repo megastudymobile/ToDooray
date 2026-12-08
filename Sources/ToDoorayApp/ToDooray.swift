@@ -141,8 +141,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func perform(_ action: PanelAction) {
         // Refreshing keeps the panel open so the user sees the list update. 브리핑 안내를 닫을
-        // 때도 패널은 그대로 둔다.
-        if action != .refresh, action != .dismissBriefingPromo {
+        // 때와 업무를 숨기거나 고칠 때도 패널은 그대로 둔다. 여러 건을 이어서 정리하고, 고친 결과와
+        // 되돌리기를 패널 안의 카드로 보여 주기 때문이다.
+        let keepsPanelOpen = switch action {
+        case .refresh, .dismissBriefingPromo, .hide, .beginEdit, .pickDue, .changeDue, .complete, .undoDueChange, .dismissEdit, .setSort: true
+        default: false
+        }
+        if !keepsPanelOpen {
             panel?.close()
         }
         switch action {
@@ -150,6 +155,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model?.refresh(.manual)
         case .openTask(let task):
             if let url = model?.webURL(for: task) { NSWorkspace.shared.open(url) }
+        case .hide(let task, let option):
+            model?.hide(task, option)
+        case .openHiddenTasks:
+            settingsWindow?.show(tab: .filter)
+        case .beginEdit(let edit):
+            model?.beginEdit(edit)
+        case .pickDue(let task):
+            pickDue(for: task)
+        case .changeDue(let task, let due):
+            model?.changeDue(of: task, to: due)
+        case .complete(let task, let comment):
+            model?.complete(task, comment: comment)
+        case .undoDueChange:
+            model?.undoDueChange()
+        case .dismissEdit:
+            model?.dismissEdit()
+        case .setSort(let sort):
+            model?.setSort(sort)
         case .openDooray:
             if let url = model?.settings.webBase { NSWorkspace.shared.open(url) }
         case .openSettings:
@@ -169,6 +192,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let release = model?.update.release { NSWorkspace.shared.open(release.downloadURL) }
         case .quit:
             NSApp.terminate(nil)
+        }
+    }
+
+    /// 날짜 고르기 알럿을 띄우고, 고르면 마감을 바꾼다.
+    func pickDue(for task: DoorayTask) {
+        guard let model else { return }
+        DueDateAlert.show(for: task, now: model.now) { [weak self] due in
+            // 알럿이 닫히면 패널이 다시 키 입력을 받는다. 다른 앱으로 초점을 넘기면 패널이 닫히므로 넘기지 않는다.
+            self?.panel?.visibleWindow?.makeKey()
+            if let due { self?.model?.changeDue(of: task, to: due) }
         }
     }
 

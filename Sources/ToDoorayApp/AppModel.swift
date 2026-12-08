@@ -4,8 +4,8 @@ import DooraySync
 import Observation
 
 /// Owns the app state, the sync lifecycle and the update check. It is the only writer of
-/// `state`, `now`, `settings`, `filter`, `milestoneLoads`, `update` and `briefing`. Views, the status
-/// item, the panel and the debug console read them.
+/// `state`, `now`, `settings`, `filter`, `display`, `taskEdit`, `milestoneLoads`, `update` and `briefing`. Views,
+/// the status item, the panel and the debug console read them.
 @MainActor
 @Observable
 final class AppModel {
@@ -15,6 +15,11 @@ final class AppModel {
     private(set) var now: Date
     private(set) var settings: Settings
     private(set) var filter: TaskFilter
+    /// 직접 숨긴 업무, 오래 밀린 업무의 기준, 목록 정렬. 바꾸는 곳은 `hide`, `unhide`, `setStaleAfterDays`,
+    /// `setSort`와 동기화 뒤의 정리뿐이다.
+    private(set) var display: TaskDisplay
+    /// 패널에서 Dooray 업무를 고치는 흐름. 없으면 패널에 카드가 없다.
+    private(set) var taskEdit: TaskEdit?
     /// 브리핑 탭의 값. 바꾸는 곳은 `setBriefing`뿐이다.
     private(set) var briefing: BriefingPreferences
     /// Keyed by project id. Filled only while the settings window shows a project's
@@ -57,6 +62,8 @@ final class AppModel {
     /// Bumped on every identity change. A result from an older generation is dropped even if
     /// its task ignored cancellation.
     @ObservationIgnored private var generation = 0
+    /// 업무 고치기가 끝날 때마다 하나씩 는다. 그동안 돌던 동기화의 목록은 고치기 전의 것일 수 있다.
+    @ObservationIgnored private var finishedEdits = 0
     /// True from sleep until shortly after wake.
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
@@ -81,6 +88,7 @@ final class AppModel {
         now = clock()
         settings = store.load()
         filter = store.loadFilter()
+        display = store.loadDisplay()
         briefing = store.loadBriefing()
     }
 
@@ -114,6 +122,7 @@ final class AppModel {
         else { return }
 
         let generation = generation
+        let editsAtStart = finishedEdits
         syncTask = Task { [weak self] in
             let result: Result<OpenTasks, DoorayError>
             do throws(DoorayError) {
@@ -124,6 +133,11 @@ final class AppModel {
             guard let self, generation == self.generation else { return }
             let finishedAt = self.clock()
             self.syncTask = nil
+            // 동기화하는 동안 패널에서 업무를 고쳤다. 받은 목록이 고치기 전의 것일 수 있으니 버리고 다시 받는다.
+            if case .success = result, editsAtStart != self.finishedEdits {
+                self.refresh(.manual)
+                return
+            }
             if result != .failure(.cancelled) {
                 self.lastAttemptEnd = finishedAt
             }
@@ -158,6 +172,139 @@ final class AppModel {
     func setFilter(_ filter: TaskFilter) {
         self.filter = filter
         store.saveFilter(filter)
+    }
+
+    /// 패널의 우클릭 메뉴. 업무 하나를 고른 기간 동안 숨긴다.
+    func hide(_ task: DoorayTask, _ option: TaskDisplay.HideOption) {
+        var next = display
+        next.hide(task, option, now: now, calendar: .current)
+        setDisplay(next)
+    }
+
+    /// 설정 창의 "다시 보기".
+    func unhide(_ taskID: String) {
+        var next = display
+        next.unhide(taskID)
+        setDisplay(next)
+    }
+
+    /// 설정 창의 "모두 다시 보기".
+    func unhideAll() {
+        var next = display
+        next.hidden = [:]
+        setDisplay(next)
+    }
+
+    /// 패널의 정렬 메뉴.
+    func setSort(_ sort: TaskSort) {
+        var next = display
+        next.sort = sort
+        setDisplay(next)
+    }
+
+    /// nil이면 오래 밀린 업무를 접지 않는다.
+    func setStaleAfterDays(_ days: Int?) {
+        var next = display
+        next.staleAfterDays = days
+        setDisplay(next)
+    }
+
+    private func setDisplay(_ display: TaskDisplay) {
+        guard display != self.display else { return }
+        self.display = display
+        store.saveDisplay(display)
+    }
+
+    // MARK: 업무 고치기
+
+    /// "날짜 고르기…"나 "완료로 바꾸기…"의 카드를 연다. 보내는 중에는 열지 않는다.
+    func beginEdit(_ edit: TaskEdit) {
+        guard taskEdit?.isSending != true else { return }
+        taskEdit = edit
+    }
+
+    /// 카드의 취소·닫기. 보내는 중인 카드는 닫지 않는다.
+    func dismissEdit() {
+        guard taskEdit?.isSending != true else { return }
+        taskEdit = nil
+    }
+
+    /// 업무의 마감을 바꾼다. nil이면 마감을 없앤다.
+    @discardableResult
+    func changeDue(of task: DoorayTask, to due: Date?) -> Task<Void, Never> {
+        send(task, .changeDue) { client throws(TaskEdit.Failure) in
+            do throws(DoorayError) {
+                return .moved(before: task, after: try await client.changeDueDate(of: task, to: due))
+            } catch {
+                throw TaskEdit.Failure(action: .changeDue, error: error)
+            }
+        }
+    }
+
+    /// 방금 바꾼 마감을 원래대로 돌린다.
+    @discardableResult
+    func undoDueChange() -> Task<Void, Never> {
+        guard case .finished(.moved(let before, let after)) = taskEdit else { return Task {} }
+        return send(after, .undoDue) { client throws(TaskEdit.Failure) in
+            do throws(DoorayError) {
+                return .restored(try await client.changeDueDate(of: after, to: before.dueDate))
+            } catch {
+                throw TaskEdit.Failure(action: .undoDue, error: error)
+            }
+        }
+    }
+
+    /// 업무를 완료로 바꾼다. 댓글이 있으면 먼저 남긴다. 댓글을 못 남기면 완료하지 않는다.
+    @discardableResult
+    func complete(_ task: DoorayTask, comment: String) -> Task<Void, Never> {
+        let comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        return send(task, .complete) { client throws(TaskEdit.Failure) in
+            var commented = false
+            do throws(DoorayError) {
+                if !comment.isEmpty {
+                    try await client.addComment(to: task, markdown: comment)
+                    commented = true
+                }
+                try await client.markDone(task)
+                return .completed(task)
+            } catch {
+                throw TaskEdit.Failure(action: .complete, error: error, commented: commented)
+            }
+        }
+    }
+
+    /// 고치기 하나를 보내고 결과를 목록과 카드에 반영한다. 다른 고치기를 보내는 중이면 아무것도 하지 않는다.
+    private func send(
+        _ task: DoorayTask,
+        _ action: TaskEdit.Action,
+        _ work: @escaping @Sendable (DoorayClient) async throws(TaskEdit.Failure) -> TaskEdit.Outcome
+    ) -> Task<Void, Never> {
+        guard taskEdit?.isSending != true, let client else { return Task {} }
+        taskEdit = .sending(task, action)
+        let generation = generation
+        return Task { [weak self] in
+            let result: Result<TaskEdit.Outcome, TaskEdit.Failure>
+            do throws(TaskEdit.Failure) {
+                result = .success(try await work(client))
+            } catch {
+                result = .failure(error)
+            }
+            // 그사이 토큰이나 주소가 바뀌었으면 이전 계정의 결과이므로 버린다.
+            guard let self, generation == self.generation else { return }
+            self.finishedEdits += 1
+            switch result {
+            case .success(let outcome):
+                switch outcome {
+                case .moved(_, let after), .restored(let after):
+                    self.apply(.taskChanged(after))
+                case .completed(let done):
+                    self.apply(.taskClosed(id: done.id))
+                }
+                self.taskEdit = .finished(outcome)
+            case .failure(let failure):
+                self.taskEdit = .failed(task, failure)
+            }
+        }
     }
 
     func setBriefing(_ briefing: BriefingPreferences) {
@@ -335,6 +482,7 @@ final class AppModel {
 
     private func adoptIdentity(reason: RefreshReason) {
         generation += 1
+        taskEdit = nil
         syncTask?.cancel()
         syncTask = nil
         lastAttemptEnd = nil
@@ -349,6 +497,11 @@ final class AppModel {
 
     private func apply(_ event: AppState.Event) {
         state = state.reduced(by: event)
+        // 완료되어 사라진 업무, 기간이 끝난 업무, 마감이 바뀐 업무의 숨김을 지운다. 열린 업무 전체를 새로
+        // 받은 성공한 동기화에서만 정리한다.
+        if case .synced(.success(let open), _) = event {
+            setDisplay(display.pruned(openTasks: open.tasks, now: clock()))
+        }
     }
 
     private func tick() {

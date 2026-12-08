@@ -138,7 +138,7 @@ final class StatusItemController: NSObject {
 
     /// 지금 메뉴바에 그릴 제목. 디버그 콘솔도 같은 값을 출력한다.
     static func title(of model: AppModel) -> StatusTitle {
-        StatusTitle.make(state: model.state, filter: model.filter, now: model.now, calendar: .current)
+        StatusTitle.make(state: model.state, filter: model.filter, display: model.display, now: model.now, calendar: .current)
             .badged(TitleBadge.make(model.briefingState))
     }
 

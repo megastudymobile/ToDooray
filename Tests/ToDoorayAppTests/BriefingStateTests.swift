@@ -172,7 +172,7 @@ private let unreadTwo = UnreadBriefing(
 
     @Test func theTaskTitleItselfIsUnchanged() throws {
         let state = AppState.loaded(Snapshot(tasks: try basicTasks(), projects: [], fetchedAt: noon))
-        let title = StatusTitle.make(state: state, filter: .showAll, now: noon, calendar: seoul)
+        let title = StatusTitle.make(state: state, filter: .showAll, display: TaskDisplay(), now: noon, calendar: seoul)
         #expect(title.badge == nil)
         #expect(title.text(for: .full) == "디자인 리뷰 반영")
     }

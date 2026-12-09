@@ -572,10 +572,15 @@ SEEDED_FULL_ID = "00000000-0000-0000-0000-00000000f011"
 
 
 def check_panel_keeps_tab(app):
-    """패널은 닫았다가 다시 열어도 마지막에 보던 탭으로 연다. 처음에는 업무 탭이다."""
-    expect(app.ask("open", "panel")["tab"] == "tasks", "the panel did not first open on the tasks tab")
-    expect(not app.ask("close", "panel")["open"], "the panel did not close")
+    """패널은 닫았다가 다시 열어도 마지막에 보던 탭으로 연다. 처음에는 업무 탭이다.
+    두 탭은 패널 크기가 같아, 탭을 바꿔도 패널이 커지거나 줄지 않는다."""
+    tasks = app.ask("open", "panel")
+    expect(tasks["tab"] == "tasks", "the panel did not first open on the tasks tab")
     app.ask("briefing open", "briefing", timeout=10)
+    briefing = app.ask("state", "state")["panel"]
+    expect(briefing["tab"] == "briefing", "briefing open did not show the briefing tab")
+    # 위치는 메뉴바 항목을 따라간다. 브리핑 탭에 들어가 읽음 처리되면 메뉴바 제목 폭이 바뀌어 x가 움직일 수 있다.
+    expect(briefing["frame"][2:] == tasks["frame"][2:], f"the panel size changed with the tab: {tasks['frame']} → {briefing['frame']}")
     expect(not app.ask("close", "panel")["open"], "the panel did not close")
     expect(app.ask("open", "panel")["tab"] == "briefing", "reopening the panel left the briefing tab")
     expect(not app.ask("close", "panel")["open"], "the panel did not close")

@@ -29,23 +29,31 @@ struct PanelView: View {
         let tab = tabs.shown(briefingEnabled: briefingEnabled)
         VStack(spacing: DS.Space.s10) {
             HeaderCard(header: content.header, tab: tab, perform: perform)
-            switch tab {
-            case .tasks:
-                BodyCard(
-                    content: content.body,
-                    footer: content.footer,
-                    filterNote: content.filterNote,
-                    userHiddenNote: content.userHiddenNote,
-                    menu: menu,
-                    sort: model.display.sort,
-                    perform: perform
-                )
-                if let edit = model.taskEdit {
-                    EditCard(edit: edit, now: model.now, perform: perform)
+            // 두 탭을 함께 그려 두고 고른 탭만 보인다. 숨긴 탭도 살아 있어 탭마다 스크롤 위치가 남고,
+            // 가운데 칸 높이가 같아 탭을 바꿔도 패널 크기와 줄 위치가 움직이지 않는다.
+            ZStack(alignment: .top) {
+                VStack(spacing: DS.Space.s10) {
+                    TasksCard(
+                        content: content.body,
+                        footer: content.footer,
+                        filterNote: content.filterNote,
+                        userHiddenNote: content.userHiddenNote,
+                        menu: menu,
+                        sort: model.display.sort,
+                        perform: perform
+                    )
+                    // 고치기 카드가 뜨면 업무 카드의 스크롤 칸이 그만큼 줄어 전체 높이는 그대로다.
+                    if let edit = model.taskEdit {
+                        EditCard(edit: edit, now: model.now, perform: perform)
+                    }
                 }
-            case .briefing:
-                BriefingTabView(feed: briefing.feed, perform: briefing.perform)
+                .shownAsTab(tab == .tasks)
+                if briefingEnabled {
+                    BriefingTabView(feed: briefing.feed, perform: briefing.perform)
+                        .shownAsTab(tab == .briefing)
+                }
             }
+            .frame(height: PanelCardMetrics.cardHeight)
             BottomBar(
                 isSyncing: model.isSyncing,
                 canRefresh: model.canRefresh,
@@ -61,6 +69,29 @@ struct PanelView: View {
         // 탭을 바꾸면 내용 높이가 먼저 바뀌고 창 높이는 다음 차례에 따라온다. 그 사이 내용이 창 가운데에
         // 그려지면 패널 전체가 위아래로 흔들리므로, 위쪽에 붙여 머리 카드가 움직이지 않게 한다.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// 두 탭 가운데 카드의 공통 치수(디자인시스템 TaskCard·PanelCard). 업무 탭의 위 줄·아래 줄은 브리핑
+/// 탭의 날짜 줄·아래 줄과 높이가 같고, 두 카드의 전체 높이도 같다.
+enum PanelCardMetrics {
+    /// 업무 탭의 '오늘' 줄, 브리핑 탭의 날짜 줄.
+    static let barHeight: CGFloat = 36
+    /// 업무 목록·대화 목록 칸. 넘치면 이 칸이 스크롤한다(와이어프레임 01-5).
+    static let listHeight: CGFloat = 600
+    /// 업무 탭의 갱신 표시 줄, 브리핑 탭의 아래 줄.
+    static let footerHeight: CGFloat = 54
+    /// 구분선 두 줄을 더한 카드 높이.
+    static let cardHeight = barHeight + 1 + listHeight + 1 + footerHeight
+}
+
+private extension View {
+    /// 패널 탭 하나. 고르지 않은 탭은 보이지 않고 누를 수 없으며, 입력 초점도 받지 않는다.
+    func shownAsTab(_ isShown: Bool) -> some View {
+        opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+            .disabled(!isShown)
     }
 }
 
@@ -250,7 +281,8 @@ private struct AppIconTile: View {
     }
 }
 
-private struct BodyCard: View {
+/// 업무 탭 카드(디자인시스템 TaskCard): '오늘' 줄 → 스크롤 칸 → 갱신 표시 줄. 브리핑 탭 카드와 높이·구조가 같다.
+private struct TasksCard: View {
     let content: PanelModel.Body
     let footer: String?
     let filterNote: String?
@@ -260,14 +292,43 @@ private struct BodyCard: View {
     let perform: (PanelAction) -> Void
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: DS.Space.s8) {
+                Text(Copy.todaySection).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
+                Spacer(minLength: 0)
+                // 정렬은 업무 목록이 있을 때만 둔다.
+                if case .tasks = content {
+                    SortMenu(sort: sort, perform: perform)
+                }
+            }
+            .padding(.horizontal, DS.Space.s14)
+            .frame(height: PanelCardMetrics.barHeight)
+            Divider()
+            ScrollView {
+                TasksContent(content: content, menu: menu, perform: perform)
+                    .padding(DS.Space.s14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: .infinity)
+            Divider()
+            TasksFooter(footer: footer, filterNote: filterNote, userHiddenNote: userHiddenNote, perform: perform)
+                .frame(height: PanelCardMetrics.footerHeight)
+        }
+        .background(DS.Palette.panelCard)
+        .clipShape(.rect(cornerRadius: DS.Radius.panelCard))
+    }
+}
+
+/// 업무 카드 스크롤 칸의 내용: 오늘 목록, 밀린 업무 묶음, 다음 줄, 또는 상태 안내.
+private struct TasksContent: View {
+    let content: PanelModel.Body
+    let menu: RowMenu
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s12) {
             switch content {
             case .tasks(let today, let stale, let next):
-                HStack(spacing: DS.Space.s8) {
-                    Text(Copy.todaySection).font(DS.Typography.captionStrong).foregroundStyle(DS.Palette.labelSecondary)
-                    Spacer(minLength: 0)
-                    SortMenu(sort: sort, perform: perform)
-                }
                 if today.isEmpty {
                     Text(Copy.nothingToday).font(DS.Typography.body).foregroundStyle(DS.Palette.labelSecondary)
                 } else {
@@ -294,13 +355,29 @@ private struct BodyCard: View {
             case .authFailed:
                 SetupNotice(message: Copy.authFailed, perform: perform)
             }
-            if footer != nil || filterNote != nil || userHiddenNote != nil {
-                VStack(alignment: .leading, spacing: DS.Space.s2) {
-                    if let footer {
-                        Text(footer).foregroundStyle(DS.Palette.labelTertiary)
-                    }
+        }
+    }
+}
+
+/// 업무 카드 아래 줄. 첫 줄은 갱신 표시, 둘째 줄은 필터·직접 숨긴 업무 안내다. 쓸 글이 없어도 줄은 남긴다.
+private struct TasksFooter: View {
+    let footer: String?
+    let filterNote: String?
+    let userHiddenNote: String?
+    let perform: (PanelAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s2) {
+            if let footer {
+                Text(footer).foregroundStyle(DS.Palette.labelTertiary)
+            }
+            if filterNote != nil || userHiddenNote != nil {
+                HStack(spacing: 0) {
                     if let filterNote {
                         Text(filterNote).foregroundStyle(DS.Palette.labelSecondary)
+                    }
+                    if filterNote != nil, userHiddenNote != nil {
+                        Text(" · ").foregroundStyle(DS.Palette.labelSecondary)
                     }
                     if let userHiddenNote {
                         // 숨긴 업무는 설정 창의 목록에서 다시 보이게 할 수 있다.
@@ -311,21 +388,21 @@ private struct BodyCard: View {
                         .help(Copy.userHiddenHelp)
                     }
                 }
-                .font(DS.Typography.small)
             }
         }
-        .modifier(Card())
+        .font(DS.Typography.small)
+        .lineLimit(1)
+        .padding(.horizontal, DS.Space.s14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(DS.Palette.bubbleBg)
     }
 }
 
-/// 오래 밀린 업무 묶음. 처음에는 접혀 있고, 머리 줄을 누르면 펼친다. 펼친 상태는 패널을 다시 열면 접힌다.
+/// 오래 밀린 업무 묶음. 처음에는 접혀 있고, 머리 줄을 누르면 펼친다. 펼친 목록은 업무 카드의 스크롤 칸과 함께 스크롤한다.
 private struct StaleSection: View {
     let group: PanelModel.StaleGroup
     let menu: RowMenu
     let perform: (PanelAction) -> Void
-
-    /// 펼쳐도 패널이 화면을 넘지 않게 이 줄 수를 넘으면 스크롤한다.
-    private static let maxVisibleRows = 5
 
     @State private var expanded = false
 
@@ -346,7 +423,7 @@ private struct StaleSection: View {
             .buttonStyle(.plain)
             .accessibilityValue(expanded ? "펼침" : "접힘")
             if expanded {
-                TaskList(rows: group.rows, quiet: true, maxVisibleRows: Self.maxVisibleRows, menu: menu, perform: perform)
+                TaskList(rows: group.rows, quiet: true, menu: menu, perform: perform)
             }
         }
     }
@@ -356,35 +433,18 @@ private struct TaskList: View {
     let rows: [PanelModel.Row]
     /// 오래 밀린 업무처럼 덜 눈에 띄게 그릴 목록.
     var quiet = false
-    var maxVisibleRows = 12
     let menu: RowMenu
     let perform: (PanelAction) -> Void
 
-    /// A one-line subject, its detail line and the row's insets.
-    private static let rowHeight: CGFloat = 42
-    private static let rowSpacing = DS.Space.s4
-
+    /// 목록은 따로 스크롤하지 않는다. 업무 카드의 스크롤 칸 전체가 스크롤한다.
     var body: some View {
-        if rows.count > maxVisibleRows {
-            let visible = CGFloat(maxVisibleRows)
-            ScrollView {
-                stack
-            }
-            .frame(height: visible * Self.rowHeight + (visible - 1) * Self.rowSpacing)
-            .padding(.horizontal, -TaskRow.horizontalInset)
-        } else {
-            stack
-                .padding(.horizontal, -TaskRow.horizontalInset)
-                .padding(.vertical, -TaskRow.verticalInset)
-        }
-    }
-
-    private var stack: some View {
-        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+        VStack(alignment: .leading, spacing: DS.Space.s4) {
             ForEach(rows) { row in
                 TaskRow(row: row, quiet: quiet, menu: menu, perform: perform)
             }
         }
+        .padding(.horizontal, -TaskRow.horizontalInset)
+        .padding(.vertical, -TaskRow.verticalInset)
     }
 }
 

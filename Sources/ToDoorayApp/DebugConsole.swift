@@ -47,6 +47,8 @@ import DooraySync
 ///                      {"type":"ok"}: "오늘" 제목 옆 정렬 메뉴
 ///     click <x> <y>    {"type":"ok"}: 열린 패널의 한 점을 마우스로 누른다. 좌표는 패널 창의 왼쪽 위에서 잰
 ///                      포인트다. 달력 풀다운처럼 손으로만 열리는 것을 확인할 때 쓴다
+///     scroll <x> <y> <dy>  {"type":"ok"}: 열린 패널의 한 점에서 휠을 dy 포인트 굴린다. 양수면 아래 내용이
+///                      올라온다. 좌표는 click과 같고, 그 점의 뷰에 바로 넘겨 커서를 옮기지 않는다
 ///     windows          {"type":"windows","windows":[…]}: 화면에 보이는 앱의 창. 패널이 띄운 보조 창을 찾는다
 ///     choices          {"type":"choices","projects":[…]}, the settings list with each project's milestone load
 ///     milestones <id>  {"type":"milestones", ...} once the project's milestone load settles
@@ -464,6 +466,34 @@ final class DebugConsole {
                     NSApp.postEvent(event, atStart: false)
                 }
             }
+            emit(Reply(type: "ok"))
+        case "scroll":
+            let numbers = words.count == 2 ? words[1].split(separator: " ").compactMap { Double($0) } : []
+            guard numbers.count == 3, let window = panel.visibleWindow else {
+                emit(Reply(type: "error", message: "usage: scroll <x> <y> <dy>, with the panel open"))
+                return
+            }
+            // 창 좌표는 아래에서 위로 잰다. 휠 이벤트를 그 점의 뷰에 바로 넘겨, 뷰가 스크롤 뷰까지 올려 보낸다.
+            let point = NSPoint(x: numbers[0], y: window.frame.height - numbers[1])
+            let onScreen = window.convertPoint(toScreen: point)
+            let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+            guard let wheel = CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-numbers[2]), wheel2: 0, wheel3: 0
+            ) else {
+                emit(Reply(type: "error", message: "could not make a scroll event"))
+                return
+            }
+            // CGEvent 위치는 주 화면 왼쪽 위에서 잰다.
+            wheel.location = CGPoint(x: onScreen.x, y: mainHeight - onScreen.y)
+            wheel.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+            wheel.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+            guard let event = NSEvent(cgEvent: wheel),
+                  let target = window.contentView?.hitTest(window.contentView?.convert(point, from: nil) ?? point)
+            else {
+                emit(Reply(type: "error", message: "no view under that point"))
+                return
+            }
+            target.scrollWheel(with: event)
             emit(Reply(type: "ok"))
         case "windows":
             emit(WindowsEvent())

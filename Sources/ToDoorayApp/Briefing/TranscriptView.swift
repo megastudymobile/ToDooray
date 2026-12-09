@@ -2,23 +2,22 @@
 import Briefing
 import SwiftUI
 
-/// 패널의 브리핑 탭. 날짜 줄, 대화 목록, 아래 줄을 여백 없는 카드 하나에 담는다. 모든 문구는
-/// `TranscriptModel`에서 온다.
+/// 패널의 브리핑 탭. 날짜 줄, 대화 목록, 아래 줄을 여백 없는 카드 하나에 담는다. 줄 높이는 업무 탭
+/// 카드와 같다(`PanelCardMetrics`). 모든 문구는 `TranscriptModel`에서 온다.
 struct BriefingTabView: View {
-    /// 대화 목록의 높이. 넘치면 스크롤한다(와이어프레임 01-5).
-    static let listHeight: CGFloat = 600
-
     let feed: BriefingFeed
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             DateRow(bar: feed.dateBar, filter: feed.options.filter, perform: perform)
+                .frame(height: PanelCardMetrics.barHeight)
             Divider()
             TranscriptList(rows: feed.rows, day: feed.shownDay, focus: feed.focus, perform: perform)
-                .frame(height: Self.listHeight)
+                .frame(maxHeight: .infinity)
             Divider()
             FooterRow(feed: feed, perform: perform)
+                .frame(height: PanelCardMetrics.footerHeight)
         }
         .background(DS.Palette.panelCard)
         .clipShape(.rect(cornerRadius: DS.Radius.panelCard))
@@ -69,7 +68,6 @@ private struct DateRow: View {
         }
         .controlSize(.regular)
         .padding(.horizontal, DS.Space.s12)
-        .padding(.vertical, DS.Space.s8)
     }
 }
 
@@ -90,9 +88,10 @@ private struct TranscriptList: View {
                 }
                 .padding(DS.Space.s14)
                 // 내용이 목록보다 짧으면 채팅처럼 아래에 붙인다.
-                .frame(maxWidth: .infinity, minHeight: BriefingTabView.listHeight, alignment: .bottom)
+                .frame(maxWidth: .infinity, minHeight: PanelCardMetrics.listHeight, alignment: .bottom)
             }
-            // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 탭을 열거나 날짜를 바꾸면 맨 아래로 간다.
+            // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 처음 그릴 때와 날짜를 바꿀 때 맨 아래로 간다.
+            // 탭을 오갈 때는 이 목록이 사라지지 않으므로 보던 위치를 그대로 둔다.
             // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다.
             .onAppear { scroll(proxy) }
             .onChange(of: day) { scroll(proxy) }
@@ -273,7 +272,7 @@ private struct FooterContent: View {
             button
         }
         .padding(.horizontal, DS.Space.s12)
-        .padding(.vertical, DS.Space.s10)
+        .frame(maxHeight: .infinity)
         .background(DS.Palette.bubbleBg)
     }
 

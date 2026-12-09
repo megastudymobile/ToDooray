@@ -10,7 +10,8 @@ enum PanelTab: String, Equatable {
     case briefing
 }
 
-/// 패널이 고른 탭. 브리핑이 꺼져 있으면 탭을 숨기고 업무만 보인다.
+/// 패널이 고른 탭. 패널을 닫아도 유지해서, 다시 열면 마지막에 보던 탭으로 연다. 브리핑이 꺼져 있으면
+/// 탭을 숨기고 업무만 보인다.
 @MainActor
 @Observable
 final class PanelTabSelection {
@@ -92,7 +93,7 @@ final class PanelController {
         if isOpen { close() } else { open() }
     }
 
-    /// 메뉴바 항목이나 앱 다시 열기로 연다. 닫을 때 업무 탭으로 돌아가 있으므로 업무 탭으로 열린다.
+    /// 메뉴바 항목이나 앱 다시 열기로 연다. 마지막에 보던 탭으로 열린다.
     func open() {
         guard !isOpen else { return }
         let panel = self.panel ?? makePanel()
@@ -103,6 +104,7 @@ final class PanelController {
         panel.makeKey()
         installDismissal()
         onVisibilityChange?(true)
+        if tabs.selected == .briefing { briefing.entered() }
         // 지난번에 열었을 때의 고치기 카드는 치운다. 보내는 중인 카드는 결과가 나올 때까지 둔다.
         model.dismissEdit()
         model.refresh(.panelOpened)
@@ -114,8 +116,8 @@ final class PanelController {
         DueDateAlert.cancel()
         panel?.orderOut(nil)
         removeDismissal()
-        // 다음에 메뉴바 항목으로 열면 업무 탭이 보이게 한다.
-        select(.tasks)
+        // 탭은 그대로 두어 다시 열면 같은 화면을 보인다. 브리핑 탭이었으면 지금 보이는 것을 본 것으로 친다.
+        if tabs.selected == .briefing { briefing.left() }
         onVisibilityChange?(false)
     }
 
@@ -127,12 +129,13 @@ final class PanelController {
         open()
     }
 
-    /// 탭을 바꾼다. 브리핑 탭에 들어가면 읽지 않은 표시를 지우고, 떠나면 그때를 본 시각으로 둔다.
+    /// 탭을 바꾼다. 패널이 열려 있으면 브리핑 탭에 들어갈 때 읽지 않은 표시를 지우고, 떠날 때 그때를
+    /// 본 시각으로 둔다. 닫혀 있으면 탭만 바꾸고, 그 처리는 `open()`·`close()`가 한다.
     func select(_ tab: PanelTab) {
         guard tab != tabs.selected else { return }
-        if tabs.selected == .briefing { briefing.left() }
+        if isOpen, tabs.selected == .briefing { briefing.left() }
         tabs.selected = tab
-        if tab == .briefing { briefing.entered() }
+        if isOpen, tab == .briefing { briefing.entered() }
     }
 
     private func makePanel() -> KeyablePanel {

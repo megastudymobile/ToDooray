@@ -538,6 +538,8 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
                 watch = app.ask("briefing watch", "watch")
                 requests = server.get("/__mock/requests")
                 expect(server.get("/__mock/unmatched") == [], "the app sent a request no route matches")
+                if briefing_on:
+                    check_panel_keeps_tab(app)
                 expect(app.quit() == 0, "the app did not exit cleanly")
                 stderr.seek(0)
                 output = "".join(app.lines) + stderr.read()
@@ -567,6 +569,16 @@ def run_watch_once(bundle: Path, directory: Path, spec: dict, case: dict, briefi
 
 
 SEEDED_FULL_ID = "00000000-0000-0000-0000-00000000f011"
+
+
+def check_panel_keeps_tab(app):
+    """패널은 닫았다가 다시 열어도 마지막에 보던 탭으로 연다. 처음에는 업무 탭이다."""
+    expect(app.ask("open", "panel")["tab"] == "tasks", "the panel did not first open on the tasks tab")
+    expect(not app.ask("close", "panel")["open"], "the panel did not close")
+    app.ask("briefing open", "briefing", timeout=10)
+    expect(not app.ask("close", "panel")["open"], "the panel did not close")
+    expect(app.ask("open", "panel")["tab"] == "briefing", "reopening the panel left the briefing tab")
+    expect(not app.ask("close", "panel")["open"], "the panel did not close")
 
 
 def seed_full(directory: Path, created_at: str):

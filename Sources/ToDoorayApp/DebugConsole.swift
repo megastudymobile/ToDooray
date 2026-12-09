@@ -10,7 +10,7 @@ import DooraySync
 ///
 ///     state            {"type":"state", ...}
 ///     open             {"type":"panel","open":true,"tab":"tasks","windowNumber":123,"frame":[x,y,w,h]}:
-///                      업무 탭으로 연다. 브리핑 탭은 `briefing open`으로 연다
+///                      마지막에 보던 탭으로 연다(처음에는 업무 탭). 브리핑 탭은 `briefing open`으로 연다
 ///     close            {"type":"panel","open":false}
 ///     refresh          {"type":"ok"}, then state lines as the sync proceeds
 ///     settings         {"type":"window","name":"settings","windowNumber":456,"frame":[x,y,w,h]}

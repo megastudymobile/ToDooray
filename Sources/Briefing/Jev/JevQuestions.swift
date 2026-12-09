@@ -60,7 +60,7 @@ enum JevQuestions {
     static func teamEvidence(_ teams: [TeamCandidate]) -> Wording {
         Wording(
             instructions: "`evidence`를 보면 `person`이 다음 팀 가운데 한 팀의 소속인지 알 수 있는가? 팀: \(teams.map(\.name).joined(separator: ", "))",
-            yes: "`person`이 그 팀의 일을 자기 일로 맡아 이야기하거나, 그 팀 사람으로 소개되거나, 그 팀의 방에서 팀원으로 일한다.",
+            yes: "`person`이 그 팀을 '저희 팀'처럼 자기 팀으로 부르거나, 그 팀의 일을 자기 일로 맡아 이야기하거나, 그 팀 사람으로 소개되거나, 그 팀의 방에서 팀원으로 일한다.",
             no: "`person`의 팀이 드러나지 않거나, 목록에 없는 팀의 사람으로 보인다. 그 팀과 함께 일하거나 그 팀에 요청하는 것만으로는 그 팀 소속이 아니다."
         )
     }

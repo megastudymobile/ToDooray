@@ -115,8 +115,8 @@ extension Memory {
 extension Memory {
     /// 확인 요청을 쌓는다. 한 항목에 물음 하나만 두고, 새로 넣었거나 물을 것이 늘었을 때 true.
     ///
-    /// `guess`는 모르는 칸의 추정 값이다. 새 추정이 같은 칸의 예전 추정을 바꾸고, 출처는 마지막 추정의
-    /// 출처를 쓴다. 추정만 바뀐 것은 물을 것이 늘어난 것이 아니므로 true가 아니다.
+    /// `guess`는 모르는 칸의 추정 값이다. 새 추정이 같은 칸의 예전 추정을 바꾸고, 출처가 다르면 예전
+    /// 추정을 모두 버린다. 추정만 바뀐 것은 물을 것이 늘어난 것이 아니므로 true가 아니다.
     mutating func queueAsk(
         _ topic: MemoryTopic, missing: [MemoryField] = [], seen: [MemoryField: String] = [:],
         guess: [MemoryField: String] = [:], guessSource: Source? = nil, now: Date
@@ -139,11 +139,29 @@ extension Memory {
             (asked.missing.contains(field) || missing.contains(field)) && asked.seen[field] == nil
         }
         if let guessSource, !guess.isEmpty {
+            // 확인 요청 하나는 출처 하나만 보인다. 다른 곳에서 본 추정이 오면 예전 추정을 버린다.
+            if asks[index].guessSource != guessSource { asks[index].guess = [:] }
             asks[index].guess.merge(guess) { _, new in new }
             asks[index].guessSource = guessSource
         }
         asks[index].keepGuessesForMissing()
         return asks[index].missing != before.missing || asks[index].seen != before.seen
+    }
+
+    /// 쌓여 있는 확인 요청의 모르는 칸 하나에 추정을 보탠다. 그 칸에 이미 추정이 있으면 바꾸지 않는다.
+    /// Jev의 소속 추정이 쓴다. 보탰으면 true.
+    ///
+    /// 다른 칸의 추정과 출처가 다르면 보태지 않는다. 확인 요청 하나는 출처 하나만 보인다.
+    public mutating func offerGuess(_ topic: MemoryTopic, field: MemoryField, value: String, source: Source) -> Bool {
+        guard let index = asks.firstIndex(where: { $0.id == topic }),
+              asks[index].missing.contains(field), asks[index].guess[field] == nil,
+              asks[index].guessSource == nil || asks[index].guessSource == source,
+              let text = try? MemoryText.clean(value, limit: MemoryLimit.text, what: field.label),
+              !text.isEmpty, !MemoryText.looksSecret(text)
+        else { return false }
+        asks[index].guess[field] = text
+        asks[index].guessSource = source
+        return true
     }
 
     /// 항목이 바뀐 뒤 그 항목의 확인 요청을 다시 맞춘다. 채워진 칸과 사용자가 방금 답한 칸은 물음에서

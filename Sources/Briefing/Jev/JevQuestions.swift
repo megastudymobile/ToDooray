@@ -38,6 +38,33 @@ enum JevQuestions {
         }
     }
 
+    // MARK: 소속 추정
+
+    /// 소속 추정 요청의 질문 이름. 모델은 이름을 보지 않는다.
+    static let teamChoiceID = "team"
+    static let teamEvidenceID = "evidence_shows_team"
+
+    /// 어느 팀인지 고르는 Choice. 상태의 `person`과 `evidence`를 가리킨다.
+    static let teamChoice = "`person`은 어느 팀 소속인가? `evidence`는 `person`이 직접 쓴 메시지와 업무 글이다."
+
+    /// Choice의 선택지 설명. 팀 이름은 선택지 이름으로 따로 간다.
+    static func teamOption(_ team: TeamCandidate) -> String {
+        var parts: [String] = []
+        if team.isMine { parts.append("사용자 본인이 속한 팀.") }
+        if !team.members.isEmpty { parts.append("이 팀으로 알려진 사람: \(team.members.joined(separator: ", ")).") }
+        return parts.isEmpty ? "이 회사의 팀." : parts.joined(separator: " ")
+    }
+
+    /// 근거가 후보 팀 가운데 하나를 보여 주는지 묻는 Noul. Choice는 맞는 팀이 없어도 하나를 고르므로
+    /// 함께 묻는다(TypeSafe의 companion Noul).
+    static func teamEvidence(_ teams: [TeamCandidate]) -> Wording {
+        Wording(
+            instructions: "`evidence`를 보면 `person`이 다음 팀 가운데 한 팀의 소속인지 알 수 있는가? 팀: \(teams.map(\.name).joined(separator: ", "))",
+            yes: "`person`이 그 팀의 일을 자기 일로 맡아 이야기하거나, 그 팀 사람으로 소개되거나, 그 팀의 방에서 팀원으로 일한다.",
+            no: "`person`의 팀이 드러나지 않거나, 목록에 없는 팀의 사람으로 보인다. 그 팀과 함께 일하거나 그 팀에 요청하는 것만으로는 그 팀 소속이 아니다."
+        )
+    }
+
     /// 상태의 `room.kind`에 쓰는 방 종류 이름. 질문 기준의 "1:1 방"과 같은 말을 쓴다.
     static func roomKindName(_ kind: JevState.RoomKind) -> String {
         switch kind {

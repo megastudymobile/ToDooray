@@ -279,6 +279,9 @@ public final class Watcher {
     private let memory: MemoryStore?
     /// 메신저 메시지의 Jev 판정기. 없거나 실시간 설정의 Jev 판정이 꺼져 있으면 트리거 규칙만 쓴다.
     private let judge: (any TriggerJudging)?
+    /// 확인 요청의 소속을 Jev에 묻는 길. 판정기와 같은 Jev 연결이며, 실시간 설정의 Jev 판정이 켜져
+    /// 있을 때만 쓴다.
+    private let teamGuesser: (any TeamGuessing)?
     private let cursorFile: BriefingCursorFile
     private let timeZone: TimeZone
     private let clock: () -> Date
@@ -300,12 +303,14 @@ public final class Watcher {
 
     public init(
         runner: any BriefingRunning, store: BriefingStore, cursorFile: BriefingCursorFile, memory: MemoryStore? = nil,
-        judge: (any TriggerJudging)? = nil, timeZone: TimeZone = .current, clock: @escaping () -> Date
+        judge: (any TriggerJudging)? = nil, teamGuesser: (any TeamGuessing)? = nil,
+        timeZone: TimeZone = .current, clock: @escaping () -> Date
     ) {
         self.runner = runner
         self.store = store
         self.memory = memory
         self.judge = judge
+        self.teamGuesser = teamGuesser
         self.cursorFile = cursorFile
         self.timeZone = timeZone
         self.clock = clock
@@ -775,6 +780,31 @@ public final class Watcher {
         }
     }
 
+    /// 소속을 묻는 확인 요청 가운데 AI가 추정하지 못한 사람을 Jev에 묻고, 기준을 넘은 팀을 추정으로
+    /// 보탠다. Jev 판정이 꺼져 있거나 호출이 실패하면 아무것도 하지 않는다. 브리핑은 그대로 낸다.
+    private func guessTeams(from input: BriefingInput) async {
+        guard config?.settings.realtime.jevEnabled == true, let teamGuesser, let memory else { return }
+        let requests: [TeamGuessRequest]
+        do throws(MemoryError) {
+            requests = TeamGuessRule.requests(memory: try await memory.load(), input: input, myName: myName)
+        } catch {
+            log.error("cannot read the briefing memory: \(error.message, privacy: .public)")
+            return
+        }
+        guard !requests.isEmpty else { return }
+        let results = await teamGuesser.guessTeams(requests)
+        for request in requests {
+            guard case .success(let answer)? = results[request.person], let team = TeamGuessRule.team(from: answer) else { continue }
+            let topic = MemoryTopic(kind: .person, name: request.person)
+            let source = TeamGuessRule.source(of: request)
+            do throws(MemoryError) {
+                _ = try await memory.update { $0.offerGuess(topic, field: .team, value: team, source: source) }
+            } catch {
+                log.error("cannot save a team guess: \(error.message, privacy: .public)")
+            }
+        }
+    }
+
     /// 실행기를 백그라운드에서 돌리고, 끝나면 `finish`로 결과를 처리한다.
     private func launch(_ job: Job, input: BriefingInput, settings: BriefingSettings, batch: WatchBuffer, readUpTo: BriefingCursor) {
         let runnerName = settings.realtime.runner
@@ -863,6 +893,7 @@ public final class Watcher {
             if case .full = job, let note = await learn(report.memory) {
                 briefing = briefing.with(coverage: briefing.coverage.with(memory: note))
             }
+            if case .full = job { await guessTeams(from: input) }
             do throws(BriefingStoreError) {
                 try await store.append(briefing)
             } catch {

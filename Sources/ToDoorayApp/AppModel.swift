@@ -318,10 +318,11 @@ final class AppModel {
 
     /// 브리핑 감시기를 붙인다. `start` 전에 한 번 부른다. `directory`는 `briefingStore`의 폴더이고,
     /// 감시 커서를 그 안에 둔다. `memory`는 판단 맥락을 읽고 전체 브리핑의 제안을 보탠다. `judge`는
-    /// 실시간 설정의 Jev 판정이 켜져 있을 때 메신저 메시지의 트리거를 정한다.
+    /// 실시간 설정의 Jev 판정이 켜져 있을 때 메신저 메시지의 트리거를 정한다. `teamGuesser`는 같은 때
+    /// 전체 브리핑 뒤 확인 요청의 소속을 추정한다.
     func attachWatcher(
         runner: any BriefingRunning, store briefingStore: BriefingStore, directory: URL, memory: MemoryStore? = nil,
-        judge: (any TriggerJudging)? = nil
+        judge: (any TriggerJudging)? = nil, teamGuesser: (any TeamGuessing)? = nil
     ) {
         let watcher = Watcher(
             runner: runner,
@@ -329,6 +330,7 @@ final class AppModel {
             cursorFile: BriefingCursorFile(directory: directory),
             memory: memory,
             judge: judge,
+            teamGuesser: teamGuesser,
             clock: { [weak self] in self?.clock() ?? Date() }
         )
         watcher.onEvent = { [weak self] event in self?.receive(event) }

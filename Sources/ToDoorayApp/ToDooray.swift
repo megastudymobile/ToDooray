@@ -46,7 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let runner = Runner(directory: Self.runnerDirectory())
         // Jev 판정기는 판정할 때마다 키체인에서 키를 읽는다. 키를 지우면 다음 판정부터 키 없음으로 실패한다.
         let judge = JevClient(key: { @MainActor [weak store] in store?.loadJevKey() })
-        model.attachWatcher(runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore, judge: judge)
+        model.attachWatcher(
+            runner: runner, store: briefingStore, directory: briefingDirectory, memory: memoryStore, judge: judge, teamGuesser: judge
+        )
         let memoryFeed = MemoryFeed(store: memoryStore) { [weak model] in model?.now ?? Date() }
         let memoryWindow = MemoryWindowController(feed: memoryFeed)
         let accounts = RunnerAccounts(runner: runner)

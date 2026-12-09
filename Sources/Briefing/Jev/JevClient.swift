@@ -110,9 +110,18 @@ public struct JevClient: TriggerJudging {
     // MARK: 요청 하나
 
     private func ask(_ request: JevRequest, key: JevAPIKey) async -> Result<JevAnswers, JevFailure> {
+        await send(Self.requestJSON(request), key: key) { status, body in
+            Self.answers(status: status, body: body, asked: request.questions)
+        }
+    }
+
+    /// 요청 본문 하나를 보내고 응답을 `read`로 해석한다. 시간 제한과 실패 기록은 모든 요청이 같다.
+    private func send<Answer: Sendable>(
+        _ json: [String: Any], key: JevAPIKey, read: (Int, Data) -> Result<Answer, JevFailure>
+    ) async -> Result<Answer, JevFailure> {
         let body: Data
         do {
-            body = try JSONSerialization.data(withJSONObject: Self.requestJSON(request), options: [.sortedKeys])
+            body = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
         } catch {
             return .failure(.unreadable)
         }
@@ -128,7 +137,7 @@ public struct JevClient: TriggerJudging {
                 return .failure(.network)
             }
         }
-        let result = response.flatMap { Self.answers(status: $0.status, body: $0.body, asked: request.questions) }
+        let result = response.flatMap { read($0.status, $0.body) }
         if case .failure(let failure) = result {
             Self.log.error("jev request failed: \(String(describing: failure), privacy: .public)")
         }
@@ -191,16 +200,21 @@ public struct JevClient: TriggerJudging {
         }
     }
 
+    /// 2xx가 아닌 상태 코드의 실패 이유. 2xx면 nil.
+    static func failure(status: Int) -> JevFailure? {
+        switch status {
+        case 200..<300: nil
+        case 400, 422: .badRequest(status: status)
+        case 401, 403: .keyRejected(status: status)
+        case 429: .rateLimited
+        case 500..<600: .serverError(status: status)
+        default: .unexpectedStatus(status)
+        }
+    }
+
     /// 상태 코드와 본문을 질문별 확률로. 물은 질문의 답이 하나라도 없거나 0...1 밖이면 해석 실패다.
     static func answers(status: Int, body: Data, asked: [JevQuestion]) -> Result<JevAnswers, JevFailure> {
-        switch status {
-        case 200..<300: break
-        case 400, 422: return .failure(.badRequest(status: status))
-        case 401, 403: return .failure(.keyRejected(status: status))
-        case 429: return .failure(.rateLimited)
-        case 500..<600: return .failure(.serverError(status: status))
-        default: return .failure(.unexpectedStatus(status))
-        }
+        if let failure = failure(status: status) { return .failure(failure) }
         guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let answers = json["answers"] as? [String: Any]
         else { return .failure(.unreadable) }
@@ -214,6 +228,81 @@ public struct JevClient: TriggerJudging {
             probabilities[question] = noul
         }
         return .success(probabilities)
+    }
+}
+
+// MARK: - 소속 추정
+
+extension JevClient: TeamGuessing {
+    /// 사람마다 요청 하나를 보낸다. 사람 수는 `TeamGuessRule.peoplePerRun`을 넘지 않아 모두 함께 보낸다.
+    public func guessTeams(_ requests: [TeamGuessRequest]) async -> [String: Result<TeamGuessAnswer, JevFailure>] {
+        guard !requests.isEmpty else { return [:] }
+        guard let key = await key() else {
+            return Dictionary(requests.map { ($0.person, .failure(.missingKey)) }, uniquingKeysWith: { first, _ in first })
+        }
+        return await withTaskGroup(of: (String, Result<TeamGuessAnswer, JevFailure>).self) { group in
+            for request in requests {
+                group.addTask {
+                    let result = await send(Self.teamRequestJSON(request), key: key) { status, body in
+                        Self.teamAnswer(status: status, body: body, teams: request.teams.map(\.name))
+                    }
+                    return (request.person, result)
+                }
+            }
+            var results: [String: Result<TeamGuessAnswer, JevFailure>] = [:]
+            for await (person, result) in group { results[person] = result }
+            return results
+        }
+    }
+
+    /// 소속 추정 요청 본문. 팀 Choice와 근거 Noul을 한 요청에 묻는다.
+    static func teamRequestJSON(_ request: TeamGuessRequest) -> [String: Any] {
+        var options: [String: Any] = [:]
+        for team in request.teams {
+            options[team.name] = JevQuestions.teamOption(team)
+        }
+        let evidence = JevQuestions.teamEvidence(request.teams)
+        let questions: [String: Any] = [
+            JevQuestions.teamChoiceID: ["type": "choice", "instructions": JevQuestions.teamChoice, "criteria": options],
+            JevQuestions.teamEvidenceID: [
+                "type": "noul",
+                "instructions": evidence.instructions,
+                "criteria": ["true": evidence.yes, "false": evidence.no],
+            ],
+        ]
+        return ["model": model, "state": teamStateJSON(request), "questions": questions]
+    }
+
+    /// 상태. 질문이 `person`과 `evidence`로 가리킨다. 이름이 없는 곳은 넣지 않는다.
+    static func teamStateJSON(_ request: TeamGuessRequest) -> [String: Any] {
+        let evidence = request.evidence.map { item -> [String: Any] in
+            var json: [String: Any] = ["source": item.source.memoryName, "text": item.text]
+            if !item.place.isEmpty { json["place"] = item.place }
+            return json
+        }
+        return ["person": request.person, "evidence": evidence]
+    }
+
+    /// 상태 코드와 본문을 팀별 확률과 근거 확률로. 물은 팀의 확률이 하나라도 없거나 0...1 밖이면 해석
+    /// 실패다.
+    static func teamAnswer(status: Int, body: Data, teams: [String]) -> Result<TeamGuessAnswer, JevFailure> {
+        if let failure = failure(status: status) { return .failure(failure) }
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let answers = json["answers"] as? [String: Any],
+              let choice = answers[JevQuestions.teamChoiceID] as? [String: Any],
+              let given = choice["probabilities"] as? [String: Any],
+              let evidence = answers[JevQuestions.teamEvidenceID] as? [String: Any],
+              let shows = (evidence["noul"] as? NSNumber)?.doubleValue, (0...1).contains(shows)
+        else { return .failure(.unreadable) }
+
+        var probabilities: [String: Double] = [:]
+        for team in teams {
+            guard let probability = (given[team] as? NSNumber)?.doubleValue, (0...1).contains(probability) else {
+                return .failure(.unreadable)
+            }
+            probabilities[team] = probability
+        }
+        return .success(TeamGuessAnswer(teams: probabilities, evidenceShowsTeam: shows))
     }
 }
 

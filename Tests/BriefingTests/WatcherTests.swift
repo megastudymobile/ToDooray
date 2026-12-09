@@ -168,6 +168,8 @@ final class WatchHarness {
     private(set) var memory: MemoryStore?
     /// 감시기의 Jev 판정기. `useJudge()` 전에는 없다.
     private(set) var judge: FakeJudge?
+    /// 감시기의 소속 추정기. `useTeamGuesser()` 전에는 없다.
+    private(set) var teamGuesser: FakeTeamGuesser?
     private(set) var watcher: Watcher!
 
     init(at start: String = "2026-12-02T10:00:00+09:00") throws {
@@ -186,7 +188,7 @@ final class WatchHarness {
 
     /// 같은 폴더의 커서로 새 감시기를 만든다. 앱을 다시 켠 것과 같다.
     func makeWatcher() -> Watcher {
-        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, judge: judge, timeZone: seoul) { [unowned self] in self.now }
+        let watcher = Watcher(runner: runner, store: store, cursorFile: BriefingCursorFile(directory: directory), memory: memory, judge: judge, teamGuesser: teamGuesser, timeZone: seoul) { [unowned self] in self.now }
         watcher.onEvent = { [unowned self] event in
             if case .progress(let value) = event {
                 self.progress.append(value)
@@ -213,6 +215,14 @@ final class WatchHarness {
     func useJudge() -> FakeJudge {
         let fake = FakeJudge()
         judge = fake
+        watcher = makeWatcher()
+        return fake
+    }
+
+    /// 가짜 소속 추정기를 붙인 감시기로 바꾼다. 토글은 따로 켠다.
+    func useTeamGuesser() -> FakeTeamGuesser {
+        let fake = FakeTeamGuesser()
+        teamGuesser = fake
         watcher = makeWatcher()
         return fake
     }

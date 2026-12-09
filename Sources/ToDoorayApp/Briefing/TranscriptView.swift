@@ -81,9 +81,8 @@ private struct TranscriptList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DS.Space.s10) {
-                    let newRowIDs = Self.rowIDsAfterNewMarker(rows)
                     ForEach(rows) { row in
-                        RowView(row: row, isNew: newRowIDs.contains(row.id), perform: perform)
+                        RowView(row: row, perform: perform)
                     }
                 }
                 .padding(DS.Space.s14)
@@ -92,6 +91,7 @@ private struct TranscriptList: View {
             }
             // 채팅처럼 최신 브리핑이 맨 아래에 있으므로, 처음 그릴 때와 날짜를 바꿀 때 맨 아래로 간다.
             // 탭을 오갈 때는 이 목록이 사라지지 않으므로 보던 위치를 그대로 둔다.
+            // 전날 줄이나 이전 전체 브리핑을 접고 펴는 것은 날짜를 바꾸지 않으므로 스크롤하지 않는다.
             // 알림을 눌러 열었으면 그 브리핑을 위에 맞춘다.
             .onAppear { scroll(proxy) }
             .onChange(of: day) { scroll(proxy) }
@@ -105,12 +105,6 @@ private struct TranscriptList: View {
 }
 
 private extension TranscriptList {
-    /// '여기부터 새 브리핑' 뒤에 오는 행. 이 행들의 브리핑 묶음은 세로선을 강조색으로 긋는다.
-    static func rowIDsAfterNewMarker(_ rows: [TranscriptRow]) -> Set<TranscriptRow.ID> {
-        guard let marker = rows.firstIndex(where: { if case .newMarker = $0 { true } else { false } }) else { return [] }
-        return Set(rows[(marker + 1)...].map(\.id))
-    }
-
     func scroll(_ proxy: ScrollViewProxy) {
         // "미처리만"으로 숨겨진 브리핑이면 맨 아래로 간다.
         if let focus, rows.contains(where: { $0.id == focus.rowID }) {
@@ -124,8 +118,6 @@ private extension TranscriptList {
 
 private struct RowView: View {
     let row: TranscriptRow
-    /// '여기부터 새 브리핑' 뒤의 행이다.
-    let isNew: Bool
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
@@ -133,25 +125,34 @@ private struct RowView: View {
         case .dayHeader(let text):
             DayHeader(text: text)
         case .previousDay(let previous):
-            FoldedLine(title: previous.title, summary: previous.summary, symbol: "chevron.left") {
-                perform(.showDay(previous.day))
+            FoldedLine(title: previous.title, summary: previous.summary, isOpen: previous.isOpen) {
+                perform(.togglePreviousDay)
+            } content: {
+                // 펼친 전날의 줄도 같은 RowView로 그린다. 그 안의 이전 전체 브리핑은 한 단계 더 들여 쓴다.
+                ForEach(previous.rows ?? []) { row in
+                    RowView(row: row, perform: perform)
+                }
             }
         case .carriedOver(let group):
             CarriedOverView(group: group, perform: perform)
-        case .collapsedFull(let full):
-            FoldedLine(title: full.title, summary: full.summary, symbol: "chevron.right") {
+        case .earlierFull(let full):
+            FoldedLine(title: full.title, summary: full.summary, isOpen: full.isOpen) {
                 perform(.toggleFull(full.id))
+            } content: {
+                if let body = full.body {
+                    FullBubbleView(bubble: body, showsLabel: false, perform: perform)
+                }
             }
         case .realtime(let bubble):
-            RealtimeBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
+            RealtimeBubbleView(bubble: bubble, perform: perform)
         case .full(let bubble):
-            FullBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
+            FullBubbleView(bubble: bubble, perform: perform)
         case .action(let bubble):
             ActionBubbleView(bubble: bubble)
         case .question(let bubble):
-            QuestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
+            QuestionBubbleView(bubble: bubble, perform: perform)
         case .ruleSuggestion(let bubble):
-            RuleSuggestionBubbleView(bubble: bubble, emphasized: isNew, perform: perform)
+            RuleSuggestionBubbleView(bubble: bubble, perform: perform)
         case .progress(let bubble):
             ProgressBubbleView(bubble: bubble)
         case .newMarker:
@@ -178,19 +179,49 @@ private struct DayHeader: View {
     }
 }
 
-/// 더 많은 내용을 대신하는 한 줄: 전날, 또는 접힌 전체 브리핑.
-private struct FoldedLine: View {
+/// 접고 펴는 목록 머리 (디자인시스템 FoldedLine): 전날 줄과 이전 전체 브리핑. Xcode 파일 목록처럼
+/// 배경과 테두리가 없다. 누르면 그 자리에서 펼치고 줄은 그대로 둔 채 화살표만 › → ⌄로 바뀐다.
+/// 펼친 내용은 화살표 밑에서 내려오는 1px 선 안에 한 단계 들여 쓴다.
+private struct FoldedLine<Content: View>: View {
     let title: String
     let summary: String
-    let symbol: String
-    let action: () -> Void
+    let isOpen: Bool
+    let toggle: () -> Void
+    @ViewBuilder let content: Content
+
+    /// 화살표 칸 폭.
+    private static var chevronWidth: CGFloat { 12 }
+    /// 들여쓰기 선의 x. 화살표 칸 가운데쯤이다(디자인시스템 `td-fold-body`의 margin-left 7).
+    private static var lineX: CGFloat { 7 }
+    /// 한 단계의 들여쓰기: 선 x 7 + 선 1 + 선 뒤 여백 12. 펼칠 때마다 안쪽 폭이 20씩 준다.
+    private static var indent: CGFloat { lineX + DS.Stroke.thin + DS.Space.s12 }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: DS.Space.s8) {
-                Image(systemName: symbol)
+        VStack(alignment: .leading, spacing: DS.Space.s10) {
+            header
+            if isOpen {
+                VStack(alignment: .leading, spacing: DS.Space.s10) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, Self.indent)
+                .overlay(alignment: .leading) {
+                    Rectangle()
+                        .fill(DS.Palette.divider)
+                        .frame(width: DS.Stroke.thin)
+                        .padding(.leading, Self.lineX)
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        Button(action: toggle) {
+            HStack(spacing: DS.Space.s6) {
+                Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                     .font(DS.Typography.smallStrong)
                     .foregroundStyle(DS.Palette.labelSecondary)
+                    .frame(width: Self.chevronWidth)
                 Text(title).font(DS.Typography.headline)
                 Spacer(minLength: DS.Space.s8)
                 // 요약은 줄을 바꾸지 않는다. 좁으면 제목이 줄을 바꾼다.
@@ -199,13 +230,12 @@ private struct FoldedLine: View {
                     .foregroundStyle(DS.Palette.labelSecondary)
                     .fixedSize()
             }
-            .padding(.horizontal, DS.Space.s12)
-            .padding(.vertical, DS.Space.s8)
-            .background(DS.Palette.bubbleBg, in: .rect(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(DS.Palette.bubbleBorder, lineWidth: DS.Stroke.thin))
+            .padding(.horizontal, DS.Space.s2)
+            .padding(.vertical, DS.Space.s4)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isOpen ? BriefingCopy.expanded : BriefingCopy.collapsed)
     }
 }
 

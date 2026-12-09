@@ -6,13 +6,12 @@ import SwiftUI
 /// 묻는 칸에 바로 답하고 "저장"하면 직접 입력으로 남는다.
 struct QuestionBubbleView: View {
     let bubble: QuestionBubble
-    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     @State private var values: [MemoryField: String] = [:]
 
     var body: some View {
-        BriefingThread(label: bubble.label, emphasized: emphasized) {
+        BriefingThread(label: bubble.label) {
             MessageBox {
                 MessageBoxTitle(text: bubble.title)
                 Text(bubble.detail)
@@ -46,13 +45,12 @@ struct QuestionBubbleView: View {
 /// 묶음 안 메시지 상자 하나에 담고, 문장은 입력 칸 모양으로 보인다.
 struct RuleSuggestionBubbleView: View {
     let bubble: RuleSuggestionBubble
-    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     @State private var editing = false
 
     var body: some View {
-        BriefingThread(label: bubble.label, emphasized: emphasized) {
+        BriefingThread(label: bubble.label) {
             MessageBox {
                 MessageBoxTitle(text: MemoryCopy.ruleTitle)
                 if editing, bubble.saved == nil {

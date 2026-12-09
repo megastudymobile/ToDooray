@@ -19,7 +19,8 @@ enum BriefingCopy {
     static func label(_ kind: Briefing.Kind, time: String) -> String {
         switch kind {
         case .realtime: "브리핑 · 실시간 · \(time)"
-        case .full: "브리핑 · 오늘 전체 · \(time)"
+        // 날짜는 날짜 줄과 날짜 캡슐이 알려 주므로 종류 이름에 '오늘'을 붙이지 않는다.
+        case .full: "브리핑 · 전체 · \(time)"
         }
     }
 
@@ -27,7 +28,7 @@ enum BriefingCopy {
 
     // MARK: 만드는 중
 
-    /// 라벨의 시각 자리에 쓴다: `브리핑 · 오늘 전체 · 만드는 중`.
+    /// 라벨의 시각 자리에 쓴다: `브리핑 · 전체 · 만드는 중`.
     static let making = "만드는 중"
     static func progressTitle(_ kind: Briefing.Kind, requests: Int) -> String {
         switch kind {
@@ -69,9 +70,19 @@ enum BriefingCopy {
     static func partial(_ range: String) -> String { "일부만 읽음: \(range)" }
     static let nothingChecked = "확인한 항목 없음"
 
-    static func collapsedFull(time: String) -> String { "오늘 전체 브리핑 · \(time)" }
-    static func collapsedSummary(open: Int, handled: Int) -> String { "미처리 \(open) · 처리 \(handled)" }
-    static let collapse = "접기"
+    static func earlierFull(time: String) -> String { "전체 브리핑 · \(time)" }
+    /// 이전 전체 브리핑 줄의 요약. 그날 가장 최근 전체 브리핑(`newestTime`)에 없는 할 일·처리한 일 수.
+    static func earlierFullSummary(newestTime: String, missingTodos: Int, missingHandled: Int) -> String {
+        switch (missingTodos, missingHandled) {
+        case (0, 0): "\(newestTime)에 모두 있음"
+        case (_, 0): "\(newestTime)에 없는 할 일 \(missingTodos)건"
+        case (0, _): "\(newestTime)에 없는 처리 \(missingHandled)건"
+        default: "\(newestTime)에 없는 할 일 \(missingTodos) · 처리 \(missingHandled)"
+        }
+    }
+    /// 접는 줄의 손쉬운 사용 값.
+    static let expanded = "펼침"
+    static let collapsed = "접힘"
 
     static func quietRun(time: String) -> String { "\(time) · 새 항목 없음" }
     static func workEnded(time: String) -> String { "\(time) · 업무 시간이 끝나 브리핑을 멈췄습니다" }

@@ -12,6 +12,8 @@ final class BriefingFeed {
     private(set) var shownDay: LocalDay
     private(set) var record: DayRecord
     private(set) var carryover: Carryover?
+    /// 그 전에 파일이 있는 날짜. 맨 위 전날 줄을 펼칠 때 그날의 줄을 만든다.
+    private(set) var previous: EarlierDay?
     private(set) var availableDays: [LocalDay] = []
     /// 보고 있는 날짜를 읽지 못한 이유. 읽었으면 nil.
     private(set) var loadError: String?
@@ -53,6 +55,7 @@ final class BriefingFeed {
         let rows = TranscriptModel.make(
             record: record,
             carryover: carryover,
+            previous: previous,
             options: options,
             status: status,
             webBase: model.settings.webBase,
@@ -90,7 +93,7 @@ final class BriefingFeed {
         )
     }
 
-    /// `day`와 그 전에 파일이 있는 날짜를 읽는다. 읽지 못한 날짜는 빈 화면 대신 이유를 보여 준다.
+    /// `day`와 그 전에 파일이 있는 날짜 둘을 읽는다. 둘째 것은 전날을 펼칠 때 카드 표시에 쓴다. 읽지 못한 날짜는 빈 화면 대신 이유를 보여 준다.
     /// `focus`를 주면 그 브리핑으로 스크롤한다. 같은 브리핑을 다시 줘도 다시 스크롤한다.
     func show(_ day: LocalDay, focus briefingID: UUID? = nil) async {
         let previousDay = shownDay
@@ -112,19 +115,31 @@ final class BriefingFeed {
         availableDays = days
         do throws(BriefingStoreError) {
             let shown = try await store.record(for: day)
-            let carryover: Carryover? = if let previous = days.last(where: { $0 < day }) {
-                Carryover(previous: try await store.record(for: previous))
-            } else {
-                nil
+            let previous = try await earlierDay(before: day, in: days)
+            if day != shownDay {
+                options.expandedFull = []
+                options.previousDayOpen = false
             }
-            if day != shownDay { options.expandedFull = [] }
             shownDay = day
             record = shown
-            self.carryover = carryover
+            self.previous = previous
+            self.carryover = previous.map { Carryover(previous: $0.record) }
             loadError = nil
         } catch {
             fail(day, error)
         }
+    }
+
+    /// `day` 전에 파일이 있는 날짜와, 그보다 또 앞선 날짜에서 넘어온 것.
+    private func earlierDay(before day: LocalDay, in days: [LocalDay]) async throws(BriefingStoreError) -> EarlierDay? {
+        guard let previousDay = days.last(where: { $0 < day }) else { return nil }
+        let record = try await store.record(for: previousDay)
+        let carryover: Carryover? = if let dayBefore = days.last(where: { $0 < previousDay }) {
+            Carryover(previous: try await store.record(for: dayBefore))
+        } else {
+            nil
+        }
+        return EarlierDay(record: record, carryover: carryover)
     }
 
     func reload() async {
@@ -200,7 +215,12 @@ final class BriefingFeed {
         return todos.last { $0.refs.contains(ref) }?.title
     }
 
-    /// 이전 전체 브리핑을 접거나 펼친다.
+    /// 맨 위 전날 줄을 그 자리에서 접거나 펼친다. 보고 있는 날짜는 바꾸지 않으므로 탭이 스크롤하지 않는다.
+    func togglePreviousDay() {
+        options.previousDayOpen.toggle()
+    }
+
+    /// 이전 전체 브리핑을 접거나 펼친다. 펼친 전날 안의 것도 같다.
     func toggleFull(_ id: UUID) {
         if options.expandedFull.contains(id) {
             options.expandedFull.remove(id)
@@ -223,6 +243,7 @@ final class BriefingFeed {
         shownDay = day
         record = DayRecord(day: day)
         carryover = nil
+        previous = nil
         loadError = Self.describe(error)
     }
 

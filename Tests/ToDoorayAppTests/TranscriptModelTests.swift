@@ -28,6 +28,7 @@ private func rows(
     TranscriptModel.make(
         record: day,
         carryover: previous.map(Carryover.init(previous:)),
+        previous: previous.map { EarlierDay(record: $0, carryover: nil) },
         options: options,
         status: status,
         webBase: webBase,
@@ -41,8 +42,15 @@ private func ref(_ text: String) -> ItemRef { ItemRef(text)! }
 private extension [TranscriptRow] {
     var kinds: [String] { map(\.kind) }
 
+    /// 펼쳐 보이는 전체 브리핑. 펼친 이전 전체 브리핑은 접는 줄 아래의 것을 센다.
     var fullBubbles: [FullBubble] {
-        compactMap { if case .full(let bubble) = $0 { bubble } else { nil } }
+        compactMap { row in
+            switch row {
+            case .full(let bubble): bubble
+            case .earlierFull(let full): full.body
+            default: nil
+            }
+        }
     }
 
     var actionTexts: [String] {
@@ -57,7 +65,7 @@ private extension [TranscriptRow] {
     @Test func aFullBriefingDayReadsInTimeOrder() throws {
         let rows = rows(try record("day-full"), previous: try record("day-basic"), now: Self.fullDayNow)
         #expect(rows.kinds == [
-            "previousDay", "carriedOver", "dayHeader", "collapsedFull",
+            "previousDay", "carriedOver", "dayHeader", "earlierFull",
             "realtime", "realtime", "action", "full", "action", "action",
         ])
         #expect(rows.actionTexts == ["할 일 아님 · 사내 설문 참여 안내", "처리함 · 배포 일정 회신", "되돌리기 · 배포 일정 회신"])
@@ -68,13 +76,97 @@ private extension [TranscriptRow] {
         let day = try record("day-full")
         let earlier = day.briefings[0].id
         let folded = rows(day, now: Self.fullDayNow)
-        #expect(folded.contains(.collapsedFull(CollapsedFull(id: earlier, title: "오늘 전체 브리핑 · 09:30", summary: "미처리 1 · 처리 0"))))
-        #expect(folded.fullBubbles.map(\.canCollapse) == [false])
+        // 09:30의 할 일(task:12)은 15:30에도 있다.
+        #expect(folded.contains(.earlierFull(EarlierFull(id: earlier, title: "전체 브리핑 · 09:30", summary: "15:30에 모두 있음"))))
+        #expect(folded.fullBubbles.map(\.id) == [day.briefings[3].id])
+        #expect(folded.fullBubbles.map(\.label) == ["브리핑 · 전체 · 15:30"])
 
+        // 펼쳐도 접는 줄은 같은 자리에 그대로 있고, 그 아래에 브리핑이 온다.
         let opened = rows(day, options: TranscriptOptions(expandedFull: [earlier]), now: Self.fullDayNow)
-        #expect(!opened.kinds.contains("collapsedFull"))
+        #expect(opened.kinds == folded.kinds)
+        guard case .earlierFull(let line) = opened[1] else { Issue.record("no earlier full line"); return }
+        #expect(line.isOpen)
+        #expect(line.title == "전체 브리핑 · 09:30")
         #expect(opened.fullBubbles.map(\.id) == [earlier, day.briefings[3].id])
-        #expect(opened.fullBubbles.map(\.canCollapse) == [true, false])
+    }
+
+    @Test func anEarlierFullBriefingSaysWhatTheNewestOneLacks() throws {
+        var day = try record("day-full")
+        let newest = day.briefings[3]
+        // 15:30이 task:12를 다시 알리지 않았다면 09:30에만 있는 할 일이 하나다.
+        day.briefings[3] = Briefing(
+            id: newest.id,
+            kind: newest.kind,
+            createdAt: newest.createdAt,
+            runner: newest.runner,
+            todos: newest.todos.filter { !$0.refs.contains(ref("task:12")) },
+            handled: newest.handled,
+            digests: newest.digests,
+            coverage: newest.coverage
+        )
+        guard case .earlierFull(let line) = rows(day, now: Self.fullDayNow)[1] else {
+            Issue.record("no earlier full line"); return
+        }
+        #expect(line.summary == "15:30에 없는 할 일 1건")
+    }
+
+    @Test func thePreviousDayOpensInPlace() throws {
+        let previous = try record("day-full")
+        let today = DayRecord(day: LocalDay("2026-12-04")!)
+        let now = "2026-12-04T10:00:00+09:00"
+
+        let folded = rows(today, previous: previous, now: now)
+        guard case .previousDay(let closed) = folded[0] else { Issue.record("no previous day line"); return }
+        #expect(!closed.isOpen)
+
+        // 날짜는 옮기지 않는다: 전날 줄은 맨 위에 그대로 있고, 오늘 줄도 그대로다.
+        let opened = rows(today, previous: previous, options: TranscriptOptions(previousDayOpen: true), now: now)
+        #expect(opened.kinds == folded.kinds)
+        #expect(opened.map(\.id) == folded.map(\.id))
+        guard case .previousDay(let open) = opened[0] else { Issue.record("no previous day line"); return }
+        #expect(open.title == closed.title)
+        let earlier = try #require(open.rows)
+        // 그날의 줄을 날짜 머리 없이 같은 순서로 둔다. 그날의 이전 전체 브리핑은 접는 줄이다.
+        #expect(earlier.kinds == ["earlierFull", "realtime", "realtime", "action", "full", "action", "action"])
+        // 지난 날짜처럼 읽기 전용이다.
+        #expect(earlier.flatMap(\.cards).allSatisfy { !$0.isActionable })
+        // 펼친 전날의 카드는 오늘 화면의 카드로 세지 않는다.
+        #expect(opened.flatMap(\.cards) == folded.flatMap(\.cards))
+    }
+
+    @Test func anEarlierFullBriefingOpensInsideThePreviousDay() throws {
+        let previous = try record("day-full")
+        let options = TranscriptOptions(expandedFull: [previous.briefings[0].id], previousDayOpen: true)
+        let opened = rows(DayRecord(day: LocalDay("2026-12-04")!), previous: previous, options: options, now: "2026-12-04T10:00:00+09:00")
+        guard case .previousDay(let day) = opened[0], case .earlierFull(let line)? = day.rows?.first else {
+            Issue.record("no earlier full line in the previous day"); return
+        }
+        #expect(line.body?.id == previous.briefings[0].id)
+        #expect(line.body?.headline == "12/3(목) 09:30 기준")
+    }
+
+    @Test func theOpenedPreviousDayMatchesVisitingThatDay() throws {
+        let previous = try record("day-full")
+        let dayBefore = try record("day-basic")
+        let now = at("2026-12-04T10:00:00+09:00")
+        // 날짜 줄로 12/3에 가서 보는 화면.
+        let visited = TranscriptModel.make(
+            record: previous, carryover: Carryover(previous: dayBefore), webBase: webBase, now: now, timeZone: seoulZone
+        )
+        // 12/4에서 전날 줄을 펼친 화면.
+        let opened = TranscriptModel.make(
+            record: DayRecord(day: LocalDay("2026-12-04")!),
+            carryover: Carryover(previous: previous),
+            previous: EarlierDay(record: previous, carryover: Carryover(previous: dayBefore)),
+            options: TranscriptOptions(previousDayOpen: true),
+            webBase: webBase,
+            now: now,
+            timeZone: seoulZone
+        )
+        guard case .previousDay(let line) = opened.first else { Issue.record("no previous day line"); return }
+        // 날짜 머리와 그 위(전날 줄, 넘어온 미처리)를 뺀 나머지가 같다. '이전에 알림' 표시도 같다.
+        let visitedEvents = Array(visited.drop { $0.kind != "dayHeader" }.dropFirst())
+        #expect(line.rows == visitedEvents)
     }
 
     @Test func aFullBriefingPutsOverdueCardsFirst() throws {
@@ -214,7 +306,7 @@ private extension [TranscriptRow] {
             return
         }
         #expect(today.last?.id == TranscriptRow.progressRowID)
-        #expect(bubble.label == "브리핑 · 오늘 전체 · 만드는 중")
+        #expect(bubble.label == "브리핑 · 전체 · 만드는 중")
         #expect(bubble.title == "오늘 전체 브리핑")
         #expect(bubble.detail == "4/5 단계")
         #expect(bubble.steps.map(\.name) == ["Dooray 메신저 조회", "Dooray 업무 조회", "메일 조회", "Claude가 Slack 조회 중…", "Claude가 분석"])
@@ -256,7 +348,7 @@ private extension [TranscriptRow] {
     @Test func openOnlyHidesHandledWork() throws {
         let rows = rows(try record("day-full"), previous: try record("day-basic"), options: TranscriptOptions(filter: .openOnly), now: Self.fullDayNow)
         // 설문 버블에는 할 일 아님 카드만 있었으므로 사라지고, 행동 버블도 사라진다.
-        #expect(rows.kinds == ["previousDay", "carriedOver", "dayHeader", "collapsedFull", "realtime", "full"])
+        #expect(rows.kinds == ["previousDay", "carriedOver", "dayHeader", "earlierFull", "realtime", "full"])
         #expect(rows.flatMap(\.cards).allSatisfy { $0.isOpen })
         let full = try #require(rows.fullBubbles.first)
         #expect(full.handledTitle == nil)

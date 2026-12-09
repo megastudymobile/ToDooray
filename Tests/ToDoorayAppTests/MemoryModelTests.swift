@@ -44,7 +44,7 @@ private func rows(_ record: DayRecord, memory: Memory = Memory(), suggestion: Ru
 
     @Test func questionsFollowTheBriefingThatAskedThem() throws {
         let kinds = rows(try dayFull(), memory: try memory()).map(\.kind)
-        #expect(kinds == ["dayHeader", "collapsedFull", "realtime", "realtime", "action", "full", "question", "question", "action", "action"])
+        #expect(kinds == ["dayHeader", "earlierFull", "realtime", "realtime", "action", "full", "question", "question", "action", "action"])
         let questions = rows(try dayFull(), memory: try memory()).compactMap { row -> QuestionBubble? in
             if case .question(let bubble) = row { bubble } else { nil }
         }

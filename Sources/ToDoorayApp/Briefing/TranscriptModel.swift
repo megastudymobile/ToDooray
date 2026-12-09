@@ -22,8 +22,10 @@ enum BriefingStatus: Equatable, Sendable {
 /// 날짜 파일이 아니라 창에 속한 선택.
 struct TranscriptOptions: Equatable, Sendable {
     var filter = TranscriptFilter.all
-    /// 사용자가 펼친 이전 전체 브리핑. 가장 최근 전체 브리핑은 늘 펼쳐 둔다.
+    /// 사용자가 펼친 이전 전체 브리핑. 가장 최근 전체 브리핑은 늘 펼쳐 둔다. 펼친 전날 안의 것도 여기에 둔다.
     var expandedFull: Set<UUID> = []
+    /// 맨 위의 전날 줄을 그 자리에서 펼쳤다. 보고 있는 날짜는 그대로다.
+    var previousDayOpen = false
     /// 이 시각 뒤에 만든 브리핑은 사용자에게 새 브리핑이다. nil이면 표시를 그리지 않는다.
     var seenUntil: Date?
 }
@@ -34,12 +36,12 @@ struct TranscriptOptions: Equatable, Sendable {
 enum TranscriptRow: Equatable, Identifiable {
     /// `오늘 · 12월 2일 수요일`
     case dayHeader(String)
-    /// 보고 있는 날짜의 전날. 누르면 그 날짜로 가는 한 줄로 접는다.
+    /// 보고 있는 날짜의 전날. 누르면 그 자리에서 펼치고, 그날의 줄을 들여 써서 그 아래에 둔다.
     case previousDay(PreviousDay)
     /// 전날 아직 미처리인 할 일. 맨 위에 한 번 보여 준다.
     case carriedOver(CarriedOver)
-    /// 그날 가장 최근 것보다 이전의 전체 브리핑.
-    case collapsedFull(CollapsedFull)
+    /// 그날 가장 최근 것보다 이전의 전체 브리핑. 접는 줄 하나이고, 펼치면 그 아래에 브리핑을 들여 쓴다.
+    case earlierFull(EarlierFull)
     case realtime(RealtimeBubble)
     case full(FullBubble)
     /// 내가 누른 행동. 보낸 메시지처럼 오른쪽에 둔다.
@@ -64,7 +66,7 @@ enum TranscriptRow: Equatable, Identifiable {
         case .dayHeader: "dayHeader"
         case .previousDay: "previousDay"
         case .carriedOver: "carriedOver"
-        case .collapsedFull: "collapsedFull"
+        case .earlierFull: "earlierFull"
         case .realtime: "realtime"
         case .full: "full"
         case .action: "action"
@@ -89,7 +91,7 @@ enum TranscriptRow: Equatable, Identifiable {
         case .dayHeader: "dayHeader"
         case .previousDay: "previousDay"
         case .carriedOver: "carriedOver"
-        case .collapsedFull(let row): Self.briefingRowID(row.id)
+        case .earlierFull(let row): Self.briefingRowID(row.id)
         case .realtime(let bubble): Self.briefingRowID(bubble.id)
         case .full(let bubble): Self.briefingRowID(bubble.id)
         case .action(let bubble): "action-\(bubble.index)"
@@ -103,10 +105,11 @@ enum TranscriptRow: Equatable, Identifiable {
         }
     }
 
-    /// 줄 안의 카드. 보이는 순서.
+    /// 줄 안의 카드. 보이는 순서. 펼친 전날의 카드는 보고 있는 날짜의 것이 아니므로 넣지 않는다.
     var cards: [TodoCard] {
         switch self {
         case .carriedOver(let group): group.cards
+        case .earlierFull(let full): full.body?.cards ?? []
         case .realtime(let bubble): bubble.cards
         case .full(let bubble): bubble.cards
         default: []
@@ -120,6 +123,10 @@ struct PreviousDay: Equatable {
     var title: String
     /// `브리핑 6회 · 미처리 1건 남음`
     var summary: String
+    /// 펼쳤으면 그날의 줄(읽기 전용), 접혀 있으면 nil.
+    var rows: [TranscriptRow]? = nil
+
+    var isOpen: Bool { rows != nil }
 }
 
 struct CarriedOver: Equatable {
@@ -139,7 +146,7 @@ struct ProgressBubble: Equatable {
         var state: RunProgress.ItemState
     }
 
-    /// `브리핑 · 오늘 전체 · 만드는 중`
+    /// `브리핑 · 전체 · 만드는 중`
     var label: String
     /// `오늘 전체 브리핑`
     var title: String
@@ -164,12 +171,16 @@ struct ProgressBubble: Equatable {
     }
 }
 
-struct CollapsedFull: Equatable {
+struct EarlierFull: Equatable {
     var id: UUID
-    /// `오늘 전체 브리핑 · 09:30`
+    /// `전체 브리핑 · 09:30`
     var title: String
     /// `미처리 1 · 처리 0`
     var summary: String
+    /// 펼쳤으면 그 브리핑, 접혀 있으면 nil.
+    var body: FullBubble? = nil
+
+    var isOpen: Bool { body != nil }
 }
 
 struct RealtimeBubble: Equatable {
@@ -205,7 +216,7 @@ struct FullBubble: Equatable {
     }
 
     var id: UUID
-    /// `브리핑 · 오늘 전체 · 15:30`
+    /// `브리핑 · 전체 · 15:30`
     var label: String
     /// `12/2(수) 15:30 기준`
     var headline: String
@@ -223,8 +234,6 @@ struct FullBubble: Equatable {
     var digests: [DigestRow]
     /// 실행이 읽은 범위, 그다음 읽지 못한 범위.
     var coverage: [String]
-    /// 사용자가 펼친 이전 전체 브리핑이면 true. 다시 접을 수 있다.
-    var canCollapse: Bool
 }
 
 struct ActionBubble: Equatable {
@@ -325,6 +334,13 @@ struct TodoCard: Equatable, Identifiable {
 // MARK: - 입력
 
 /// 기록이 있는 전날. 보고 있는 날짜의 맨 위에 쓰도록 요약한 값.
+/// 펼친 전날을 그리는 데 쓰는 것. `carryover`는 그날보다 앞서 기록이 있는 날짜에서 온 것으로,
+/// 그날 카드의 '이전에 알림' 표시를 날짜를 옮겨 볼 때와 같게 만든다.
+struct EarlierDay: Equatable, Sendable {
+    var record: DayRecord
+    var carryover: Carryover?
+}
+
 struct Carryover: Equatable, Sendable {
     var day: LocalDay
     var briefingCount: Int
@@ -414,9 +430,11 @@ enum TranscriptModel {
     /// - `memory`: 확인 요청 버블을 만드는 메모리. 확인 요청은 오늘 화면에만 보인다.
     /// - `suggestion`: "할 일 아님" 뒤의 판단 규칙 제안. 창에만 있는 상태다.
     /// - `progress`: 만드는 중인 브리핑의 단계. 오늘 화면 맨 아래에 "만드는 중" 메시지로 둔다.
+    /// `previous`는 전날을 펼쳐 그릴 때 쓴다. 전날 줄을 펼쳤을 때(`options.previousDayOpen`)만 읽는다.
     static func make(
         record: DayRecord,
         carryover: Carryover?,
+        previous: EarlierDay? = nil,
         options: TranscriptOptions = TranscriptOptions(),
         status: BriefingStatus = .off,
         webBase: URL?,
@@ -439,10 +457,14 @@ enum TranscriptModel {
         var rows: [TranscriptRow] = []
 
         if let carryover {
+            let earlierRows = options.previousDayOpen
+                ? previous.map { previousDayRows($0, options: options, status: status, webBase: webBase, now: now, timeZone: timeZone) }
+                : nil
             rows.append(.previousDay(PreviousDay(
                 day: carryover.day,
                 title: BriefingFormat.dayHeader(carryover.day, today: today),
-                summary: BriefingCopy.previousDaySummary(briefings: carryover.briefingCount, open: carryover.openTodos.count)
+                summary: BriefingCopy.previousDaySummary(briefings: carryover.briefingCount, open: carryover.openTodos.count),
+                rows: earlierRows
             )))
             // 보고 있는 날짜에 다시 알린 항목은 넘기지 않고 그쪽에 보여 준다.
             let reportedHere = record.reportedRefs
@@ -482,6 +504,39 @@ enum TranscriptModel {
         return rows
     }
 
+    /// 펼친 전날의 줄. 날짜를 옮겨 그날을 볼 때와 같이 읽기 전용 카드로 만든다. 확인 요청, 판단 규칙 제안,
+    /// '여기부터 새 브리핑'은 보고 있는 날짜에만 있으므로 넣지 않는다.
+    private static func previousDayRows(
+        _ previous: EarlierDay,
+        options: TranscriptOptions,
+        status: BriefingStatus,
+        webBase: URL?,
+        now: Date,
+        timeZone: TimeZone
+    ) -> [TranscriptRow] {
+        let builder = CardBuilder(
+            ledger: ActionLedger(previous.record.actions),
+            shownDay: previous.record.day,
+            isToday: false,
+            webBase: webBase,
+            now: now,
+            timeZone: timeZone
+        )
+        var earlierOptions = options
+        earlierOptions.seenUntil = nil
+        return events(
+            record: previous.record,
+            builder: builder,
+            carryover: previous.carryover,
+            options: earlierOptions,
+            status: status,
+            memory: Memory(),
+            suggestion: nil,
+            now: now,
+            timeZone: timeZone
+        )
+    }
+
     /// 날짜 파일에 있는 줄을 시간 순서로 만든다: 브리핑, 확인 요청, 내 행동과 판단 규칙 제안, 새 브리핑
     /// 표시, 업무 시간 종료.
     private static func events(
@@ -499,7 +554,7 @@ enum TranscriptModel {
         let briefings = record.briefings.enumerated()
             .sorted { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }
             .map(\.element)
-        let newestFull = briefings.last { $0.kind == .full }?.id
+        let newestFull = briefings.last { $0.kind == .full }
         let titles = Self.titles(of: (carryover?.openTodos ?? []) + briefings.flatMap(\.todos))
 
         var timed: [(at: Date, order: Int, row: TranscriptRow)] = []
@@ -516,7 +571,7 @@ enum TranscriptModel {
                 for: briefing,
                 builder: builder,
                 reportedBefore: reportedSoFar,
-                isNewestFull: briefing.id == newestFull,
+                newestFull: newestFull,
                 options: options,
                 timeZone: timeZone
             )
@@ -563,7 +618,7 @@ enum TranscriptModel {
         for briefing: Briefing,
         builder: CardBuilder,
         reportedBefore: Set<ItemRef>,
-        isNewestFull: Bool,
+        newestFull: Briefing?,
         options: TranscriptOptions,
         timeZone: TimeZone
     ) -> TranscriptRow? {
@@ -593,18 +648,11 @@ enum TranscriptModel {
                 return builder.card(todo, in: scope, badge: seen ? .reportedBefore : .new, compact: !builder.isToday)
             }
             let openCount = allCards.count(where: \.isOpen)
-            guard isNewestFull || options.expandedFull.contains(briefing.id) else {
-                return .collapsedFull(CollapsedFull(
-                    id: briefing.id,
-                    title: BriefingCopy.collapsedFull(time: time),
-                    summary: BriefingCopy.collapsedSummary(open: openCount, handled: briefing.handled.count)
-                ))
-            }
             // 기한 지난 것을 먼저, 나머지는 실행이 정한 순서대로.
             let ordered = allCards.filter { $0.isOverdue && $0.isOpen } + allCards.filter { !($0.isOverdue && $0.isOpen) }
             let cards = ordered.filter { !openOnly || $0.isOpen }
             let showHandled = !openOnly && !briefing.handled.isEmpty
-            return .full(FullBubble(
+            let bubble = FullBubble(
                 id: briefing.id,
                 label: BriefingCopy.label(.full, time: time),
                 headline: BriefingCopy.fullHeadline("\(BriefingFormat.shortDay(LocalDay(containing: briefing.createdAt, in: timeZone))) \(time)"),
@@ -615,10 +663,33 @@ enum TranscriptModel {
                 handled: showHandled ? briefing.handled.map { handledLine($0, builder: builder) } : [],
                 digestSummary: digestSummary(briefing.digests),
                 digests: orderedDigests(briefing.digests).map { digestRow($0, builder: builder) },
-                coverage: coverageLines(briefing.coverage),
-                canCollapse: !isNewestFull
+                coverage: coverageLines(briefing.coverage)
+            )
+            guard let newestFull, newestFull.id != briefing.id else { return .full(bubble) }
+            // 이전 전체 브리핑은 접는 줄 하나다. 펼쳐도 줄은 그대로 두고 그 아래에 브리핑을 들여 쓴다.
+            return .earlierFull(EarlierFull(
+                id: briefing.id,
+                title: BriefingCopy.earlierFull(time: time),
+                summary: earlierFullSummary(briefing, newest: newestFull, timeZone: timeZone),
+                body: options.expandedFull.contains(briefing.id) ? bubble : nil
             ))
         }
+    }
+
+    /// 이전 전체 브리핑 줄의 요약: 그 브리핑의 할 일과 처리한 일 가운데 그날 가장 최근 전체 브리핑에
+    /// 없는 것의 수. 전체 브리핑은 매번 그날 받은 것을 처음부터 다시 읽으므로 대개 모두 들어 있고,
+    /// 그러면 펼쳐도 아래의 최근 브리핑과 거의 같다는 것을 미리 알려 준다. 참조로 비교하므로 참조가
+    /// 없는 항목은 세지 않는다.
+    private static func earlierFullSummary(_ earlier: Briefing, newest: Briefing, timeZone: TimeZone) -> String {
+        let newestRefs = Set(newest.todos.flatMap(\.refs) + newest.handled.flatMap(\.refs))
+        func isMissing(_ refs: [ItemRef]) -> Bool {
+            !refs.isEmpty && !refs.contains(where: newestRefs.contains)
+        }
+        return BriefingCopy.earlierFullSummary(
+            newestTime: BriefingFormat.time(newest.createdAt, in: timeZone),
+            missingTodos: earlier.todos.count { isMissing($0.refs) },
+            missingHandled: earlier.handled.count { isMissing($0.refs) }
+        )
     }
 
     // MARK: 전체 브리핑 구성

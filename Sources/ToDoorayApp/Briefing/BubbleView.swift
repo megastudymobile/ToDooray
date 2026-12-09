@@ -2,19 +2,15 @@
 import Briefing
 import SwiftUI
 
-/// 브리핑 한 번의 묶음 (디자인시스템 BriefingThread). 버블로 감싸지 않고 왼쪽 세로선 하나로 묶는다.
-/// 안에는 할 일 카드와 `MessageBox`만 두고, 상자 안에 상자를 넣지 않는다.
+/// 브리핑 한 번의 묶음 (디자인시스템 BriefingThread). 버블이나 세로선으로 감싸지 않고 라벨 아래에
+/// 할 일 카드와 `MessageBox`를 바로 둔다. 카드 폭은 목록 폭과 같다. 상자 안에 상자를 넣지 않는다.
+/// 새 브리핑은 '여기부터 새 브리핑' 구분선으로만 나눈다.
 /// `title`이 있으면 제목 아래에 라벨을 쓰고(실시간 브리핑), 없으면 라벨만 맨 위에 쓴다.
+/// `label`이 nil이면 라벨 줄을 두지 않는다. 접는 줄 아래에 펼친 이전 전체 브리핑은 그 줄이 같은 말을 한다.
 struct BriefingThread<Content: View>: View {
-    let label: String
+    let label: String?
     var title: String?
-    /// '여기부터 새 브리핑' 뒤의 묶음이면 세로선을 강조색으로 긋는다.
-    var emphasized = false
-    /// 있으면 라벨 오른쪽에 '접기'를 둔다. 펼친 예전 전체 브리핑에만 쓴다.
-    var collapse: (() -> Void)?
     @ViewBuilder let content: Content
-
-    private static var lineWidth: CGFloat { 2 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s8) {
@@ -22,30 +18,16 @@ struct BriefingThread<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, Self.lineWidth + DS.Space.s10)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(emphasized ? DS.Palette.noteLineAccent : DS.Palette.noteLine)
-                .frame(width: Self.lineWidth)
-        }
     }
 
     @ViewBuilder private var head: some View {
         if let title {
             VStack(alignment: .leading, spacing: DS.Space.s2) {
                 Text(title).font(DS.Typography.title)
-                ThreadLabel(text: label)
+                if let label { ThreadLabel(text: label) }
             }
-        } else {
-            HStack {
-                ThreadLabel(text: label)
-                Spacer()
-                if let collapse {
-                    Button(BriefingCopy.collapse, action: collapse)
-                        .buttonStyle(.link)
-                        .font(DS.Typography.caption)
-                }
-            }
+        } else if let label {
+            ThreadLabel(text: label)
         }
     }
 }
@@ -97,11 +79,10 @@ private struct ThreadHeading: View {
 
 struct RealtimeBubbleView: View {
     let bubble: RealtimeBubble
-    var emphasized = false
     let perform: (TranscriptAction) -> Void
 
     var body: some View {
-        BriefingThread(label: bubble.label, title: bubble.title, emphasized: emphasized) {
+        BriefingThread(label: bubble.label, title: bubble.title) {
             ForEach(bubble.cards) { card in
                 TodoCardView(card: card, perform: perform)
             }
@@ -126,17 +107,14 @@ struct CarriedOverView: View {
 /// 할 일은 소제목 아래 카드로, 나머지는 메시지 상자 하나씩이다.
 struct FullBubbleView: View {
     let bubble: FullBubble
-    var emphasized = false
+    /// 접는 줄 아래에 펼친 이전 전체 브리핑이면 false. 접는 줄이 이미 '전체 브리핑 · 시각'을 말한다.
+    var showsLabel = true
     let perform: (TranscriptAction) -> Void
 
     @State private var digestsOpen = true
 
     var body: some View {
-        BriefingThread(
-            label: bubble.label,
-            emphasized: emphasized,
-            collapse: bubble.canCollapse ? { perform(.toggleFull(bubble.id)) } : nil
-        ) {
+        BriefingThread(label: showsLabel ? bubble.label : nil) {
             MessageBox {
                 MessageBoxTitle(text: bubble.headline)
                 ChipRow(chips: bubble.chips)
@@ -297,13 +275,13 @@ struct ActionBubbleView: View {
     }
 }
 
-/// 만드는 중인 브리핑 (와이어프레임 01-8 C-2). 묶음의 세로선을 강조색으로 긋고, 메시지 상자 안에
-/// 단계 목록을 둔다. 실행이 끝나면 이 자리에 브리핑이 온다.
+/// 만드는 중인 브리핑 (와이어프레임 01-8 C-2). 메시지 상자 안에 단계 목록을 둔다. 실행이 끝나면 이
+/// 자리에 브리핑이 온다.
 struct ProgressBubbleView: View {
     let bubble: ProgressBubble
 
     var body: some View {
-        BriefingThread(label: bubble.label, emphasized: true) {
+        BriefingThread(label: bubble.label) {
             MessageBox {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
                     MessageBoxTitle(text: bubble.title)

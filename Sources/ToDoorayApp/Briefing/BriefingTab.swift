@@ -4,7 +4,10 @@ import Foundation
 
 /// 대화 화면의 컨트롤이 요청하는 동작.
 enum TranscriptAction: Equatable {
+    /// 날짜 줄의 화살표나 빈 화면의 단추로 다른 날짜를 본다. 목록은 맨 아래로 간다.
     case showDay(LocalDay)
+    /// 맨 위 전날 줄을 그 자리에서 접거나 펼친다.
+    case togglePreviousDay
     case toggleFull(UUID)
     case setFilter(TranscriptFilter)
     case mark(UserAction.Kind)
@@ -74,6 +77,8 @@ final class BriefingTab {
         switch action {
         case .showDay(let day):
             Task { await feed.show(day) }
+        case .togglePreviousDay:
+            feed.togglePreviousDay()
         case .toggleFull(let id):
             feed.toggleFull(id)
         case .setFilter(let filter):

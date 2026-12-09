@@ -58,6 +58,9 @@ struct PanelView: View {
         .frame(width: Self.width)
         .modifier(GlassBackground(cornerRadius: DS.Radius.panel))
         .padding(Self.shadowMargin)
+        // 탭을 바꾸면 내용 높이가 먼저 바뀌고 창 높이는 다음 차례에 따라온다. 그 사이 내용이 창 가운데에
+        // 그려지면 패널 전체가 위아래로 흔들리므로, 위쪽에 붙여 머리 카드가 움직이지 않게 한다.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 }
 

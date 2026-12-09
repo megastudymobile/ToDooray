@@ -58,7 +58,6 @@ struct PanelView: View {
                 isSyncing: model.isSyncing,
                 canRefresh: model.canRefresh,
                 update: model.update.release,
-                showsBriefing: briefingEnabled,
                 perform: perform
             )
         }
@@ -698,8 +697,6 @@ private struct BottomBar: View {
     let isSyncing: Bool
     let canRefresh: Bool
     let update: Release?
-    /// 브리핑이 꺼져 있으면 브리핑 탭이 없으므로 브리핑 단추를 뺀다.
-    let showsBriefing: Bool
     let perform: (PanelAction) -> Void
 
     var body: some View {
@@ -733,12 +730,6 @@ private struct BottomBar: View {
             .disabled(isSyncing || !canRefresh)
             .keyboardShortcut("r", modifiers: .command)
             .help(Copy.refresh)
-            if showsBriefing {
-                Button { perform(.openBriefing) } label: {
-                    Image(systemName: "text.bubble")
-                }
-                .help(Copy.briefing)
-            }
             Button { perform(.openSettings) } label: {
                 Image(systemName: "gearshape")
             }

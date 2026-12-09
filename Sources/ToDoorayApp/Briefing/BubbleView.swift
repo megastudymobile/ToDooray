@@ -192,7 +192,7 @@ struct FullBubbleView: View {
 }
 
 /// 처리한 일 한 줄. 출처 칩 뒤에 '요약. 근거 (장소)'를 쓴다 (디자인시스템 HandledLine).
-/// 원문이 있으면 글을 눌러 첫 원문을 연다.
+/// 원문이 있으면 줄 전체를 눌러 첫 원문을 연다.
 private struct HandledLineView: View {
     let line: FullBubble.HandledLine
     let perform: (TranscriptAction) -> Void
@@ -200,17 +200,14 @@ private struct HandledLineView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s6) {
             ForEach(line.sources, id: \.self) { SourceChip(source: $0) }
-            if let url = line.link {
-                OriginalLink(text: line.text, font: DS.Typography.briefingBody) { perform(.openSource(url)) }
-            } else {
-                Text(line.text).font(DS.Typography.briefingBody)
-            }
+            Text(line.text).font(DS.Typography.briefingBody)
         }
+        .modifier(OriginalRow(open: line.link.map { url in { perform(.openSource(url)) } }))
     }
 }
 
 /// 대화 요약 한 건. 윗줄은 출처 칩과 굵은 장소 이름, 아래는 요약이다 (디자인시스템 DigestCard).
-/// 테두리 없이 메시지 상자 안에 두고, 여러 건은 구분선으로 나눈다. 원문이 있으면 장소 이름을 눌러 그 대화를 연다.
+/// 테두리 없이 메시지 상자 안에 두고, 여러 건은 구분선으로 나눈다. 원문이 있으면 한 건 전체를 눌러 그 대화를 연다.
 private struct DigestLine: View {
     let digest: FullBubble.DigestRow
     let perform: (TranscriptAction) -> Void
@@ -219,21 +216,14 @@ private struct DigestLine: View {
         VStack(alignment: .leading, spacing: DS.Space.s4) {
             HStack(spacing: DS.Space.s6) {
                 SourceChip(source: digest.source)
-                place.lineLimit(1)
+                Text(digest.place).font(DS.Typography.headline).lineLimit(1)
             }
             Text(digest.text)
                 .font(DS.Typography.briefingBody)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .modifier(OriginalRow(open: digest.link.map { url in { perform(.openSource(url)) } }))
         .padding(.vertical, DS.Space.s4)
-    }
-
-    @ViewBuilder private var place: some View {
-        if let url = digest.link {
-            OriginalLink(text: digest.place, font: DS.Typography.headline) { perform(.openSource(url)) }
-        } else {
-            Text(digest.place).font(DS.Typography.headline)
-        }
     }
 }
 

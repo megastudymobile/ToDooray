@@ -8,7 +8,9 @@ struct TodoCardView: View {
     let card: TodoCard
     let perform: (TranscriptAction) -> Void
 
+    /// 한 줄 카드를 눌러 펼쳤는지. 펼친 뒤에는 다른 카드처럼 누르면 원문을 연다.
     @State private var expanded = false
+    @State private var hovering = false
 
     var body: some View {
         switch card.state {
@@ -51,10 +53,8 @@ struct TodoCardView: View {
                 }
             }
         }
-        .modifier(CardFrame(isOverdue: card.isOverdue))
-        .onTapGesture {
-            if card.isCompact { expanded = false }
-        }
+        .modifier(CardFrame(isOverdue: card.isOverdue, hovering: hovering))
+        .modifier(OriginalTarget(open: card.titleLink.map { url in { perform(.openSource(url)) } }, hovering: $hovering))
     }
 
     private var fullHeading: some View {
@@ -76,16 +76,11 @@ struct TodoCardView: View {
         }
     }
 
-    /// 원문이 있으면 제목을 눌러 첫 원문을 연다(디자인시스템 TodoCard). 원문이 없으면 글자일 뿐이다.
-    @ViewBuilder private var fullTitle: some View {
-        if let url = card.titleLink {
-            OriginalLink(text: card.title, font: DS.Typography.title) { perform(.openSource(url)) }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text(card.title)
-                .font(DS.Typography.title)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+    /// 원문이 있으면 카드 전체를 눌러 첫 원문을 연다(디자인시스템 TodoCard).
+    private var fullTitle: some View {
+        Text(card.title)
+            .font(DS.Typography.title)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var compactLine: some View {
@@ -273,12 +268,15 @@ private struct VerticalLine: Shape {
 
 private struct CardFrame: ViewModifier {
     let isOverdue: Bool
+    /// 마우스를 올리면 업무 행처럼 카드 전체를 한 겹 더 칠한다.
+    let hovering: Bool
 
     func body(content: Content) -> some View {
         content
             .padding(DS.Space.s10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(DS.Palette.cardBg, in: .rect(cornerRadius: DS.Radius.card))
+            .background(hovering ? DS.Palette.hoverFill : .clear, in: .rect(cornerRadius: DS.Radius.card))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.card)
                     .strokeBorder(isOverdue ? DS.Palette.cardOverdueBorder : DS.Palette.cardBorder, lineWidth: DS.Stroke.thin)

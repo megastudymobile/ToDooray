@@ -88,7 +88,8 @@ private extension [TranscriptRow] {
         #expect(full.chips.map(\.text) == ["미처리 4", "처리 1", "확인 못 함 · Slack"])
         #expect(full.todosTitle == "미처리 할 일 4건")
         #expect(full.headline == "12/3(목) 15:30 기준")
-        #expect(full.handled == [FullBubble.HandledLine(sources: [.chat], text: "테스트 계정 요청. 13:10에 계정을 답장함 (예시 팀 방)")])
+        #expect(full.handled.map(\.text) == ["테스트 계정 요청. 13:10에 계정을 답장함 (예시 팀 방)"])
+        #expect(full.handled.map(\.sources) == [[.chat]])
         #expect(full.digestSummary == "방 1 · 프로젝트 1")
         #expect(full.digests.map(\.source) == [.chat, .task])
         // 확인 범위는 업무, 메신저, 메일, Slack 순서로 쓴다.
@@ -144,6 +145,13 @@ private extension [TranscriptRow] {
         let mail = try #require(full.cards.first { $0.title == "보안 교육 수료 여부 회신" })
         #expect(mail.links == [])
         #expect(mail.titleLink == nil)
+    }
+
+    @Test func aHandledLineAndADigestOpenTheirOriginal() throws {
+        let full = try #require(rows(try record("day-full"), now: Self.fullDayNow).fullBubbles.last)
+        #expect(full.handled.map(\.link) == [URL(string: "https://example.dooray.com/messenger/channel/2001/log/3050")])
+        // 메신저 요약은 그 대화를 열고, 근거를 적지 않은 예전 요약은 링크가 없다.
+        #expect(full.digests.map(\.link) == [URL(string: "https://example.dooray.com/messenger/channel/2001/log/3060"), nil])
     }
 
     @Test func withoutADoorayAddressOnlySlackHasALink() throws {

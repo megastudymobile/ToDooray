@@ -89,6 +89,12 @@ import Testing
         #expect(throws: DecodingError.self) { try decodeJSON(Todo.self, from: empty) }
     }
 
+    @Test func aDigestSavedBeforeItHadReferencesHasNone() throws {
+        let digest = try decodeJSON(Digest.self, from: #"{"source":"chat","place":"FE 방","text":"배포 일정 공유"}"#)
+        #expect(digest == Digest(source: .chat, place: "FE 방", text: "배포 일정 공유"))
+        #expect(digest.refs.isEmpty)
+    }
+
     @Test func aDayRecordRoundTrips() throws {
         let full = Briefing(
             kind: .full,
@@ -96,7 +102,7 @@ import Testing
             runner: .codex,
             todos: [todo(.task(postID: "801"), .comment(postID: "801", commentID: "901"))],
             handled: [Handled(refs: [.chat(roomID: "1", messageID: "2")], summary: "답함", evidence: "13:01 답장", place: "FE 방")],
-            digests: [Digest(source: .slack, place: "#general", text: "배포 일정 공유")],
+            digests: [Digest(source: .slack, place: "#general", text: "배포 일정 공유", refs: [.slack(channelID: "CGEN", ts: "1796196000.000100")])],
             coverage: Coverage(checked: [.slack: 12, .task: 3], unavailable: [.mail: "IMAP 꺼짐"], partial: ["FE 방 앞부분"])
         )
         let record = DayRecord(

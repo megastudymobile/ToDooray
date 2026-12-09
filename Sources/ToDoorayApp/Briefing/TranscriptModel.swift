@@ -191,6 +191,17 @@ struct FullBubble: Equatable {
     struct HandledLine: Equatable {
         var sources: [Source]
         var text: String
+        /// 글을 누르면 여는 첫 원문(`SourceLinks`). 메일만 있으면 nil이다.
+        var link: URL?
+    }
+
+    /// 대화 요약 한 건.
+    struct DigestRow: Equatable {
+        var source: Source
+        var place: String
+        var text: String
+        /// 장소 이름을 누르면 여는 그 대화의 원문. 메일과 근거를 모르는 예전 요약은 nil이다.
+        var link: URL?
     }
 
     var id: UUID
@@ -209,7 +220,7 @@ struct FullBubble: Equatable {
     /// `방 1 · 프로젝트 1`. 대화 요약이 없으면 nil.
     var digestSummary: String?
     /// 요약 카드 하나에 하나. 메신저, 업무, 메일, Slack 순서다.
-    var digests: [Digest]
+    var digests: [DigestRow]
     /// 실행이 읽은 범위, 그다음 읽지 못한 범위.
     var coverage: [String]
     /// 사용자가 펼친 이전 전체 브리핑이면 true. 다시 접을 수 있다.
@@ -601,9 +612,9 @@ enum TranscriptModel {
                 todosTitle: BriefingCopy.openTodos(openCount),
                 cards: cards,
                 handledTitle: showHandled ? BriefingCopy.handledItems(briefing.handled.count) : nil,
-                handled: showHandled ? briefing.handled.map(handledLine) : [],
+                handled: showHandled ? briefing.handled.map { handledLine($0, builder: builder) } : [],
                 digestSummary: digestSummary(briefing.digests),
-                digests: orderedDigests(briefing.digests),
+                digests: orderedDigests(briefing.digests).map { digestRow($0, builder: builder) },
                 coverage: coverageLines(briefing.coverage),
                 canCollapse: !isNewestFull
             ))
@@ -625,11 +636,16 @@ enum TranscriptModel {
         return chips
     }
 
-    private static func handledLine(_ handled: Handled) -> FullBubble.HandledLine {
+    private static func handledLine(_ handled: Handled, builder: CardBuilder) -> FullBubble.HandledLine {
         FullBubble.HandledLine(
             sources: sources(handled.refs),
-            text: BriefingCopy.handledLine(summary: handled.summary, evidence: handled.evidence, place: handled.place)
+            text: BriefingCopy.handledLine(summary: handled.summary, evidence: handled.evidence, place: handled.place),
+            link: builder.firstLink(handled.refs)
         )
+    }
+
+    private static func digestRow(_ digest: Digest, builder: CardBuilder) -> FullBubble.DigestRow {
+        FullBubble.DigestRow(source: digest.source, place: digest.place, text: digest.text, link: builder.firstLink(digest.refs))
     }
 
     private static func digestSummary(_ digests: [Digest]) -> String? {
@@ -864,7 +880,7 @@ struct DateBar: Equatable {
 
 // MARK: - 내부
 
-/// 대화 화면 하나의 모든 카드가 공유하는 값으로 카드를 만든다.
+/// 대화 화면 하나의 모든 카드가 공유하는 값으로 카드와 원문 링크를 만든다.
 private struct CardBuilder {
     let ledger: ActionLedger
     let shownDay: LocalDay
@@ -915,18 +931,28 @@ private struct CardBuilder {
         return BriefingCopy.overdue(text, elapsed: BriefingFormat.elapsed(now.timeIntervalSince(deadline)))
     }
 
+    /// 처리한 일과 대화 요약을 누르면 여는 원문. 참조 중 링크가 있는 첫 것이다.
+    func firstLink(_ refs: [ItemRef]) -> URL? {
+        urls(refs).first
+    }
+
     /// 참조 순서대로 만든 원문 링크(`SourceLinks`). 같은 주소는 한 번만 둔다. 메일은 링크가 없다.
     private func links(_ refs: [ItemRef]) -> [TodoCard.SourceLink] {
-        var urls: [URL] = []
-        for ref in refs {
-            guard let url = SourceLinks.url(for: ref, doorayWeb: webBase), !urls.contains(url) else { continue }
-            urls.append(url)
-        }
+        let urls = urls(refs)
         if urls.isEmpty { return [] }
         if urls.count == 1 {
             return [TodoCard.SourceLink(label: BriefingCopy.original, url: urls[0])]
         }
         return urls.enumerated().map { TodoCard.SourceLink(label: BriefingCopy.original($0.offset + 1), url: $0.element) }
+    }
+
+    private func urls(_ refs: [ItemRef]) -> [URL] {
+        var urls: [URL] = []
+        for ref in refs {
+            guard let url = SourceLinks.url(for: ref, doorayWeb: webBase), !urls.contains(url) else { continue }
+            urls.append(url)
+        }
+        return urls
     }
 }
 

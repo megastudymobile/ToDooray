@@ -91,6 +91,25 @@ import Testing
         #expect(checked.droppedDueAts == ["2026-12-04"])
     }
 
+    @Test func digestsKeepKnownReferencesAndAnswersWithoutThemStillDecode() throws {
+        let input = try Self.basicInput()
+        let json = #"""
+        {"todos": [], "handled": [],
+         "digests": [{"source": "chat", "place": "방", "text": "요약", "refs": ["chat:502:7103", "task:777"]},
+                     {"source": "slack", "place": "#dev", "text": "요약", "refs": ["slack:CEXAMPLE:1796196000.000100"]},
+                     {"source": "mail", "place": "운영팀", "text": "요약"}],
+         "coverage": {"slack": {"status": "notRequested", "messages": 0, "reason": null}, "notes": []}}
+        """#
+        let checked = try Answer.decode(Data(json.utf8)).get().briefing(for: input, runner: .claude, createdAt: input.now)
+        // 입력에 없는 참조는 할 일처럼 버리고 센다. refs가 없는 요약은 근거 없이 남는다.
+        #expect(checked.briefing.digests.map(\.refs) == [
+            [.chat(roomID: "502", messageID: "7103")],
+            [.slack(channelID: "CEXAMPLE", ts: "1796196000.000100")],
+            [],
+        ])
+        #expect(checked.droppedRefs == ["task:777"])
+    }
+
     @Test func countsDoorayCoverageFromTheInputAndSlackFromTheAnswer() throws {
         let input = try Self.basicInput()
         let decoded = try Answer.decode(Self.answer("realtime-basic.json")).get()
@@ -215,6 +234,8 @@ import Testing
         #expect((schema?["required"] as? [String]) == ["todos", "handled", "digests", "coverage", "memory"])
         let todo = ((schema?["properties"] as? [String: Any])?["todos"] as? [String: Any])?["items"] as? [String: Any]
         #expect((todo?["required"] as? [String])?.contains("dueAt") == true)
+        let digest = ((schema?["properties"] as? [String: Any])?["digests"] as? [String: Any])?["items"] as? [String: Any]
+        #expect((digest?["required"] as? [String]) == ["source", "place", "text", "refs"])
     }
 }
 

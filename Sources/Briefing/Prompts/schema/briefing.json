@@ -38,11 +38,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["source", "place", "text"],
+        "required": ["source", "place", "text", "refs"],
         "properties": {
           "source": {"type": "string", "enum": ["slack", "chat", "mail", "task"]},
           "place": {"type": "string"},
-          "text": {"type": "string"}
+          "text": {"type": "string"},
+          "refs": {"type": "array", "items": {"type": "string"}}
         }
       }
     },

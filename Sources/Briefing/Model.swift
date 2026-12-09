@@ -127,11 +127,28 @@ public struct Digest: Codable, Hashable, Sendable {
     public let source: Source
     public let place: String
     public let text: String
+    /// 요약의 근거인 항목. 앞의 것이 그 대화를 여는 원문이다. 메일과 이 값이 생기기 전에
+    /// 저장한 요약은 빈 목록이다.
+    public let refs: [ItemRef]
 
-    public init(source: Source, place: String, text: String) {
+    public init(source: Source, place: String, text: String, refs: [ItemRef] = []) {
         self.source = source
         self.place = place
         self.text = text
+        self.refs = refs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case source, place, text, refs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.source = try container.decode(Source.self, forKey: .source)
+        self.place = try container.decode(String.self, forKey: .place)
+        self.text = try container.decode(String.self, forKey: .text)
+        // 원문 링크가 생기기 전의 기록 파일에는 refs가 없다.
+        self.refs = try container.decodeIfPresent([ItemRef].self, forKey: .refs) ?? []
     }
 }
 

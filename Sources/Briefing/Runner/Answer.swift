@@ -26,6 +26,8 @@ struct Answer: Decodable, Hashable {
         let source: Source
         let place: String
         let text: String
+        /// 요약의 근거인 항목. 스키마는 요구하지만, 이 값이 생기기 전 형식의 답도 받으려고 비어 있어도 된다.
+        let refs: [String]?
     }
 
     struct SlackStatus: Decodable, Hashable {
@@ -224,7 +226,7 @@ extension Answer {
             let refs = accepted(item.refs)
             return refs.isEmpty ? nil : Handled(refs: refs, summary: item.summary, evidence: item.evidence, place: item.place)
         }
-        let digests = self.digests.map { Digest(source: $0.source, place: $0.place, text: $0.text) }
+        let digests = self.digests.map { Digest(source: $0.source, place: $0.place, text: $0.text, refs: accepted($0.refs ?? [])) }
 
         let briefing = Briefing(
             kind: input.kind, createdAt: createdAt, runner: runner,

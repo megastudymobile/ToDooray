@@ -1436,6 +1436,9 @@ struct BriefingTabEvent: Encodable {
     let suggestion: Suggestion?
     /// 전체 브리핑의 확인 범위 줄. 가장 최근에 펼친 전체 브리핑의 것.
     let coverage: [String]?
+    /// 같은 전체 브리핑의 처리한 일 줄과 대화 요약이 여는 원문. 링크가 없는 줄은 null이다.
+    let handledLinks: [String?]?
+    let digestLinks: [String?]?
 
     @MainActor
     init(feed: BriefingFeed, window: NSWindow?, elapsed: Duration) {
@@ -1500,10 +1503,13 @@ struct BriefingTabEvent: Encodable {
             guard case .ruleSuggestion(let bubble) = row else { return nil }
             return Suggestion(text: bubble.text, saved: bubble.saved, error: bubble.error)
         }.first
-        coverage = rows.compactMap { row -> [String]? in
+        let lastFull = rows.compactMap { row -> FullBubble? in
             guard case .full(let bubble) = row else { return nil }
-            return bubble.coverage
+            return bubble
         }.last
+        coverage = lastFull?.coverage
+        handledLinks = lastFull?.handled.map { $0.link?.absoluteString }
+        digestLinks = lastFull?.digests.map { $0.link?.absoluteString }
         let parts = elapsed.components
         elapsedMs = (Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15).rounded(toPlaces: 1)
     }

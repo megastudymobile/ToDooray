@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import ToDoorayApp
 
-// 원문 주소: 참조 ID로 만든 웹 주소와, 메신저 웹 주소를 두레이 메신저 앱 주소로 바꾸기.
+// 원문 주소: 참조 ID로 만든 웹 주소와, 메신저·Slack 웹 주소를 각 앱 주소로 바꾸기.
 
 @Suite struct SourceLinksTests {
     private let web = URL(string: "https://example.dooray.com")!
@@ -26,5 +26,12 @@ import Testing
         )
         #expect(SourceLinks.messengerAppURL(for: URL(string: "https://example.dooray.com/project/tasks/15")!, memberID: "99") == nil)
         #expect(SourceLinks.messengerAppURL(for: URL(string: "https://slack.com/app_redirect?channel=C1")!, memberID: "99") == nil)
+    }
+
+    @Test func aSlackAddressBecomesTheSlackAppAddress() {
+        let channel = URL(string: "https://slack.com/app_redirect?channel=CEXAMPLE")!
+        #expect(SourceLinks.slackAppURL(for: channel, teamID: "TEXAMPLE")?.absoluteString == "slack://channel?team=TEXAMPLE&id=CEXAMPLE")
+        #expect(SourceLinks.slackAppURL(for: URL(string: "https://slack.com/app_redirect")!, teamID: "TEXAMPLE") == nil)
+        #expect(SourceLinks.slackAppURL(for: URL(string: "https://example.dooray.com/messenger/channel/2001/log/3101")!, teamID: "TEXAMPLE") == nil)
     }
 }

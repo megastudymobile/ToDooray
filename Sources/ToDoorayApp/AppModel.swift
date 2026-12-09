@@ -433,10 +433,14 @@ final class AppModel {
         settings.webBase.map(task.webURL(tenant:))
     }
 
-    /// 브리핑 카드의 원문을 연다. 메신저 주소는 두레이 메신저 앱이 있으면 앱으로 열고, 앱이 없거나
-    /// 내 멤버 ID를 읽지 못하면 브라우저로 연다.
+    /// 브리핑 카드의 원문을 연다. 메신저·Slack 주소는 그 앱이 있으면 앱으로 바로 열고, 앱이 없거나
+    /// 앱 주소에 필요한 값(메신저는 내 멤버 ID, Slack은 팀 ID)을 얻지 못하면 브라우저로 연다.
     func openSourceLink(_ url: URL) {
-        guard SourceLinks.isMessenger(url), Self.hasMessengerApp, let client else {
+        if SourceLinks.isSlack(url) {
+            open(slackAppURL(for: url) ?? url)
+            return
+        }
+        guard SourceLinks.isMessenger(url), Self.hasApp(scheme: SourceLinks.messengerAppScheme), let client else {
             open(url)
             return
         }
@@ -445,6 +449,14 @@ final class AppModel {
             let appURL = memberID.flatMap { SourceLinks.messengerAppURL(for: url, memberID: $0) }
             open(appURL ?? url)
         }
+    }
+
+    /// Slack 웹 주소의 Slack 앱 주소. 앱이 없거나 설정한 워크스페이스의 팀 ID를 찾지 못하면 nil.
+    private func slackAppURL(for url: URL) -> URL? {
+        guard Self.hasApp(scheme: SourceLinks.slackAppScheme),
+              let teamID = SlackTeams.teamID(workspace: briefing.settings.slack.workspace)
+        else { return nil }
+        return SourceLinks.slackAppURL(for: url, teamID: teamID)
     }
 
     private func open(_ url: URL) {
@@ -457,9 +469,9 @@ final class AppModel {
         NSWorkspace.shared.open(url)
     }
 
-    /// 두레이 메신저 앱 주소를 열 앱이 이 Mac에 있는가.
-    private static var hasMessengerApp: Bool {
-        guard let probe = URL(string: "\(SourceLinks.messengerAppScheme)://") else { return false }
+    /// 이 scheme의 주소를 열 앱이 이 Mac에 있는가.
+    private static func hasApp(scheme: String) -> Bool {
+        guard let probe = URL(string: "\(scheme)://") else { return false }
         return NSWorkspace.shared.urlForApplication(toOpen: probe) != nil
     }
 

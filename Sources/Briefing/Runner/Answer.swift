@@ -114,9 +114,18 @@ enum MemoryAnswer: Decodable, Hashable {
         }
 
         struct Ask: Decodable {
+            /// 추정 하나. 스키마는 칸 이름을 정해 두지만 모르는 칸이 와도 답 전체를 버리지 않고 그 추정만 버린다.
+            struct Guess: Decodable {
+                let field: String
+                let value: String
+            }
+
             let kind: MemoryKind
             let name: String
             let missing: [String]
+            /// 추정이 생기기 전의 답에는 없다.
+            let guess: [Guess]?
+            let source: String?
         }
 
         let people: [Person]
@@ -140,10 +149,19 @@ enum MemoryAnswer: Decodable, Hashable {
             facts += wire.projects.map { .init(kind: .project, name: $0.name, fields: [.status: $0.status], source: $0.source) }
             facts += wire.terms.map { .init(kind: .term, name: $0.name, fields: [.note: $0.note], source: $0.source) }
             let asks = try wire.asks.map { ask in
-                MemoryProposal.Ask(kind: ask.kind, name: ask.name, missing: try ask.missing.map { name in
-                    guard let field = MemoryField(patchName: name) else { throw UnknownField() }
-                    return field
-                })
+                var guess: [MemoryField: String] = [:]
+                for item in ask.guess ?? [] {
+                    guard let field = MemoryField(patchName: item.field) else { continue }
+                    guess[field] = item.value
+                }
+                return MemoryProposal.Ask(
+                    kind: ask.kind, name: ask.name,
+                    missing: try ask.missing.map { name in
+                        guard let field = MemoryField(patchName: name) else { throw UnknownField() }
+                        return field
+                    },
+                    guess: guess, source: ask.source
+                )
             }
             self = .proposal(MemoryProposal(facts: facts, asks: asks))
         } catch {

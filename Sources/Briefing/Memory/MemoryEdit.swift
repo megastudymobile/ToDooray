@@ -114,7 +114,13 @@ extension Memory {
 
 extension Memory {
     /// 확인 요청을 쌓는다. 한 항목에 물음 하나만 두고, 새로 넣었거나 물을 것이 늘었을 때 true.
-    mutating func queueAsk(_ topic: MemoryTopic, missing: [MemoryField] = [], seen: [MemoryField: String] = [:], now: Date) -> Bool {
+    ///
+    /// `guess`는 모르는 칸의 추정 값이다. 새 추정이 같은 칸의 예전 추정을 바꾸고, 출처는 마지막 추정의
+    /// 출처를 쓴다. 추정만 바뀐 것은 물을 것이 늘어난 것이 아니므로 true가 아니다.
+    mutating func queueAsk(
+        _ topic: MemoryTopic, missing: [MemoryField] = [], seen: [MemoryField: String] = [:],
+        guess: [MemoryField: String] = [:], guessSource: Source? = nil, now: Date
+    ) -> Bool {
         guard !muted.contains(topic) else { return false }
         let entry = self[topic.kind][topic.name]
         let seen = seen.filter { entry?[$0.key] != $0.value }
@@ -132,6 +138,11 @@ extension Memory {
         asks[index].missing = topic.kind.askFields.filter { field in
             (asked.missing.contains(field) || missing.contains(field)) && asked.seen[field] == nil
         }
+        if let guessSource, !guess.isEmpty {
+            asks[index].guess.merge(guess) { _, new in new }
+            asks[index].guessSource = guessSource
+        }
+        asks[index].keepGuessesForMissing()
         return asks[index].missing != before.missing || asks[index].seen != before.seen
     }
 
@@ -142,8 +153,18 @@ extension Memory {
         let entry = self[topic.kind][topic.name]
         asks[index].missing.removeAll { entry?[$0] != nil }
         asks[index].seen = asks[index].seen.filter { field, value in !answered.contains(field) && entry?[field] != value }
+        asks[index].keepGuessesForMissing()
         if asks[index].missing.isEmpty, asks[index].seen.isEmpty {
             asks.remove(at: index)
         }
     }
 }
+
+extension MemoryAsk {
+    /// 추정은 아직 모르는 칸에만 남긴다. 추정이 없어지면 출처도 지운다.
+    mutating func keepGuessesForMissing() {
+        guess = guess.filter { missing.contains($0.key) }
+        if guess.isEmpty { guessSource = nil }
+    }
+}
+

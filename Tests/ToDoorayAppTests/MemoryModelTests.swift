@@ -175,6 +175,20 @@ private func rows(_ record: DayRecord, memory: Memory = Memory(), suggestion: Ru
         #expect(MemoryCopy.askLine(ask) == line)
     }
 
+    @Test func aGuessIsPrefilledAndMarkedUntilChanged() {
+        let ask = MemoryAsk(
+            kind: .person, name: "천예시", missing: [.team, .role], guess: [.team: "모바일팀"], guessSource: .chat, at: Date()
+        )
+        let form = AnswerForm.answering(ask, current: nil)
+        #expect(form.fields.map(\.initial) == ["모바일팀", ""])
+        #expect(form.fields.map(\.guessNote) == ["브리핑 추정 · 메신저", nil])
+        #expect(form.fields[0].showsGuess(for: "모바일팀"))
+        #expect(!form.fields[0].showsGuess(for: "모바일"))
+        #expect(!form.fields[1].showsGuess(for: ""))
+        // 추정이 미리 채워져 있으면 그대로 저장할 수 있다.
+        #expect(AnswerForm.answers(Dictionary(uniqueKeysWithValues: form.fields.map { ($0.field, $0.initial) }), keepingBlanks: false) == [.team: "모바일팀"])
+    }
+
     @Test func answersKeepOrDropBlanks() {
         let values: [MemoryField: String] = [.team: " QA팀 ", .role: "  "]
         #expect(AnswerForm.answers(values, keepingBlanks: false) == [.team: "QA팀"])

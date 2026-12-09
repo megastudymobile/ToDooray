@@ -29,7 +29,7 @@
       {"name": "DO", "note": "Device Owner", "source": "chat"}
     ],
     "asks": [
-      {"kind": "person", "name": "천예시", "missing": ["team", "role"]},
+      {"kind": "person", "name": "천예시", "missing": ["team", "role"], "guess": [{"field": "team", "value": "모바일팀"}, {"field": "rank", "value": "과장"}], "source": "chat"},
       {"kind": "term", "name": "DA", "missing": ["note"]}
     ]
   }

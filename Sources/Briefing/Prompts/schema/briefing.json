@@ -129,11 +129,24 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["kind", "name", "missing"],
+                "required": ["kind", "name", "missing", "guess", "source"],
                 "properties": {
                   "kind": {"type": "string", "enum": ["person", "project", "term"]},
                   "name": {"type": "string"},
-                  "missing": {"type": "array", "items": {"type": "string", "enum": ["team", "role", "status", "myRole", "note"]}}
+                  "missing": {"type": "array", "items": {"type": "string", "enum": ["team", "role", "status", "myRole", "note"]}},
+                  "guess": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["field", "value"],
+                      "properties": {
+                        "field": {"type": "string", "enum": ["team", "role", "status", "myRole", "note"]},
+                        "value": {"type": "string"}
+                      }
+                    }
+                  },
+                  "source": {"type": ["string", "null"], "enum": ["slack", "chat", "mail", "task", null]}
                 }
               }
             }

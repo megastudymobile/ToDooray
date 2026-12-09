@@ -33,7 +33,8 @@
 1. **사람(`people`):** 이번 입력에서 나에게 요청했거나, 내가 답했거나, 내 프로젝트의 업무·댓글에 나온 사람 가운데 `context.people`에 없는 사람. 확인된 소속(`team`)과 직책·역할(`role`)을 적고, 확인하지 못한 칸은 null이다. 둘 다 확인하지 못했으면 `people`에 넣지 않고 아래 `asks`로 묻는다. 나 자신(`context.me`, `mine: true`인 메시지·댓글을 쓴 사람, `roles`에 `author`가 있는 업무의 등록자)은 기록하지도 묻지도 않는다.
 2. **프로젝트(`projects`):** `tasks`에서 내가 담당(`assignee`)이거나 등록(`author`)한 업무가 있는 프로젝트 가운데 `context.projects`에 없는 프로젝트. 상태(`status`)만 적는다. 내가 담당인 미완료 업무가 있으면 `진행`, 등록이나 참조만 했으면 `관찰`이다. 그 프로젝트에서의 내 역할은 사용자만 적을 수 있으므로 `asks`로 묻는다.
 3. **용어(`terms`):** 이번 입력에서 뜻이 확인된 약어나 사내 용어 가운데 `context.terms`에 없는 것. 뜻(`note`)을 적는다.
-4. **확인 요청(`asks`):** 위 셋에 해당하지만 확인하지 못한 것은 추측해서 적지 않고 `asks`에 넣는다. `kind`는 `person`·`project`·`term`, `missing`은 그 종류에서 모르는 칸이다(사람은 `team`·`role`, 프로젝트는 `status`·`myRole`, 용어는 `note`).
+4. **확인 요청(`asks`):** 위 셋에 해당하지만 확인하지 못한 것은 추측해서 기록하지 않고 `asks`에 넣는다. `kind`는 `person`·`project`·`term`, `missing`은 그 종류에서 모르는 칸이다(사람은 `team`·`role`, 프로젝트는 `status`·`myRole`, 용어는 `note`).
+   - **추정(`guess`):** 기록하기에는 부족하지만 이번 입력에 근거가 있는 값은 `missing`의 칸에 한해 `guess`에 `{"field": 칸, "value": 값}`으로 적고, 그 근거를 본 곳을 `source`에 적는다. 예: 한 팀의 방에서만 그 팀 업무를 맡아 이야기하는 사람의 소속, 내가 담당한 업무의 내용으로 본 프로젝트에서의 내 역할. 추정은 확인 요청 칸에 미리 채워져 사용자가 저장할 때만 메모리에 들어간다. 이름이나 말투만으로 짐작하지 않고, 근거가 없으면 `guess`는 빈 목록, `source`는 null이다.
 
 - **기록하는 칸은 정해져 있다.** 사람은 `team`·`role`, 프로젝트는 `status`, 용어는 `note`만 적을 수 있다. 메모와 프로젝트에서의 내 역할(`myRole`)은 사용자만 적는다.
 - **확인한 곳을 `source`에 적는다.** `slack`·`chat`·`mail`·`task` 중 하나다. 메일 서명, 두레이 업무의 담당·등록 정보, 여러 메시지에서 일관되게 확인되는 사실만 적는다. 방이나 프로젝트의 이름만 보고 사람의 소속을 정하지 않는다. 근거를 설명하는 문장은 어디에도 적지 않는다.
@@ -47,8 +48,8 @@
 {"people": [{"name": "김예시", "team": "QA팀", "role": "파트장", "source": "mail"}],
  "projects": [{"name": "예시-프로젝트", "status": "진행", "source": "task"}],
  "terms": [{"name": "DO", "note": "Device Owner. Android 기기 관리 권한", "source": "chat"}],
- "asks": [{"kind": "person", "name": "천예시", "missing": ["team", "role"]},
-          {"kind": "project", "name": "예시-프로젝트", "missing": ["myRole"]}]}
+ "asks": [{"kind": "person", "name": "천예시", "missing": ["team", "role"], "guess": [{"field": "team", "value": "모바일팀"}], "source": "chat"},
+          {"kind": "project", "name": "예시-프로젝트", "missing": ["myRole"], "guess": [], "source": null}]}
 ```
 
 위 값은 형식을 보여 주는 가상 예시다. 예시의 값을 옮겨 적지 않는다.

@@ -26,11 +26,17 @@ public struct MemoryProposal: Hashable, Sendable {
         public var kind: MemoryKind
         public var name: String
         public var missing: [MemoryField]
+        /// 근거 일부로 추정한 값. 묻는 칸(`missing`)에만 쓴다. 확인 요청 칸에 미리 채울 뿐 기록하지 않는다.
+        public var guess: [MemoryField: String]
+        /// 추정의 근거를 본 곳. `Fact.source`와 같은 이름을 받는다. 없거나 모르는 이름이면 추정을 버린다.
+        public var source: String?
 
-        public init(kind: MemoryKind, name: String, missing: [MemoryField]) {
+        public init(kind: MemoryKind, name: String, missing: [MemoryField], guess: [MemoryField: String] = [:], source: String? = nil) {
             self.kind = kind
             self.name = name
             self.missing = missing
+            self.guess = guess
+            self.source = source
         }
     }
 
@@ -81,8 +87,9 @@ extension Memory {
     /// - 비밀로 보이는 글, 200자를 넘는 글, 한 번에 10개를 넘는 사실은 받지 않는다.
     /// - 확인 요청은 앞에서부터 3개만 받고, 모두 20개까지 쌓는다. 묻지 않기로 한 항목은 묻지 않는다.
     /// - 나(`myName`이나 내 정보의 이름)는 기록하지도 묻지도 않는다.
+    /// - 확인 요청의 추정 값은 묻는 칸에 미리 채울 값일 뿐이라, 맞지 않는 추정은 그 추정만 버린다.
     ///
-    /// 하나라도 규칙에 맞지 않으면 아무것도 보태지 않고 그 이유를 던진다.
+    /// 추정 말고는 하나라도 규칙에 맞지 않으면 아무것도 보태지 않고 그 이유를 던진다.
     public func learning(_ proposal: MemoryProposal, myName: String? = nil, now: Date, timeZone: TimeZone) throws(MemoryError) -> (Memory, LearnResult) {
         guard proposal.facts.count <= MemoryLimit.learn else {
             throw MemoryError("한 번에 \(MemoryLimit.learn)개까지만 기록할 수 있습니다.")
@@ -130,7 +137,8 @@ extension Memory {
             let topic = MemoryTopic(kind: kind, name: name)
             if memory.isMe(topic, myName: myName) { continue }
             let missing = kind.askFields.filter(request.missing.contains)
-            if memory.queueAsk(topic, missing: missing, now: now), !asked.contains(topic) {
+            let (guess, guessSource) = Self.cleanGuess(request)
+            if memory.queueAsk(topic, missing: missing, guess: guess, guessSource: guessSource, now: now), !asked.contains(topic) {
                 asked.append(topic)
             }
         }
@@ -152,6 +160,21 @@ extension Memory {
         return (try cleanFields(kind, fact.fields), source)
     }
 
+    /// 미리 채울 수 있는 추정만 남긴다: 묻는 칸의 값, 한 줄 글, 비밀로 보이지 않는 글, 상태는 정한 값 중
+    /// 하나. 출처를 모르면 어디서 본 값인지 보일 수 없어 모두 버린다.
+    private static func cleanGuess(_ request: MemoryProposal.Ask) -> ([MemoryField: String], Source?) {
+        guard let name = request.source, let source = Source(memoryName: name) else { return ([:], nil) }
+        var guess: [MemoryField: String] = [:]
+        for (field, value) in request.guess where request.missing.contains(field) {
+            guard let text = try? MemoryText.clean(value, limit: MemoryLimit.text, what: field.label),
+                  !text.isEmpty, !MemoryText.looksSecret(text),
+                  field != .status || ProjectStatus.all.contains(text)
+            else { continue }
+            guess[field] = text
+        }
+        return guess.isEmpty ? ([:], nil) : (guess, source)
+    }
+
     /// 브리핑이 나를 다른 사람처럼 기록하거나 묻지 않게 한다. 앱은 Dooray 계정 이름을, 기존 메모리는
     /// 내 정보의 이름을 안다.
     private func isMe(_ topic: MemoryTopic, myName: String?) -> Bool {
@@ -168,7 +191,8 @@ extension MemoryProposal {
     ///     {"people": {"김예시": {"team": "QA팀", "source": "메일"}},
     ///      "projects": {"예시-프로젝트": {"status": "진행", "source": "업무"}},
     ///      "terms": {"DO": {"note": "Device Owner", "source": "메신저"}},
-    ///      "asks": [{"kind": "person", "name": "천예시", "missing": ["team", "role"]}]}
+    ///      "asks": [{"kind": "person", "name": "천예시", "missing": ["team", "role"],
+    ///                "guess": {"team": "모바일팀"}, "source": "메신저"}]}
     ///
     /// 모양만 여기서 확인하고(넣을 수 있는 구획, 아는 칸 이름, 글자 값), 나머지 규칙은 `learning`이
     /// 확인한다. 이름 순서는 JSON 객체의 순서를 따르지 않는다.
@@ -214,7 +238,7 @@ extension MemoryProposal {
         // `learning`과 같이 앞에서부터 정해진 수만 본다. 넘친 물음은 모양이 틀려도 버린다.
         for raw in rawAsks.prefix(MemoryLimit.asksPerLearn) {
             let shape = MemoryError("확인 요청의 모양이 다릅니다.")
-            guard let ask = raw as? [String: Any], Set(ask.keys).isSubset(of: ["kind", "name", "missing"]),
+            guard let ask = raw as? [String: Any], Set(ask.keys).isSubset(of: ["kind", "name", "missing", "guess", "source"]),
                   let kind = (ask["kind"] as? String).flatMap(MemoryKind.init(rawValue:))
             else { throw shape }
             guard let name = ask["name"] as? String else { throw MemoryError("이름은(는) 글자여야 합니다.") }
@@ -231,7 +255,22 @@ extension MemoryProposal {
                 }
                 return field
             }
-            asks.append(Ask(kind: kind, name: name, missing: missing))
+            var guess: [MemoryField: String] = [:]
+            if let value = ask["guess"] {
+                guard let given = value as? [String: Any] else { throw shape }
+                for (key, text) in given {
+                    guard let field = MemoryField(patchName: key), let text = text as? String else { throw shape }
+                    guess[field] = text
+                }
+            }
+            let source: String?
+            if let value = ask["source"] {
+                guard let text = value as? String else { throw shape }
+                source = text
+            } else {
+                source = nil
+            }
+            asks.append(Ask(kind: kind, name: name, missing: missing, guess: guess, source: source))
         }
         self.init(facts: facts, asks: asks)
     }

@@ -119,7 +119,14 @@ struct AnswerFields: View {
     var body: some View {
         ForEach(form.fields) { field in
             VStack(alignment: .leading, spacing: DS.Space.s4) {
-                Text(field.label).font(DS.Typography.caption).foregroundStyle(DS.Palette.labelSecondary)
+                // DS AnswerField: 추정 값 그대로일 때만 칸 이름 옆에 한 단계 흐린 글로 출처를 적는다.
+                HStack(spacing: DS.Space.s6) {
+                    Text(field.label).foregroundStyle(DS.Palette.labelSecondary)
+                    if let note = field.guessNote, field.showsGuess(for: values[field.field] ?? "") {
+                        Text(note).foregroundStyle(DS.Palette.labelTertiary).lineLimit(1)
+                    }
+                }
+                .font(DS.Typography.caption)
                 if field.choices.isEmpty {
                     TextField(placeholder == .label ? field.label : field.placeholder, text: binding(field.field))
                         .textFieldStyle(.roundedBorder)

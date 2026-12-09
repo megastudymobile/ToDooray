@@ -35,7 +35,9 @@ import Testing
                 .init(kind: .term, name: "DO", fields: [.note: "Device Owner"], source: "chat"),
             ],
             asks: [
-                .init(kind: .person, name: "천예시", missing: [.team, .role]),
+                // 모르는 칸 이름(`rank`)의 추정은 그 추정만 버린다.
+                .init(kind: .person, name: "천예시", missing: [.team, .role], guess: [.team: "모바일팀"], source: "chat"),
+                // 추정이 생기기 전 모양(`guess`·`source` 없음)도 읽는다.
                 .init(kind: .term, name: "DA", missing: [.note]),
             ]
         )

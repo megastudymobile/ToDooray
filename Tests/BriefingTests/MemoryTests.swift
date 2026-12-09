@@ -246,6 +246,72 @@ struct MemoryTests {
         #expect(memory == Memory())
     }
 
+    // MARK: 추정
+
+    @Test func aGuessWaitsInTheAskAndIsNeverRecorded() throws {
+        var memory = Memory()
+        try Self.learn(&memory, #"{"asks":[{"kind":"person","name":"천예시","missing":["team","role"],"guess":{"team":"모바일팀"},"source":"메신저"}]}"#)
+        #expect(memory.people["천예시"] == nil)
+        #expect(memory.asks.first?.missing == [.team, .role])
+        #expect(memory.asks.first?.guess == [.team: "모바일팀"])
+        #expect(memory.asks.first?.guessSource == .chat)
+
+        // 같은 칸의 새 추정이 예전 추정을 바꾸고, 출처도 새 추정을 따른다.
+        try Self.learn(&memory, #"{"asks":[{"kind":"person","name":"천예시","missing":["team"],"guess":{"team":"앱개발팀"},"source":"slack"}]}"#, now: Self.day2)
+        #expect(memory.asks.first?.guess == [.team: "앱개발팀"])
+        #expect(memory.asks.first?.guessSource == .slack)
+    }
+
+    @Test func aGuessThatCannotBePrefilledIsDroppedAlone() throws {
+        var memory = Memory()
+        let asks = [
+            // 묻지 않는 칸, 비밀로 보이는 글, 정하지 않은 상태 값은 그 추정만 버린다.
+            #"{"kind":"person","name":"천예시","missing":["role"],"guess":{"team":"모바일팀","role":"비밀번호 관리"},"source":"chat"}"#,
+            #"{"kind":"project","name":"예시-프로젝트","missing":["status","myRole"],"guess":{"status":"거의 끝","myRole":"iOS 담당"},"source":"업무"}"#,
+            // 출처가 없으면 어디서 본 값인지 보일 수 없어 모두 버린다.
+            #"{"kind":"term","name":"DA","missing":["note"],"guess":{"note":"Device Admin"}}"#,
+        ].joined(separator: ",")
+        try Self.learn(&memory, #"{"terms":{"DO":{"note":"Device Owner","source":"chat"}},"asks":[\#(asks)]}"#)
+        #expect(memory.terms["DO"] != nil)
+        #expect(memory.asks.map(\.guess) == [[:], [.myRole: "iOS 담당"], [:]])
+        #expect(memory.asks.map(\.guessSource) == [nil, .task, nil])
+    }
+
+    @Test func aGuessLeavesWithItsField() throws {
+        var memory = Memory()
+        try Self.learn(&memory, #"{"asks":[{"kind":"person","name":"천예시","missing":["team","role"],"guess":{"team":"모바일팀","role":"파트장"},"source":"chat"}]}"#)
+        // 브리핑이 소속을 확인하면 소속 추정은 사라지고 직책 추정은 남는다.
+        try Self.learn(&memory, #"{"people":{"천예시":{"team":"QA팀","source":"메일"}}}"#)
+        #expect(memory.asks.first?.guess == [.role: "파트장"])
+        #expect(memory.asks.first?.guessSource == .chat)
+        // 사용자가 직책을 답하면 물음과 함께 추정도 사라진다.
+        try memory.setEntry(.person, name: "천예시", [.team: "QA팀", .role: "팀원"], today: Self.today)
+        #expect(memory.asks.isEmpty)
+    }
+
+    @Test func aGuessIsSavedOnlyWhenThereIsOne() throws {
+        let old = #"{"kind":"term","name":"DA","missing":["note"],"seen":{},"at":"2000-01-03T01:00:00Z"}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let ask = try decoder.decode(MemoryAsk.self, from: Data(old.utf8))
+        #expect(ask.guess.isEmpty && ask.guessSource == nil)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        #expect(!String(decoding: try encoder.encode(ask), as: UTF8.self).contains("guess"))
+        var guessed = ask
+        guessed.guess = [.note: "Device Admin"]
+        guessed.guessSource = .mail
+        #expect(try decoder.decode(MemoryAsk.self, from: encoder.encode(guessed)) == guessed)
+    }
+
+    @Test func aFileWithAGuessOnAnAnsweredFieldIsBroken() {
+        let ask = MemoryAsk(kind: .person, name: "천예시", missing: [.role], guess: [.team: "모바일팀"], guessSource: .chat, at: Self.day1)
+        #expect(throws: MemoryError("확인 요청의 모양이 다릅니다.")) { try Memory(asks: [ask]).validated() }
+        let sourceless = MemoryAsk(kind: .person, name: "천예시", missing: [.team], guess: [.team: "모바일팀"], at: Self.day1)
+        #expect(throws: MemoryError("확인 요청의 모양이 다릅니다.")) { try Memory(asks: [sourceless]).validated() }
+    }
+
     // MARK: 글
 
     @Test(arguments: [

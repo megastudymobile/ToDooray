@@ -54,6 +54,8 @@ enum MemoryCopy {
 
     static func questionLabel(at: String) -> String { "브리핑 · 메모리 확인 요청 · \(at)" }
     static let questionDetail = "브리핑이 확인하지 못해 묻습니다. 답하면 다음 브리핑부터 판단에 씁니다."
+    /// 브리핑이 미리 채운 추정 값의 표시(와이어프레임 07-4, DS AnswerField). 저장해야 메모리에 들어간다.
+    static func guessNote(_ source: Source) -> String { "브리핑 추정 · \(source.memoryName)" }
 
     static func ruleLabel(at: String) -> String { "브리핑 · 판단 규칙 제안 · \(at)" }
     static let ruleTitle = "다음부터 이렇게 판단할까요?"
@@ -252,12 +254,19 @@ struct AnswerForm: Equatable {
     struct Field: Equatable, Identifiable {
         var field: MemoryField
         var label: String
-        /// 처음 보이는 값. 브리핑이 본 값, 없으면 지금 값.
+        /// 처음 보이는 값. 브리핑이 본 값, 없으면 브리핑의 추정, 없으면 지금 값.
         var initial: String
         var placeholder: String
         /// 고를 수 있는 값. 비어 있으면 글자로 적는다.
         var choices: [String]
+        /// 처음 값이 브리핑의 추정일 때 칸 이름 옆에 적는 글. `브리핑 추정 · 메신저`.
+        var guessNote: String? = nil
         var id: MemoryField { field }
+
+        /// 추정 표시를 보일지. 사용자가 값을 고치면 감추고, 추정 값으로 되돌리면 다시 보인다.
+        func showsGuess(for value: String) -> Bool {
+            guessNote != nil && value == initial
+        }
     }
 
     var fields: [Field]
@@ -265,7 +274,12 @@ struct AnswerForm: Equatable {
     /// 확인 요청에 답하는 폼. 묻는 칸만 보인다.
     static func answering(_ ask: MemoryAsk, current: MemoryEntry?) -> AnswerForm {
         AnswerForm(fields: ask.fields.map { field in
-            make(field, kind: ask.kind, initial: ask.seen[field] ?? current?[field] ?? "")
+            if ask.seen[field] == nil, let guess = ask.guess[field], let source = ask.guessSource {
+                var made = make(field, kind: ask.kind, initial: guess)
+                made.guessNote = MemoryCopy.guessNote(source)
+                return made
+            }
+            return make(field, kind: ask.kind, initial: ask.seen[field] ?? current?[field] ?? "")
         })
     }
 

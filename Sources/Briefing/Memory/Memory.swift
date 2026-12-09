@@ -146,21 +146,31 @@ public struct MemoryTopic: Codable, Hashable, Sendable {
 }
 
 /// 브리핑이 사용자에게 묻는 것 하나. 한 항목에 물음 하나만 둔다.
-public struct MemoryAsk: Codable, Hashable, Sendable, Identifiable {
+public struct MemoryAsk: Hashable, Sendable, Identifiable {
     public var kind: MemoryKind
     public var name: String
     /// 모르는 칸. `kind.askFields` 순서.
     public var missing: [MemoryField]
     /// 사용자가 넣은 값과 다르게 브리핑이 본 값. "모름"이 아니라 "이 값이 맞는지"를 묻는다.
     public var seen: [MemoryField: String]
+    /// 브리핑이 근거 일부로 추정한 값. 모르는 칸에만 두고, 사용자가 저장하기 전에는 메모리에 넣지 않는다.
+    /// 확인 요청 칸에 미리 채워 '브리핑 추정'으로 보인다.
+    public var guess: [MemoryField: String]
+    /// 추정의 근거를 본 곳. 추정이 있으면 반드시 있다.
+    public var guessSource: Source?
     /// 처음 물은 시각.
     public var at: Date
 
-    public init(kind: MemoryKind, name: String, missing: [MemoryField] = [], seen: [MemoryField: String] = [:], at: Date) {
+    public init(
+        kind: MemoryKind, name: String, missing: [MemoryField] = [], seen: [MemoryField: String] = [:],
+        guess: [MemoryField: String] = [:], guessSource: Source? = nil, at: Date
+    ) {
         self.kind = kind
         self.name = name
         self.missing = missing
         self.seen = seen
+        self.guess = guess
+        self.guessSource = guessSource
         self.at = at
     }
 
@@ -383,7 +393,17 @@ extension Memory {
             for (field, value) in ask.seen {
                 seen[field] = try MemoryText.clean(value, limit: MemoryLimit.text, what: field.label(in: ask.kind))
             }
-            return MemoryAsk(kind: ask.kind, name: name, missing: ask.kind.askFields.filter(ask.missing.contains), seen: seen, at: ask.at)
+            guard ask.guess.keys.allSatisfy(ask.missing.contains), ask.guess.isEmpty == (ask.guessSource == nil) else {
+                throw MemoryError("확인 요청의 모양이 다릅니다.")
+            }
+            var guess: [MemoryField: String] = [:]
+            for (field, value) in ask.guess {
+                guess[field] = try MemoryText.clean(value, limit: MemoryLimit.text, what: field.label(in: ask.kind))
+            }
+            return MemoryAsk(
+                kind: ask.kind, name: name, missing: ask.kind.askFields.filter(ask.missing.contains), seen: seen,
+                guess: guess, guessSource: ask.guessSource, at: ask.at
+            )
         }
         checked.muted = try muted.map { topic throws(MemoryError) in
             MemoryTopic(kind: topic.kind, name: try MemoryText.clean(topic.name, limit: MemoryLimit.name, what: "이름"))
@@ -450,6 +470,39 @@ extension MemoryEntry: Codable {
         case .briefing(let source):
             try container.encode(By.briefing, forKey: .by)
             try container.encodeIfPresent(source, forKey: .source)
+        }
+        try container.encode(at, forKey: .at)
+    }
+}
+
+extension MemoryAsk: Codable {
+    /// `{"kind": "person", "name": "천예시", "missing": ["team"], "seen": {}, "guess": {"team": "모바일팀"},
+    /// "guessSource": "chat", "at": ...}`. 추정이 없으면 `guess`와 `guessSource`를 적지 않는다. 추정이
+    /// 생기기 전에 저장한 파일도 그대로 읽는다.
+    private enum CodingKeys: String, CodingKey {
+        case kind, name, missing, seen, guess, guessSource, at
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(MemoryKind.self, forKey: .kind)
+        name = try container.decode(String.self, forKey: .name)
+        missing = try container.decode([MemoryField].self, forKey: .missing)
+        seen = try container.decode([MemoryField: String].self, forKey: .seen)
+        guess = try container.decodeIfPresent([MemoryField: String].self, forKey: .guess) ?? [:]
+        guessSource = try container.decodeIfPresent(Source.self, forKey: .guessSource)
+        at = try container.decode(Date.self, forKey: .at)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(name, forKey: .name)
+        try container.encode(missing, forKey: .missing)
+        try container.encode(seen, forKey: .seen)
+        if !guess.isEmpty {
+            try container.encode(guess, forKey: .guess)
+            try container.encodeIfPresent(guessSource, forKey: .guessSource)
         }
         try container.encode(at, forKey: .at)
     }
